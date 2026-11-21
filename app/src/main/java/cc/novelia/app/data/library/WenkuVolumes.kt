@@ -95,14 +95,16 @@ fun LibraryState.withReadingStatus(keys: Set<String>, status: String): LibrarySt
 data class ShelfGroup(val saved: SavedBook, val volumes: List<SavedBook> = emptyList(), val matchesFilters: Boolean = true)
 
 /** 关系只随书目变化。保留完整分卷顺序，筛选、排序和进度变化只生成显示分组。 */
-internal class ShelfVolumeIndex(books: List<SavedBook>) {
+internal class ShelfVolumeIndex(books: List<SavedBook>, val candidates: List<SavedBook> = books) {
+    // 跨书架挂载时仍继承父项的收藏夹，只在当前书架内折叠分卷。
     val parents = books.filter { it.book.ref.isVolumeParent }.associateBy { it.book.ref.key }
+    private val visibleParents = if(candidates === books) parents else candidates.filter { it.book.ref.isVolumeParent }.associateBy { it.book.ref.key }
     private val byParent by lazy {
-        if(parents.isEmpty()) emptyMap()
-        else books.filter { parentOf(it) != null }.groupBy { it.parentWenkuKey }
+        if(visibleParents.isEmpty()) emptyMap()
+        else candidates.filter { parentOf(it) != null }.groupBy { it.parentWenkuKey }
             .mapValues { (key, volumes) -> orderedVolumes(requireNotNull(parents[key]), volumes) }
     }
-    fun parentOf(saved: SavedBook) = if(saved.book.ref.isLocal) parents[saved.parentWenkuKey] else null
+    fun parentOf(saved: SavedBook) = if(saved.book.ref.isLocal) visibleParents[saved.parentWenkuKey] else null
     fun volumes(saved: SavedBook) = if(saved.book.ref.isVolumeParent) byParent[saved.book.ref.key].orEmpty() else emptyList()
 }
 
@@ -112,8 +114,8 @@ internal class ShelfVolumeIndex(books: List<SavedBook>) {
  * 最近阅读排序取当前分组中父项和子卷的最新时间；自定义顺序按书目键排序。
  */
 fun LibraryState.shelfGroups(localOnly: Boolean, folder: String, query: String, sort: Int,
-    type: ShelfBookType = ShelfBookType.All, status: String = "全部"): List<ShelfGroup> =
-    shelfGroups(ShelfVolumeIndex(books), localOnly, folder, query, sort, type, status)
+    type: ShelfBookType = ShelfBookType.All, status: String = "全部", candidates: List<SavedBook> = books): List<ShelfGroup> =
+    shelfGroups(ShelfVolumeIndex(books, candidates), localOnly, folder, query, sort, type, status)
 
 internal fun LibraryState.matchingShelfGroups(index: ShelfVolumeIndex, localOnly: Boolean, folder: String, query: String,
     type: ShelfBookType, status: String, rules: ShelfReadingRules = ShelfReadingRules(),
@@ -133,9 +135,9 @@ internal fun LibraryState.matchingShelfGroups(index: ShelfVolumeIndex, localOnly
         ShelfBookType.Local -> saved.book.ref.isLocal && parentOf(saved) == null
         ShelfBookType.Series -> saved.book.ref.isLocalSeries || parentOf(saved)?.book?.ref?.isLocalSeries == true
     }
-    return books.asSequence().filter { if(localOnly) it.book.ref.isLocal else parentOf(it) == null }
+    return index.candidates.asSequence().filter { if(localOnly) it.book.ref.isLocal else parentOf(it) == null }
         .filter(::matchesType)
-        .filter { folder == "全部" || (parentOf(it)?.folder ?: it.folder) == folder }
+        .filter { folder == "全部" || (index.parents[it.parentWenkuKey]?.folder ?: it.folder) == folder }
         .map { saved ->
             val volumes = if(localOnly) emptyList() else index.volumes(saved)
             val parentMatchesQuery = keyword.isEmpty() || matchesQuery(saved) || (parentOf(saved)?.let(::matchesQuery) == true)

@@ -41,7 +41,7 @@ import cc.novelia.app.ui.components.base.*
     countLabel: String = "", visible: Boolean = true, active: Boolean = true, modifier: Modifier = Modifier,
     grid: Boolean? = null, onToggleLayout: () -> Unit = {},
     folderOrder: FavoriteFolderOrder = FavoriteFolderOrder(), onOrderFolders: ((FavoriteFolderOrder) -> Unit)? = null,
-    collapsed: Boolean = false,
+    collapsed: Boolean = false, comics: Boolean = false,
     presets: ShelfPresets? = null,
     reading: ShelfReadingRules = ShelfReadingRules(), onReading: (ShelfReadingRules) -> Unit = {},
     footer: @Composable () -> Unit = {},
@@ -145,7 +145,7 @@ import cc.novelia.app.ui.components.base.*
                 onType(draft.bookType); onStatus(draft.status); onCharacters(draft.characters); onReading(draft.reading)
                 onExpanded(false)
             }) {
-            key(revision) { LocalFilterFields(draft, { draft = it }, { validCharacters = it }, trailingContent) }
+            key(revision) { LocalFilterFields(draft, { draft = it }, { validCharacters = it }, trailingContent, comics = comics) }
         }
     }
 }
