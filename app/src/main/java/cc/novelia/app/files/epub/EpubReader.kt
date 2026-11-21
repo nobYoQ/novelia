@@ -66,6 +66,13 @@ internal fun readEpubContents(
         checkCancelled()
         if (chapterId != null && item.id != chapterId) return@mapNotNull null
         val path = item.contentPath
+        if (path != null && item.rasterImage) {
+            sections.accept(item, null)
+            return@mapNotNull image(path)?.let { hash ->
+                LocalChapter(item.id, book.tocTitle(item) ?: path.substringAfterLast('/'), listOf("novelia-image:$hash"),
+                    epubContentVersion = EPUB_CONTENT_VERSION, downloadMode = downloadMode)
+            }
+        }
         val html = path?.let(text)
         if (path == null || html == null) {
             sections.accept(item, null)
@@ -107,9 +114,11 @@ internal fun readEpubDirectory(file: File, chapterIds: Set<String>): EpubDirecto
         val titles = buildMap {
             for (item in book.spine) {
                 if (item.id !in chapterIds) { sections.accept(item, null); continue }
-                val doc = item.contentPath?.let(archive::text)?.let { epubChapterDocument(it) }
+                val doc = if (item.rasterImage) null else item.contentPath?.let(archive::text)?.let { epubChapterDocument(it) }
                 sections.accept(item, doc)
-                put(item.id, doc?.let { book.chapterTitle(item, it) } ?: book.tocTitle(item) ?: UNAVAILABLE_CHAPTER)
+                val title = doc?.let { book.chapterTitle(item, it) } ?: book.tocTitle(item)
+                    ?: item.contentPath?.takeIf { item.rasterImage }?.substringAfterLast('/')
+                put(item.id, title ?: UNAVAILABLE_CHAPTER)
             }
         }
         EpubDirectory(titles, book.navigation(titles.keys), sections.continuations)
