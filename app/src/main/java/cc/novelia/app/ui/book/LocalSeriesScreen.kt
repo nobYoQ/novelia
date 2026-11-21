@@ -26,7 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.library.mountedVolumes
+import cc.novelia.app.data.model.BookMedium
 import cc.novelia.app.data.model.BookRef
+import cc.novelia.app.data.model.shelfMedium
 import cc.novelia.app.files.downloads.deleteBookFiles
 import cc.novelia.app.ui.components.base.AppDropdownMenu
 import cc.novelia.app.ui.components.base.AppIconButton
@@ -54,10 +56,12 @@ import cc.novelia.app.ui.shelf.ContinueReadingOverlay
         }
     }
     val sources = rememberVolumeSources(state)
+    val comic = parent?.book?.shelfMedium == BookMedium.Comic
+    val volumeLabel = if (comic) "单话" else "分卷"
     var menu by remember(ref) { mutableStateOf(false) }
     var dissolving by rememberSaveable(ref.key) { mutableStateOf(false) }
     val cover = rememberCustomBookCover(ref)
-    Screen("本地总集", onBack, actions = {
+    Screen(if (comic) "漫画总集" else "本地总集", onBack, actions = {
         if(parent != null) {
             ContentShareButton(null, parent.book.shareCard(parent.seriesDescription, cover?.file), "分享作品", c::share)
             AppTextButton({ c.editLocalSeries(ref) }) { Text("编辑总集") }
@@ -82,10 +86,10 @@ import cc.novelia.app.ui.shelf.ContinueReadingOverlay
             if(parent == null) item { EmptyState("总集已不在书架", "可以返回书架查看其他总集。") }
             else {
                 item("header-${ref.key}") {
-                    val summary = listOf(parent.book.authors.joinToString("、"), "${volumes.size} 卷", parent.folder)
+                    val summary = listOf(parent.book.authors.joinToString("、"), "${volumes.size} ${if (comic) "话" else "卷"}", parent.folder)
                         .filter(String::isNotBlank).joinToString(" · ")
                     BookHero(parent.book, summary, state, cover)
-                    LocalSeriesReadingCard(volumes, target, read)
+                    LocalSeriesReadingCard(volumes, target, volumeLabel, read)
                 }
                 val hasTags = parent.book.tags.any(String::isNotBlank)
                 if(hasTags || parent.seriesDescription.isNotBlank()) item("intro-${ref.key}") {
@@ -93,30 +97,30 @@ import cc.novelia.app.ui.shelf.ContinueReadingOverlay
                         LocalSeriesTags(parent.book.tags, keywordIndex.labels)
                     }
                 }
-                item("directory") { LocalSeriesDirectoryHeading(volumes.isEmpty(), editVolumes) }
+                item("directory") { LocalSeriesDirectoryHeading(volumes.isEmpty(), volumeLabel, editVolumes) }
                 mountedVolumeItems(c, state, volumes, sourceLabel = { sources[it.book.ref] ?: "本地导入" },
                     localSeries = true, currentVolume = target?.first?.ref)
             }
         }
     }
     if(parent != null && dissolving) {
-        ConfirmDialog("解散总集？", "分卷将回到书架，保留文件、封面和阅读进度。", { dissolving = false }, "解散总集") {
+        ConfirmDialog("解散总集？", "${volumeLabel}将回到书架，保留文件、封面和阅读进度。", { dissolving = false }, "解散总集") {
             c.action("总集已解散") { deleteBookFiles(c.app, setOf(ref)); onBack() }
         }
     }
 }
 
-@Composable private fun LocalSeriesDirectoryHeading(empty: Boolean, onEdit: () -> Unit) {
+@Composable private fun LocalSeriesDirectoryHeading(empty: Boolean, volumeLabel: String, onEdit: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         DetailDivider()
         Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DetailHeading("分卷目录", Modifier.weight(1f))
+            DetailHeading("${volumeLabel}目录", Modifier.weight(1f))
             AppTextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                Text(if(empty) "添加分卷" else "编辑分卷", style = MaterialTheme.typography.bodyMedium, fontSize = 13.sp)
+                Text(if(empty) "添加$volumeLabel" else "编辑$volumeLabel", style = MaterialTheme.typography.bodyMedium, fontSize = 13.sp)
             }
         }
-        if(empty) Text("暂无分卷", Modifier.padding(vertical = 12.dp),
+        if(empty) Text("暂无$volumeLabel", Modifier.padding(vertical = 12.dp),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

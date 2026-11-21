@@ -31,7 +31,7 @@ internal fun localSeriesProgress(volume: SavedBook, position: Position?): BookPr
 }
 
 @Composable internal fun LocalSeriesReadingCard(
-    volumes: List<SavedBook>, target: Pair<BookCard, Position>?, onRead: () -> Unit,
+    volumes: List<SavedBook>, target: Pair<BookCard, Position>?, volumeLabel: String, onRead: () -> Unit,
 ) {
     val progress = remember(volumes, target) {
         target?.let { (book, position) ->
@@ -41,7 +41,7 @@ internal fun localSeriesProgress(volume: SavedBook, position: Position?): BookPr
     val title = when {
         target != null -> "继续阅读"
         volumes.isNotEmpty() -> "开始阅读"
-        else -> "添加分卷"
+        else -> "添加$volumeLabel"
     }
     val subtitle = when {
         target != null -> target.second.continueChapterLabel
