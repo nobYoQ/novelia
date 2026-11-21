@@ -94,14 +94,14 @@ import cc.novelia.app.ui.components.base.*
 
 @Composable internal fun ShelfSelectionActions(count: Int, localFiles: Boolean, busy: Boolean, downloading: Boolean,
     canDownload: Boolean, onMove: () -> Unit, onStatus: () -> Unit, onDownload: () -> Unit,
-    onRemove: () -> Unit, onDelete: () -> Unit, onSingleBook: (() -> Unit)?) {
+    onRemove: () -> Unit, onDelete: () -> Unit, onSingleBook: (() -> Unit)?, comics: Boolean = false) {
     var more by remember { mutableStateOf(false) }
     val enabled = count > 0 && !busy
     LaunchedEffect(enabled) { if(!enabled) more = false }
     ShelfSelectionBar("local") {
         ShelfActionButton("移动", "移动到收藏夹", Icons.AutoMirrored.Outlined.DriveFileMove, "local-selection-move", enabled, onMove)
         ShelfActionButton("状态", "修改阅读状态", Icons.Outlined.BookmarkBorder, "local-selection-status", enabled, onStatus)
-        ShelfActionButton(if(downloading) "加入中" else "下载", if(downloading) "正在加入下载" else "下载",
+        if (!comics) ShelfActionButton(if(downloading) "加入中" else "下载", if(downloading) "正在加入下载" else "下载",
             Icons.Outlined.Download, "local-selection-download", enabled && !downloading && canDownload, onDownload)
         ShelfActionButton("更多", "更多操作", Icons.Outlined.MoreHoriz, "local-selection-more", enabled) { more = true }
     }

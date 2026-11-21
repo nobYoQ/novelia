@@ -31,10 +31,10 @@ internal fun localTypeLabels(files: Boolean) = if(files) listOf("全部文件", 
 
 /** 面板和管理页使用相同的条件控件，所有输入仅影响各自的草稿。 */
 @Composable internal fun ColumnScope.LocalFilterFields(draft: LocalShelfFilter, onChange: (LocalShelfFilter) -> Unit,
-    onCharacterValidity: (Boolean) -> Unit, trailing: @Composable () -> Unit = {}) {
+    onCharacterValidity: (Boolean) -> Unit, trailing: @Composable () -> Unit = {}, comics: Boolean = false) {
     val types = localTypes(draft.files)
     val statuses = listOf("全部") + readingStatuses
-    FilterOptions("小说类型", localTypeLabels(draft.files), setOf(types.indexOf(draft.bookType)), "local-novel-kind") {
+    if(!comics) FilterOptions("小说类型", localTypeLabels(draft.files), setOf(types.indexOf(draft.bookType)), "local-novel-kind") {
         onChange(draft.copy(bookType = types[it]))
     }
     FilterOptions("阅读状态", statuses, setOf(statuses.indexOf(draft.status)), "local-reading-status") {
