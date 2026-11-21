@@ -294,7 +294,7 @@ import kotlinx.coroutines.withContext
             AppDropdownMenu(menu, { menu = false }) { BookCoverMenuItems(coverActions) { menu = false } }
         }
     }) { padding ->
-        AsyncContent(ref, load = { c.store.documentTocIndex(ref.id) }, modifier = Modifier.padding(padding), revealContent = true) { document, _ ->
+        AsyncContent(ref, load = { c.store.documentTocIndex(ref.id) }, modifier = Modifier.padding(padding), revealContent = true) { document, reload ->
             val book = state.books.firstOrNull { it.book.ref == ref }?.book ?: BookCard(ref, document.name, cover = document.coverImage, total = document.chapters.size)
             val parentKey = state.books.firstOrNull { it.book.ref == ref }?.parentWenkuKey
             DisposableEffect(book, parentKey, coverActions.cover) {
@@ -334,6 +334,11 @@ import kotlinx.coroutines.withContext
                         }
                         destination?.let { Text(it.title, Modifier.padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium) }
                     }
+                    if (document.format == "epub") item { EpubMediumChoice(c, ref, document) }
+                    if (document.comicSeries) item { SeriesRefresh(c, ref, reload) }
+                    document.comicMetadata?.writer?.takeIf { it.isNotBlank() }?.let { writer -> item {
+                        Text("作者 · $writer", Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                    } }
                     val owner = state.glossaryOwner(ref)
                     item { MenuRow("本地术语表", Icons.Outlined.Bookmarks, {
                         c.openLocalGlossary(owner, book.title.takeIf { owner == ref })

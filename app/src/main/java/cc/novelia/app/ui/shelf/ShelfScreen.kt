@@ -230,6 +230,12 @@ import kotlinx.coroutines.withContext
     val comicFolder = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) importModel.start(listOf(tree))
     }
+    val seriesFolder = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) {
+            runCatching { c.store.context.contentResolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            importModel.start(listOf(tree), asSeries = true)
+        }
+    }
     var importMenu by remember { mutableStateOf(false) }
     val recent = remember(shelfBooks, state.positions) {
         state.continueReadingBook(candidates = shelfBooks)
@@ -330,6 +336,7 @@ import kotlinx.coroutines.withContext
             AppDropdownMenu(importMenu, { importMenu = false }) {
                 DropdownMenuItem({ Text("选择书籍文件") }, { importMenu = false; importLocalFiles() })
                 DropdownMenuItem({ Text("选择漫画图片文件夹") }, { importMenu = false; comicFolder.launch(null) })
+                DropdownMenuItem({ Text("导入系列文件夹") }, { importMenu = false; seriesFolder.launch(null) })
             }
         }
     }) { padding ->
