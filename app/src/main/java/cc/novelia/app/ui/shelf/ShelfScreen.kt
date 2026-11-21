@@ -189,6 +189,10 @@ import kotlinx.coroutines.withContext
     val importLocalFiles = {
         if(!importing) importer.launch()
     }
+    val comicFolder = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) importModel.start(listOf(tree))
+    }
+    var importMenu by remember { mutableStateOf(false) }
     val recent = remember(state.books, state.positions) {
         state.continueReadingBook()
     }
@@ -276,8 +280,16 @@ import kotlinx.coroutines.withContext
             AppDropdownMenu(addToShelf, { addToShelf = false }) {
                 DropdownMenuItem({ Text("导入本地文件") }, { addToShelf = false; importLocalFiles() },
                     enabled = !importing, leadingIcon = { Icon(Icons.Outlined.FileOpen, null) })
+                DropdownMenuItem({ Text("选择漫画图片文件夹") }, { addToShelf = false; comicFolder.launch(null) },
+                    enabled = !importing, leadingIcon = { Icon(Icons.Outlined.Folder, null) })
                 DropdownMenuItem({ Text("新建本地总集") }, { addToShelf = false; c.editLocalSeries(folderId = folderId) },
                     leadingIcon = { Icon(Icons.Outlined.LibraryAdd, null) })
+            }
+        }
+        Box {
+            AppDropdownMenu(importMenu, { importMenu = false }) {
+                DropdownMenuItem({ Text("选择书籍文件") }, { importMenu = false; importLocalFiles() })
+                DropdownMenuItem({ Text("选择漫画图片文件夹") }, { importMenu = false; comicFolder.launch(null) })
             }
         }
     }) { padding ->
@@ -405,7 +417,7 @@ import kotlinx.coroutines.withContext
                             if(groups.isEmpty()) item {
                                 if(query.isNotBlank() || folder != "全部" || readingStatus != "全部" || reading.active || pageType != ShelfBookType.All)
                                     EmptyState("没有符合条件的小说", if(filterCharacters) "可补全字数或包含字数未知的作品" else null, action = "清除筛选", onAction = { presets.select(presets.clear) })
-                                else EmptyState(if(page == 1) "暂无本地文件" else "书架暂无书籍", if(page == 1) "EPUB · TXT · SRT · CBZ" else null, action = if(page == 1) "导入文件" else "去发现", onAction = { if(page == 1) importLocalFiles() else c.go("discover") }, sticker = Sticker.Welcome)
+                                else EmptyState(if(page == 1) "暂无本地文件" else "书架暂无书籍", if(page == 1) "EPUB · TXT · SRT · 漫画压缩包或图片文件夹" else null, action = if(page == 1) "导入文件" else "去发现", onAction = { if(page == 1) importMenu = true else c.go("discover") }, sticker = Sticker.Welcome)
                             }
                             if(showGrid) items(gridRows, key = { it.first().saved.book.ref.key }, contentType = { "cover-row" }) { groupRow ->
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
