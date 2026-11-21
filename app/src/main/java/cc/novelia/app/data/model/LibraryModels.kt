@@ -144,6 +144,7 @@ fun legacyFolderId(name: String): String = if(name == DEFAULT_FOLDER) DEFAULT_FO
     val downloadConcurrency: Int = DEFAULT_DOWNLOAD_CONCURRENCY,
     val forumHistory: List<ForumHistoryEntry> = emptyList(),
     val comicReadingMode: ComicReadingMode = ComicReadingMode.RightToLeft,
+    val comicShelfGrid: Boolean = true,
 )
 
 /** 收藏夹名称仅用于显示；改名时 ID 及所有本地分卷仍保持原关系。 */
