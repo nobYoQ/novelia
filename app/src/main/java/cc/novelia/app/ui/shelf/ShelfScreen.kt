@@ -405,7 +405,7 @@ import kotlinx.coroutines.withContext
                             if(groups.isEmpty()) item {
                                 if(query.isNotBlank() || folder != "全部" || readingStatus != "全部" || reading.active || pageType != ShelfBookType.All)
                                     EmptyState("没有符合条件的小说", if(filterCharacters) "可补全字数或包含字数未知的作品" else null, action = "清除筛选", onAction = { presets.select(presets.clear) })
-                                else EmptyState(if(page == 1) "暂无本地文件" else "书架暂无书籍", if(page == 1) "EPUB · TXT · SRT" else null, action = if(page == 1) "导入文件" else "去发现", onAction = { if(page == 1) importLocalFiles() else c.go("discover") }, sticker = Sticker.Welcome)
+                                else EmptyState(if(page == 1) "暂无本地文件" else "书架暂无书籍", if(page == 1) "EPUB · TXT · SRT · CBZ" else null, action = if(page == 1) "导入文件" else "去发现", onAction = { if(page == 1) importLocalFiles() else c.go("discover") }, sticker = Sticker.Welcome)
                             }
                             if(showGrid) items(gridRows, key = { it.first().saved.book.ref.key }, contentType = { "cover-row" }) { groupRow ->
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -624,7 +624,7 @@ import kotlinx.coroutines.withContext
             selected = null
             c.openLocalGlossary(state.glossaryOwner(saved.book.ref))
         })
-        if(saved.book.ref.isLocal) MenuRow("导出原文件", "原件缺失时导出 TXT", Icons.Outlined.IosShare, { c.action {
+        if(saved.book.ref.isLocal) MenuRow("导出原文件", "导出保存在本机的书籍文件", Icons.Outlined.IosShare, { c.action {
             val export = withContext(Dispatchers.IO) { prepareLocalBookExport(c.store, saved.book.ref.id) }
             localExportId = saved.book.ref.id
             localExportOriginal = export.original
