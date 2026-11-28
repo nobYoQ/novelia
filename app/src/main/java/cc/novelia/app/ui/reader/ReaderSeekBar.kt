@@ -68,27 +68,19 @@ import kotlin.math.roundToInt
     chapterTitle: String = "", seekExcerpt: ((Float) -> String)? = null, lastPage: Boolean = false,
 ) {
     val eInk = LocalEInkMode.current
-    val squareCorners = useSquareCorners(SquareCornerTarget.Navigation)
     val reducedMotion = appReducedMotion()
     val draftState = remember(chapterTitle, pageCount, eInk) { mutableStateOf<Float?>(null) }
     var draft by draftState
     val interaction = remember { MutableInteractionSource() }
-    val dragging by interaction.collectIsDraggedAsState()
     val current = draft ?: progress.safeFraction()
     // 电子纸拖动时尚未提交跳转，取消手势即可同时丢弃这个临时标记。
     val origin = originFraction ?: progress.safeFraction().takeIf { eInk && draft != null }
-    var lastOrigin by remember { mutableStateOf<Float?>(null) }
-    SideEffect { if (origin != null) lastOrigin = origin }
-    val markerTarget = if (origin == null) 0f else 1f
-    val marker = if (reducedMotion) null else animateFloatAsState(markerTarget, tween(160), label = "seek origin")
     val latestSeek by rememberUpdatedState(onSeek)
     // 系统取消手势时，不能让墨水屏预览状态残留在进度控件上。
     LaunchedEffect(interaction, draftState) {
         interaction.interactions.collect { if(it is DragInteraction.Cancel) draft = null }
     }
     LaunchedEffect(enabled) { if(!enabled) draft = null }
-    val radius = if(reducedMotion) null else animateDpAsState(if(dragging) 9.dp else 6.dp,
-        tween(AppMotion.Press), label = "reading seek thumb")
     val complete = lastPage && draft == null
     val completion = if(reducedMotion || pageCount == null) null else animateFloatAsState(
         if(complete) 1f else 0f, tween(AppMotion.Panel), label = "last reading page")
@@ -113,13 +105,14 @@ import kotlin.math.roundToInt
             }
             Text(valueLabel, Modifier.testTag("reader-seek-preview"), style = MaterialTheme.typography.labelSmall, color = foreground)
         }
-        AppSlider(value = current, onValueChange = { next ->
+        ReaderSeekSlider(value = current, foreground = foreground, onValueChange = { next ->
             draft = next.safeFraction()
             if(!eInk) latestSeek(next.safeFraction())
         }, onValueChangeFinished = {
             draft?.let { latestSeek(it) }
             draft = null
         }, enabled = enabled, interactionSource = interaction,
+            originFraction = origin, trackBackground = trackBackground,
             steps = pageCount?.let { (it - 2).coerceAtLeast(0) } ?: 0,
             modifier = Modifier.fillMaxWidth().heightIn(min = ReaderMenuLayout.controlSize).testTag("reader-seek-bar")
                 .onPreviewKeyEvent { event ->
@@ -130,33 +123,56 @@ import kotlin.math.roundToInt
                         true
                     } else false
                 }
-                .semantics { contentDescription = "本章阅读进度" },
-            thumb = {
-                Canvas(Modifier.size(width = 24.dp, height = ReaderMenuLayout.controlSize)) {
-                    val color = foreground.copy(alpha = if(enabled) 1f else .38f)
-                    val r = (radius?.value ?: 6.dp).toPx()
-                    if(squareCorners) drawRect(color, center - Offset(r, r), Size(r * 2, r * 2))
-                    else drawCircle(color, r)
-                }
-            }, track = { state ->
-                Canvas(Modifier.fillMaxWidth().height(20.dp)) {
-                    val middle = size.height / 2
-                    val cap = if(squareCorners) StrokeCap.Butt else StrokeCap.Round
-                    fun trackX(fraction: Float) = size.width * if (layoutDirection == LayoutDirection.Rtl) 1f - fraction else fraction
-                    val rail = 4.dp.toPx()
-                    drawLine(foreground.copy(alpha = if(eInk) .5f else .2f), Offset(0f, middle), Offset(size.width, middle), rail, cap)
-                    drawLine(foreground.copy(alpha = if(enabled) 1f else .38f), Offset(trackX(0f), middle), Offset(trackX(state.value), middle), rail, cap)
-                    val visibility = marker?.value ?: markerTarget
-                    val mark = origin ?: lastOrigin
-                    if (visibility > 0f && mark != null) {
-                        val point = Offset(trackX(mark), middle)
-                        val r = if (origin != null) (3f + 2f * visibility).dp.toPx() else (6f + 3f * visibility).dp.toPx()
-                        if (origin != null) drawCircle(trackBackground, r, point, alpha = visibility)
-                        drawCircle(foreground, r, point, alpha = visibility, style = Stroke(1.5.dp.toPx()))
-                    }
-                }
-            })
+                .semantics { contentDescription = "本章阅读进度" })
     }
+}
+
+@Composable internal fun ReaderSeekSlider(
+    value: Float, onValueChange: (Float) -> Unit, onValueChangeFinished: () -> Unit,
+    foreground: Color, enabled: Boolean, modifier: Modifier, steps: Int = 0,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    originFraction: Float? = null, trackBackground: Color = MaterialTheme.colorScheme.surface,
+) {
+    val square = useSquareCorners(SquareCornerTarget.Navigation)
+    val eInk = LocalEInkMode.current
+    val reduced = appReducedMotion()
+    var lastOrigin by remember { mutableStateOf<Float?>(null) }
+    SideEffect { if (originFraction != null) lastOrigin = originFraction }
+    val markerTarget = if (originFraction == null) 0f else 1f
+    val marker = if (reduced) null else animateFloatAsState(markerTarget, tween(160), label = "seek origin")
+    val dragging by interactionSource.collectIsDraggedAsState()
+    val radius = if(reduced) null else animateDpAsState(if(dragging) 9.dp else 6.dp,
+        tween(AppMotion.Press), label = "reading seek thumb")
+    val active = foreground.copy(alpha = if(enabled) 1f else .38f)
+    AppSlider(value, onValueChange, modifier, enabled = enabled, onValueChangeFinished = onValueChangeFinished,
+        steps = steps, valueRange = valueRange, interactionSource = interactionSource,
+        thumb = {
+            Canvas(Modifier.size(width = 24.dp, height = ReaderMenuLayout.controlSize)) {
+                val r = (radius?.value ?: 6.dp).toPx()
+                if(square) drawRect(active, center - Offset(r, r), Size(r * 2, r * 2))
+                else drawCircle(active, r)
+            }
+        }, track = { state ->
+            Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+                val start = if(layoutDirection == LayoutDirection.Rtl) size.width else 0f
+                val end = size.width - start
+                val fraction = (state.value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
+                val from = Offset(start, center.y)
+                val cap = if(square) StrokeCap.Butt else StrokeCap.Round
+                val rail = 4.dp.toPx()
+                drawLine(foreground.copy(alpha = if(eInk) .5f else .2f), from, Offset(end, center.y), rail, cap)
+                drawLine(active, from, Offset(start + (end - start) * fraction, center.y), rail, cap)
+                val visibility = marker?.value ?: markerTarget
+                val mark = originFraction ?: lastOrigin
+                if (visibility > 0f && mark != null) {
+                    val point = Offset(start + (end - start) * mark, center.y)
+                    val r = if (originFraction != null) (3f + 2f * visibility).dp.toPx() else (6f + 3f * visibility).dp.toPx()
+                    if (originFraction != null) drawCircle(trackBackground, r, point, alpha = visibility)
+                    drawCircle(foreground, r, point, alpha = visibility, style = Stroke(1.5.dp.toPx()))
+                }
+            }
+        })
 }
 
 /** 独立于工具栏测量，拖动不会改变正文视口、底栏高度或键盘焦点。 */
