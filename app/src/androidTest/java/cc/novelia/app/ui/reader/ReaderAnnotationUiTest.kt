@@ -1,5 +1,6 @@
 package cc.novelia.app.ui.reader
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextRange
@@ -14,6 +15,47 @@ import org.junit.Test
 
 class ReaderAnnotationUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun backgroundTapClearsSelectionInBottomSheet() = checkBackgroundTap(reducedMotion = false)
+
+    @Test fun backgroundTapClearsSelectionInReducedMotionDialog() = checkBackgroundTap(reducedMotion = true)
+
+    private fun checkBackgroundTap(reducedMotion: Boolean) {
+        val text = "前文 喜欢的句子 后文"
+        val paragraph = ReadingParagraph(4, listOf(TextPart(text, "gpt")))
+        var cardText = ""
+        var copied = ""
+        compose.setContent {
+            NoveliaTheme("light") { AppInteractionMode(false, reducedMotion) {
+                ReaderParagraphSheet(paragraph, paragraph, emptyList(), { fail("点击空白关闭了面板") }, { copied = it }, {}, {}, {},
+                    { _, _, _ -> }, {}, {}, {}, onShareCard = { cardText = it })
+            } }
+        }
+
+        val sheet = compose.onNodeWithTag("reader-paragraph-sheet")
+        val field = compose.onNodeWithTag("reader-selection-text")
+        val count = compose.onNodeWithTag("reader-selection-count")
+        field.performTextInputSelection(TextRange(3, 8))
+        compose.onNodeWithText("复制选文").performScrollTo().performTouchInput { click() }
+        compose.runOnIdle { assertEquals("喜欢的句子", copied) }
+        sheet.performTouchInput { swipe(Offset(4f, centerY), Offset(4f, centerY / 2)) }
+        count.assertTextEquals("已选择 5 字")
+        sheet.performTouchInput { click(Offset(4f, centerY)) }
+        count.assertTextEquals("尚未选择文字")
+        compose.onNodeWithText("划线").assertIsNotEnabled()
+        compose.onNodeWithText("生成段落卡").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(text, cardText) }
+
+        compose.onNodeWithText("全选").performScrollTo().performTouchInput { click() }
+        count.assertTextEquals("已选择 ${text.length} 字")
+        sheet.performTouchInput { click(Offset(4f, centerY)) }
+        count.assertTextEquals("尚未选择文字")
+        compose.onNodeWithText("复制选文").assertIsNotEnabled()
+
+        compose.onNodeWithText("全选").performScrollTo().performTouchInput { click() }
+        field.performScrollTo().performTouchInput { click(Offset(width * .8f, height * .8f)) }
+        count.assertTextEquals("尚未选择文字")
+    }
 
     @Test fun exactSelectionAndVersionSwitchUseTheChosenText() {
         val visible = ReadingParagraph(4, listOf(TextPart("前文 喜欢的句子 后文", "gpt")))

@@ -4,11 +4,17 @@ package cc.novelia.app.ui.reader
 import cc.novelia.app.ui.components.base.AppTextField
 import cc.novelia.app.ui.theme.DefaultShapes
 import cc.novelia.app.ui.theme.appControlShape
+import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.components.base.AppTextButton
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
@@ -36,7 +42,16 @@ import cc.novelia.app.ui.components.base.AppScrollColumn
         annotationSource(it) == paragraph.parts.firstOrNull()?.let(::annotationSource)
     }.coerceAtLeast(0)) }
     ReaderSheet(onDismissRequest = onDismiss) {
-        AppScrollColumn(modifier = Modifier.fillMaxWidth().testTag("reader-paragraph-sheet"), contentModifier = Modifier.padding(20.dp),
+        val partText = content.parts.getOrNull(selectedPart)?.text.orEmpty()
+        var value by remember(content.index, selectedPart, partText) { mutableStateOf(TextFieldValue(partText)) }
+        val focus = LocalFocusManager.current
+        val sheetSize = if (appReducedMotion()) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+        AppScrollColumn(modifier = sheetSize.testTag("reader-paragraph-sheet").onParagraphBackgroundTap {
+            if (!value.selection.collapsed) {
+                focus.clearFocus()
+                value = value.copy(selection = TextRange(value.selection.end))
+            }
+        }, contentModifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("选文与对照", style = MaterialTheme.typography.titleLarge)
             if(versions == null) { Text("正在整理本段原文与译文…"); return@AppScrollColumn }
@@ -50,7 +65,6 @@ import cc.novelia.app.ui.components.base.AppScrollColumn
                 }
             }
             content.parts.getOrNull(selectedPart)?.let { part -> key(selectedPart, part.text) {
-                var value by remember { mutableStateOf(TextFieldValue(part.text)) }
                 val start = value.selection.min
                 val end = value.selection.max
                 val quote = part.text.substring(start, end)
@@ -102,5 +116,18 @@ import cc.novelia.app.ui.components.base.AppScrollColumn
                 }
             }
         }
+    }
+}
+
+private fun Modifier.onParagraphBackgroundTap(onTap: () -> Unit): Modifier = pointerInput(onTap) {
+    // 等子控件处理完触摸，只响应未被消费的轻点；滚动和拖动选区时保留选文。
+    awaitEachGesture {
+        val down = awaitFirstDown(pass = PointerEventPass.Final)
+        do {
+            val change = awaitPointerEvent(PointerEventPass.Final).changes.singleOrNull() ?: return@awaitEachGesture
+            if (change.isConsumed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop ||
+                change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) return@awaitEachGesture
+        } while (change.pressed)
+        onTap()
     }
 }
