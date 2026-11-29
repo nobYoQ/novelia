@@ -470,6 +470,30 @@ class ReaderAdaptiveUiTest {
         }
     }
 
+    @Test fun allReadingModesOpenTheCurrentChaptersIllustrations() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val bytes = context.resources.openRawResource(cc.novelia.app.R.drawable.midori_reading).use { it.readBytes() }
+        val hash = "a".repeat(64)
+        val marker = "novelia-image:$hash"
+        val document = LocalDocument("illustration-gallery-ui", "插图读本", "epub",
+            listOf(LocalChapter("first", "插图章", listOf(marker, "两张插图之间的正文", marker))),
+            images = mapOf(hash to java.util.Base64.getEncoder().encodeToString(bytes)))
+        withReader(390.dp, document = document) { app, _, _ ->
+            for (mode in listOf("scroll", "auto", "row")) {
+                compose.runOnIdle { app.store.update { it.copy(reader = it.reader.copy(paginationMode = mode)) } }
+                val body = if (mode == "scroll") "reader-scroll" else "reader-page"
+                compose.waitUntil(15_000) { compose.onAllNodesWithTag(body).fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithContentDescription("小说插图").fetchSemanticsNodes().isNotEmpty() }
+                compose.onAllNodesWithContentDescription("小说插图").onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
+                compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("下一张插图").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithContentDescription("下一张插图").performClick()
+                compose.onNodeWithText("插图  2 / 2").assertExists()
+                compose.onNodeWithContentDescription("关闭插图").performClick()
+                compose.onNodeWithTag(body).assertExists()
+            }
+        }
+    }
+
     @Test fun longPressCanShareNonAdjacentParagraphsInOneCard() = withReader(390.dp, document = LocalDocument(
         "multi-share-ui", "测试读本", "txt", listOf(LocalChapter("first", "第一章", listOf("第一段正文。", "第二段正文。", "第三段正文。")))),
     ) { _, _, _ ->

@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -18,6 +19,7 @@ import cc.novelia.app.data.cache.CachedChapterEntry
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.readingAppearance
 import cc.novelia.app.reader.prepareReadingParagraphs
+import cc.novelia.app.reader.ReadingParagraph
 import cc.novelia.app.ui.components.base.*
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.theme.motionClickable
@@ -91,14 +93,24 @@ internal fun NavGraphBuilder.cachedChapterDestinations(c: AppController) {
                 ?: error("这份章节缓存已清理或无法读取")
             withContext(Dispatchers.Default) {
                 val context = currentCoroutineContext()
-                chapter.title to prepareReadingParagraphs(chapter, settings) { context.ensureActive() }
+                Triple(chapter.title, chapter.novelTitleZh?.takeIf(String::isNotBlank) ?: chapter.novelTitleJp.orEmpty(),
+                    prepareReadingParagraphs(chapter, settings) { context.ensureActive() })
             }
-        }, modifier = Modifier.padding(padding)) { (title, paragraphs), _ ->
+        }, modifier = Modifier.padding(padding)) { (title, novelTitle, paragraphs), _ ->
+            var illustration by rememberSaveable(file) { mutableStateOf<Int?>(null) }
+            val imageOf: (ReadingParagraph) -> Any? = { c.store.readerImage(ref, it) }
+            illustration?.let { source ->
+                val book = state.books.firstOrNull { it.book.ref == ref }?.book?.title ?: novelTitle
+                ReaderIllustrationGallery(paragraphs, source, { illustration = it }, imageOf, ref, book, title,
+                    state.books, c.store.bookCovers) { illustration = null }
+            }
             AppLazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(settings.paragraphSpacing.dp)) {
                 item { Text(title.ifBlank { "无标题章节" }, style = MaterialTheme.typography.headlineSmall) }
                 items(paragraphs) { paragraph ->
                     val foreground = MaterialTheme.colorScheme.onSurface
-                    if(paragraph.imageUrl != null) ReaderIllustration(paragraph.imageUrl, foreground, paragraph.imageDescription) {}
+                    val image = imageOf(paragraph)
+                    if(image != null) ReaderIllustration(image, foreground, paragraph.imageDescription,
+                        onExpand = { illustration = paragraph.index }) {}
                     else SelectionContainer {
                         Column { paragraph.parts.forEach { part ->
                             val size = typography.partFontSize(part.secondary)

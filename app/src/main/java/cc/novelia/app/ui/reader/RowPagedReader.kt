@@ -76,6 +76,7 @@ private class RowMeasurement(val input: RowMeasureInput, val chapter: MeasuredEI
     onSavePosition: () -> Unit = {},
     chapterPull: ReaderChapterOverscrollGesture = rememberReaderChapterOverscrollGesture(),
     onNextChapter: (() -> Unit)? = null, chapterEnd: (@Composable () -> Unit)? = null,
+    onOpenImage: ((ReadingParagraph) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -327,7 +328,10 @@ private class RowMeasurement(val input: RowMeasureInput, val chapter: MeasuredEI
                     Box(Modifier.fillMaxSize().graphicsLayer { translationX = x }.background(background).clipToBounds()) {
                         PageBody(slice, chapter, settings, foreground, highlightLayers, annotations, density, context,
                             navigation, { if(canInteract) { navigation.cancel(); onSelect(it) } }, imageModel,
-                            { model, label -> if(canInteract) { navigation.cancel(); expandedImage = model to label } }, height,
+                            { paragraph, model -> if(canInteract) {
+                                navigation.cancel()
+                                if (onOpenImage != null) onOpenImage(paragraph) else expandedImage = model to paragraph.imageDescription
+                            } }, height,
                             { if(canInteract) { navigation.cancel(); onNote(it) } },
                             { if(canInteract) { navigation.cancel(); onLink(it) } },
                             Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).graphicsLayer {

@@ -306,6 +306,8 @@ import kotlinx.serialization.encodeToString
             }
             return@AsyncContent
         }
+        var illustration by rememberSaveable(ref.key, chapterId) { mutableStateOf<Int?>(null) }
+        val imageOf: (ReadingParagraph) -> Any? = { c.store.readerImage(ref, it) }
         val paragraphTextHashes = remember(paragraphs) { mutableMapOf<Int, String>() }
         fun paragraphHash(paragraph: ReadingParagraph?): String? = paragraph?.let {
             paragraphTextHashes.getOrPut(it.index) { it.readingTextHash() }
@@ -607,7 +609,7 @@ import kotlinx.serialization.encodeToString
         }
         val contentPanelsClosed = !preferences && !editingTapZones && !search && (!toc || wideDirectory) &&
             !autoReadSheet && !replacementsSheet && !bookSearch && !nextVolumePrompt && !chapterTitleOpen &&
-            selected == null && multiQuote == null && sharedQuote == null && note == null
+            selected == null && multiQuote == null && sharedQuote == null && note == null && illustration == null
         val panelsClosed = contentPanelsClosed && !speechSheet && epubNote == null
         val showTapTutorial = settings.tapPageTurn && !local.readerTapTutorialSeen && panelsClosed && !leaving &&
             !chapterLoad.loading && chapterLoad.error == null && positionState.initialAnchorRestored && !positionState.restoringAnchor && seekTarget == null &&
@@ -937,6 +939,13 @@ import kotlinx.serialization.encodeToString
             val openToc: () -> Unit = { if(wideDirectory) { setWideToc(true); tocQuery = ""; tocLocateRequest++ } else toc = true }
             val tapNavigation = rememberReaderTapNavigation(settings.tapPageTurn, bodyInputEnabled, { menu = !menu }, { page(it) },
                 settings.resolvedTapZoneMap, openToc, showFeedback = settings.tapPageTurnFeedbackEnabled(eInkInteraction))
+            val openImage: (ReadingParagraph) -> Unit = { paragraph ->
+                if (bodyInputEnabled) {
+                    tapNavigation.cancel()
+                    pauseReadingAutomation()
+                    illustration = paragraph.index
+                }
+            }
             val chapterEnd: @Composable () -> Unit = {
                 Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if(tapOverlayVisible) 0f else 1f }, horizontalAlignment = Alignment.CenterHorizontally) {
                     HorizontalDivider(Modifier.padding(vertical = 24.dp)); Text("本章完", color = foreground.copy(alpha = .65f)); Spacer(Modifier.height(20.dp))
@@ -958,9 +967,8 @@ import kotlinx.serialization.encodeToString
                     .align(Alignment.TopCenter).fillMaxHeight().windowInsetsPadding(bodyInsets)
                     .padding(bottom = persistentBottomHeight)
                     .fillMaxWidth()
-                val imageOf: (ReadingParagraph) -> Any? = { it.imageUrl ?: it.localImageId?.takeIf { ref.isLocal }?.let { id -> c.store.documentImage(ref.id, id) } }
                 if(settings.rowPagination) RowPagedReader(paragraphs, settings, rowPager, bodyModifier,
-                    imageModel = imageOf,
+                    imageModel = imageOf, onOpenImage = openImage,
                     onToggleMenu = { menu = !menu }, onSelect = { selected = it }, onPage = { page(it) },
                     background = background, foreground = foreground, activeMatch = if(search) activeMatch else spokenMatch ?: activeMatch, annotations = annotations,
                     highlightLayers = highlightLayers,
@@ -969,7 +977,7 @@ import kotlinx.serialization.encodeToString
                     onSavePosition = { savePosition() }, chapterPull = chapterPull,
                     onNextChapter = chapter.nextId?.let { id -> { openChapter(id, inline = true) } }, chapterEnd = chapterEnd)
                 else EInkPage(paragraphs, settings, fixedPager, bodyModifier,
-                imageModel = imageOf,
+                imageModel = imageOf, onOpenImage = openImage,
                 onToggleMenu = { menu = !menu }, onSelect = { selected = it }, onPage = { page(it) },
                 background = background, foreground = foreground, activeMatch = if(search) activeMatch else spokenMatch ?: activeMatch, annotations = annotations,
                 highlightLayers = highlightLayers,
@@ -1017,9 +1025,10 @@ import kotlinx.serialization.encodeToString
                         onDispose { scrollLayouts.remove(paragraph.index) }
                     }
                     val image = remember(ref, paragraph.imageUrl, paragraph.localImageId) {
-                        paragraph.imageUrl ?: paragraph.localImageId?.takeIf { ref.isLocal }?.let { c.store.documentImage(ref.id, it) }
+                        imageOf(paragraph)
                     }
-                    if(image != null) ReaderIllustration(image, foreground, paragraph.imageDescription, onToggleMenu = tapNavigation::click)
+                    if(image != null) ReaderIllustration(image, foreground, paragraph.imageDescription,
+                        onExpand = { openImage(paragraph) }, onToggleMenu = tapNavigation::click)
                     else ReaderTextParagraph(paragraph, settings, layoutGeneration, foreground, tapNavigation::click, { selected = paragraph }, (if(search) activeMatch else spokenMatch ?: activeMatch)?.takeIf { it.paragraph == paragraphIndex }, fontFamily = readerFont.family,
                         annotations = annotations.filter { it.paragraph == paragraphIndex },
                         onNote = { if (bodyInputEnabled) { tapNavigation.cancel(); pauseReadingAutomation(); epubNote = it } },
@@ -1210,6 +1219,10 @@ import kotlinx.serialization.encodeToString
             },
         )
         epubNote?.let { body -> ReaderFootnoteDialog(body) { epubNote = null } }
+        illustration?.let { source ->
+            ReaderIllustrationGallery(paragraphs, source, { illustration = it }, imageOf, ref, bookTitle, chapter.title,
+                local.books, c.store.bookCovers) { illustration = null }
+        }
         sharedQuote?.let { card -> ShareCardDialog(card) { sharedQuote = null } }
         multiQuote?.let { start ->
             val choices by produceState<List<ShareableParagraph>?>(null, start, allVersions, paragraphs) {

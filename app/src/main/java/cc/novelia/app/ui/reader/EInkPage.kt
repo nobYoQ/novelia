@@ -262,6 +262,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
     interactionEnabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(0.dp), onNavigate: () -> Unit = {},
     onNote: (String) -> Unit = {}, chapterTitle: String = "", onLink: (String) -> Unit = {},
     pageColumns: Int = 1, verticalFolds: List<IntRect> = emptyList(),
+    onOpenImage: ((ReadingParagraph) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -437,7 +438,12 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
                         }.background(background)
                     @Composable fun page(index: Int, modifier: Modifier) {
                         PageBody(chapter.pages.getOrNull(index), chapter, settings, foreground, highlightLayers, annotations, density, context,
-                            tapNavigation, onSelect, imageModel, { model, label -> expandedImage = model to label }, constraints.maxHeight,
+                            tapNavigation, onSelect, imageModel, { paragraph, model ->
+                                if (canInteract) {
+                                    tapNavigation.cancel()
+                                    if (onOpenImage != null) onOpenImage(paragraph) else expandedImage = model to paragraph.imageDescription
+                                }
+                            }, constraints.maxHeight,
                             { if (canInteract) { tapNavigation.cancel(); onNote(it) } },
                             { if (canInteract) { tapNavigation.cancel(); onLink(it) } }, modifier)
                     }
@@ -507,7 +513,7 @@ internal fun PageBody(
     tapNavigation: ReaderTapNavigation,
     onSelect: (ReadingParagraph) -> Unit,
     imageModel: (ReadingParagraph) -> Any?,
-    onExpandImage: (Any, String?) -> Unit,
+    onExpandImage: (ReadingParagraph, Any) -> Unit,
     viewportHeight: Int,
     onNote: (String) -> Unit,
     onLink: (String) -> Unit,
@@ -543,7 +549,7 @@ internal fun PageBody(
                 Box(Modifier.fillMaxWidth().height(with(density) { viewportHeight.toDp() }).combinedClickable(
                     interactionSource = remember { MutableInteractionSource() }, indication = null,
                     onClick = tapNavigation::click,
-                    onLongClickLabel = "放大查看插图", onLongClick = { if(model != null) onExpandImage(model, paragraph.imageDescription) }), contentAlignment = Alignment.Center) {
+                    onLongClickLabel = "放大查看插图", onLongClick = { if(model != null) onExpandImage(paragraph, model) }), contentAlignment = Alignment.Center) {
                     AsyncImage(request, paragraph.imageDescription ?: "小说插图", Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
                         onLoading = { failed = false }, onSuccess = { failed = false }, onError = { failed = true })
                     if(failed) IllustrationLoadError(model, foreground) {
