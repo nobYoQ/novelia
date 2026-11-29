@@ -39,6 +39,7 @@ class ChapterRequests(private val store: LocalStore) {
             // 缓存写入失败不妨碍前台阅读已成功返回的正文。
             store.withChapterCacheGeneration(ref, generation) {
                 runCatching { store.cacheChapter(ref, id, fetched); recordChapterFreshness(store, ref, id) }
+                runCatching { store.retainBookDetail(ref, binding.cacheAccount) }
             } ?: throw CancellationException("缓存已清理")
             fetched
         }

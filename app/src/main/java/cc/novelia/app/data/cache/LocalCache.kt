@@ -42,7 +42,8 @@ internal class WeightedMemoryCache<K, V>(
  * 文件修改时间在此表示最近访问，与 MetadataCache 的响应获取时间语义不同。
  * accessed 对磁盘时间戳更新限频，但内存访问顺序每次命中都会更新。
  */
-internal class ChapterCacheIndex(private val directory: File, private val maxBytes: Long) {
+internal class ChapterCacheIndex(private val directory: File, private val maxBytes: Long,
+    private val keepWithChapters: (File) -> Boolean = { false }) {
     private data class Entry(val file: File, val bytes: Long, var touchedAt: Long)
     private val entries = LinkedHashMap<String, Entry>(16, .75f, true)
     private var initialized = false
@@ -66,14 +67,25 @@ internal class ChapterCacheIndex(private val directory: File, private val maxByt
         entries[file.name] = entry
         bytes += entry.bytes
         val evicted = mutableListOf<String>()
+        val retained = mutableListOf<Entry>()
         val iterator = entries.entries.iterator()
         while (bytes > maxBytes && iterator.hasNext()) {
             val oldest = iterator.next()
-            if (oldest.value.file.delete() || !oldest.value.file.exists()) {
+            if (keepWithChapters(oldest.value.file)) {
+                retained += oldest.value
+                iterator.remove()
+            } else if (oldest.value.file.delete() || !oldest.value.file.exists()) {
                 bytes -= oldest.value.bytes
                 evicted += oldest.key
                 iterator.remove()
             }
+        }
+        // 先淘汰正文。若所有正文均已被淘汰，再回收刚刚失去归属的目录。
+        for (entry in retained) {
+            if (bytes > maxBytes && !keepWithChapters(entry.file) && (entry.file.delete() || !entry.file.exists())) {
+                bytes -= entry.bytes
+                evicted += entry.file.name
+            } else entries[entry.file.name] = entry
         }
         return evicted
     }

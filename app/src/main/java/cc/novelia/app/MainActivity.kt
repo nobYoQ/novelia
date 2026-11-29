@@ -70,6 +70,7 @@ import cc.novelia.app.ui.navigation.switchRootTab
 import cc.novelia.app.ui.navigation.ObserveClipboardLinks
 import cc.novelia.app.ui.notes.NotesScreen
 import cc.novelia.app.ui.reader.ReaderScreen
+import cc.novelia.app.ui.reader.cachedChapterDestinations
 import cc.novelia.app.ui.settings.BlockedScreen
 import cc.novelia.app.ui.settings.NetworkSyncScreen
 import cc.novelia.app.ui.settings.WebDavSyncScreen
@@ -340,6 +341,7 @@ class MainActivity : ComponentActivity() {
                             composable("edge-toolbar-edit") { EdgeToolbarEditorScreen(controller) }
                             composable("backup") { LibraryBackupScreen(controller) }
                             composable("chapter-cache") { ChapterCacheScreen(controller) }
+                            cachedChapterDestinations(controller)
                             composable("keywords") { KeywordLibraryScreen(controller) }
                             composable("sync") { NetworkSyncScreen(controller) }
                             // 外层已留出导航栏空间；同步页面本身也可独立处理系统边距。

@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cc.novelia.app.data.model.TocItem
+import cc.novelia.app.data.network.ApiException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -11,7 +12,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** 同一本书的阅读会话共用目录；切章、重开面板和布局变化不重新加载已有目录。 */
-internal class ReaderTocState(private val load: suspend (forceNetwork: Boolean) -> ReaderTocSnapshot) {
+internal class ReaderTocState(
+    private val loadSaved: (suspend () -> ReaderTocSnapshot?)? = null,
+    private val load: suspend (forceNetwork: Boolean) -> ReaderTocSnapshot,
+) {
     private var snapshot by mutableStateOf<ReaderTocSnapshot?>(null)
     val toc get() = snapshot?.readingOrder
     val navigation get() = snapshot?.navigation
@@ -39,6 +43,11 @@ internal class ReaderTocState(private val load: suspend (forceNetwork: Boolean) 
         error = null
         try {
             val forceNetwork = refresh || toc != null
+            if(snapshot == null && !refresh) {
+                val saved = loadSaved?.invoke()
+                currentCoroutineContext().ensureActive()
+                snapshot = saved
+            }
             val loaded = load(forceNetwork)
             currentCoroutineContext().ensureActive()
             snapshot = loaded
@@ -53,6 +62,7 @@ internal class ReaderTocState(private val load: suspend (forceNetwork: Boolean) 
             throw e
         } catch(e: Exception) {
             currentCoroutineContext().ensureActive()
+            if(e is ApiException && e.status in setOf(401, 403, 404)) snapshot = null
             error = e
             // 服务端仍缺章或暂时失败时，同一缺口不随重组/切章反复请求；允许显式重试。
             lastAttempt = missing(chapterId, knownCount)

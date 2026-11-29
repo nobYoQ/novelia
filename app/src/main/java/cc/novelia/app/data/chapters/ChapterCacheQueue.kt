@@ -3,6 +3,7 @@ package cc.novelia.app.data.chapters
 import cc.novelia.app.data.auth.SessionBinding
 import cc.novelia.app.data.cache.ChapterCacheGeneration
 import cc.novelia.app.data.model.BookRef
+import cc.novelia.app.data.model.WebDetail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.update
 
 internal data class ChapterCacheKey(val book: BookRef, val binding: SessionBinding)
 internal data class ChapterCacheRequest(val key: ChapterCacheKey, val generation: ChapterCacheGeneration,
-    val first: Int, val ids: List<String>, val wifiOnly: Boolean)
+    val first: Int, val ids: List<String>, val wifiOnly: Boolean, val detail: WebDetail? = null)
 internal data class ChapterCacheProgress(val first: Int, val total: Int, val wifiOnly: Boolean,
     val completed: Int = 0, val result: String? = null)
 

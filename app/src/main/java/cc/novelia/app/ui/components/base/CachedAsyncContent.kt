@@ -18,6 +18,7 @@ import cc.novelia.app.data.network.ApiException
     pullToRefreshEnabled: Boolean = false, observeInvalidation: Boolean = true,
     validate: () -> Unit = {},
     showRefreshIndicator: Boolean = true,
+    loadInitialResult: (suspend () -> T?)? = null,
     unavailableContent: (@Composable (loading: Boolean, retry: () -> Unit) -> Unit)? = null,
     content: @Composable (T, () -> Unit) -> Unit,
 ) {
@@ -45,6 +46,7 @@ import cc.novelia.app.data.network.ApiException
         discardContentOnError = discard,
         onLoaded = onLoaded, revealContent = revealContent, pullToRefreshEnabled = pullToRefreshEnabled,
         showRefreshIndicator = showRefreshIndicator,
+        loadInitialResult = loadInitialResult,
         unavailableContent = unavailableContent, content = content)
 }
 

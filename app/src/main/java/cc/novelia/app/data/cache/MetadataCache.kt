@@ -37,6 +37,18 @@ class MetadataCache(private val directory: File, private val maxBytes: Long = 32
         val fetchedAt = file.lastModified()
         val age = now - fetchedAt
         if (!file.isFile || age < 0 || age > maxAgeMillis || fetchedAt <= maxOf(newerThan, invalidatedAt)) return null
+        return readText(key, file, fetchedAt)
+    }
+
+    /** 离线阅读用最后一次保存的目录；它不能作为云端进度、收藏或更新检测的来源。 */
+    @Synchronized internal fun storedSnapshot(key: String): Snapshot? {
+        val file = file(key)
+        if (!file.isFile) return null
+        val fetchedAt = file.lastModified()
+        return readText(key, file, fetchedAt)?.let { Snapshot(it, fetchedAt) }
+    }
+
+    private fun readText(key: String, file: File, fetchedAt: Long): String? {
         val bytes = file.length()
         memory[key]?.takeIf { it.fetchedAt == fetchedAt && it.bytes == bytes }?.let { return it.text }
         return runCatching { file.readText(Charsets.UTF_8) }.getOrNull()?.also {

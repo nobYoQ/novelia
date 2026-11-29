@@ -171,11 +171,19 @@ class AppController(val app: NoveliaApplication, val nav: NavHostController, val
     private data class ReaderTocKey(val ref: BookRef, val binding: SessionBinding, val generation: Long)
     private var readerToc: Pair<ReaderTocKey, ReaderTocState>? = null
 
+    internal suspend fun offlineBookDetail(ref: BookRef, binding: SessionBinding, generation: Long) = withContext(Dispatchers.IO) {
+        session.ensureCurrent(binding)
+        store.withCacheGeneration(generation) { store.offlineBookDetail(ref, binding.cacheAccount) }
+            .also { session.ensureCurrent(binding) }
+    }
+
     /** 只保留最近一本目录，身份/书源或缓存代次改变时隔离旧结果。 */
     @Synchronized internal fun readerToc(ref: BookRef): ReaderTocState {
         val key = ReaderTocKey(ref, session.capture(), store.cacheGeneration.value)
         readerToc?.takeIf { it.first == key }?.let { return it.second }
-        return ReaderTocState { forceNetwork ->
+        return ReaderTocState(loadSaved = if(ref.isLocal) null else suspend {
+            offlineBookDetail(ref, key.binding, key.generation)?.let { ReaderTocSnapshot(it.toc) }
+        }) { forceNetwork ->
             withContext(Dispatchers.IO) {
                 session.ensureCurrent(key.binding)
                 val toc = if(ref.isLocal) {
@@ -183,7 +191,15 @@ class AppController(val app: NoveliaApplication, val nav: NavHostController, val
                     val readingOrder = document.readingOrderToc()
                     val navigation = document.navigationToc(readingOrder)
                     ReaderTocSnapshot(readingOrder, navigation, document.navigationWithUnlisted(readingOrder, navigation))
-                } else ReaderTocSnapshot(detail<WebDetail>("novel/${ref.key}", forceNetwork).toc)
+                } else {
+                    val generation = store.chapterGeneration(ref)
+                    val detail = detail<WebDetail>("novel/${ref.key}", forceNetwork)
+                    session.ensureCurrent(key.binding)
+                    store.withChapterCacheGeneration(ref, generation) {
+                        runCatching { store.retainBookDetail(ref, key.binding.cacheAccount, detail) }
+                    }
+                    ReaderTocSnapshot(detail.toc)
+                }
                 session.ensureCurrent(key.binding)
                 check(key.generation == store.cacheGeneration.value) { "缓存已更新，请重新加载目录" }
                 toc

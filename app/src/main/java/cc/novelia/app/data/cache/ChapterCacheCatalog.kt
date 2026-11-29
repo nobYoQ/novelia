@@ -1,6 +1,7 @@
 package cc.novelia.app.data.cache
 
 import cc.novelia.app.data.model.BookRef
+import cc.novelia.app.data.model.Chapter
 import cc.novelia.app.data.storage.appJson
 import cc.novelia.app.data.storage.hashName
 import java.io.File
@@ -13,7 +14,7 @@ data class ChapterCacheSummary(val ref: BookRef?, val title: String, val chapter
 
 /** 与正文分开保存归属；旧版本的哈希文件只能通过已知书章标识精确匹配，不能按书名猜测。 */
 internal class ChapterCacheCatalog(private val directory: File, private val indexFile: File) {
-    @Serializable private data class Owner(val ref: BookRef, val title: String)
+    @Serializable private data class Owner(val ref: BookRef, val title: String, val chapterId: String? = null)
     private var owners: MutableMap<String, Owner>? = null
     private val fileName = Regex("[a-f0-9]{64}\\.json")
 
@@ -25,13 +26,14 @@ internal class ChapterCacheCatalog(private val directory: File, private val inde
     fun register(ref: BookRef, title: String, ids: Collection<String>) {
         if(ref.isLocal || ref.isWenku) return
         val entries = entries()
-        val owner = Owner(ref, title.ifBlank { entries.values.firstOrNull { it.ref == ref }?.title ?: ref.key })
-        val names = ids.map { hashName("${ref.key}/$it") + ".json" }.filter { entries[it] != owner }
-        if(names.isEmpty()) return
-        val alive = if(names.size == 1) names.filter { File(directory, it).isFile }.toSet()
+        val bookTitle = title.ifBlank { entries.values.firstOrNull { it.ref == ref }?.title ?: ref.key }
+        val updates = ids.associate { hashName("${ref.key}/$it") + ".json" to Owner(ref, bookTitle, it) }
+            .filter { (name, owner) -> entries[name] != owner }
+        if(updates.isEmpty()) return
+        val alive = if(updates.size == 1) updates.keys.filter { File(directory, it).isFile }.toSet()
             else directory.listFiles().orEmpty().filter { it.isFile }.mapTo(hashSetOf()) { it.name }
-        val changed = names.filter { it in alive }
-        changed.forEach { entries[it] = owner }
+        val changed = updates.filterKeys { it in alive }
+        entries.putAll(changed)
         if(changed.isNotEmpty()) save()
     }
 
@@ -45,7 +47,7 @@ internal class ChapterCacheCatalog(private val directory: File, private val inde
             for(id in ids) {
                 val name = hashName("${ref.key}/$id") + ".json"
                 if(unknown.remove(name)) {
-                    entries[name] = Owner(ref, title.ifBlank { ref.key })
+                    entries[name] = Owner(ref, title.ifBlank { ref.key }, id)
                     changed = true
                 }
             }
@@ -59,6 +61,40 @@ internal class ChapterCacheCatalog(private val directory: File, private val inde
         return directory.listFiles().orEmpty().filter {
             it.isFile && fileName.matches(it.name) && entries[it.name]?.ref == ref
         }
+    }
+
+    fun knownBooks() = entries().values.mapTo(mutableSetOf()) { it.ref }
+
+    fun collectLinkIds(ids: MutableSet<String>, read: (File) -> Chapter?) {
+        for(file in directory.listFiles().orEmpty()) {
+            if(!fileName.matches(file.name) || !file.isFile) continue
+            read(file)?.let { chapter -> ids.addAll(listOfNotNull(chapter.prevId, chapter.nextId)) }
+        }
+    }
+
+    fun ownedFile(ref: BookRef?, name: String): File? {
+        if(!fileName.matches(name) || entries()[name]?.ref != ref) return null
+        return File(directory, name).takeIf { it.isFile }
+    }
+
+    fun chapterList(ref: BookRef?, hints: Collection<String>, read: (File) -> Chapter?): List<CachedChapterEntry> {
+        val owners = entries()
+        val headers = files(ref).mapNotNull { file ->
+            val chapter = read(file) ?: return@mapNotNull null
+            val owner = owners[file.name]
+            CachedChapterEntry(file.name, owner?.chapterId, chapter.title,
+                chapter.novelTitleZh?.takeIf(String::isNotBlank) ?: chapter.novelTitleJp.orEmpty().ifBlank { owner?.title.orEmpty() },
+                chapter.prevId, chapter.nextId)
+        }
+        return orderCachedChapters(ref, headers, hints)
+    }
+
+    fun keepDetailWithChapters(file: File): Boolean {
+        if (!file.name.startsWith("detail-")) return false
+        val bookHash = file.name.removePrefix("detail-").substringBefore('-')
+        val owners = entries()
+        val ref = owners.values.asSequence().map { it.ref }.distinct().firstOrNull { hashName(it.key) == bookHash } ?: return false
+        return owners.any { (name, owner) -> owner.ref == ref && File(directory, name).isFile }
     }
 
     fun summaries(): List<ChapterCacheSummary> {

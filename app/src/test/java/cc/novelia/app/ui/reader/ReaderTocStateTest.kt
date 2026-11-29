@@ -17,6 +17,19 @@ import org.junit.Test
 class ReaderTocStateTest {
     private val chapters = listOf(TocItem("分卷"), TocItem("第一章", chapterId = "first"), TocItem("第二章", chapterId = "second"))
 
+    @Test fun savedDirectoryIsUsableWhileConnectingAndAfterTransportFailure() = runTest {
+        val remote = CompletableDeferred<ReaderTocSnapshot>()
+        val state = ReaderTocState(loadSaved = { ReaderTocSnapshot(chapters) }) { remote.await() }
+        launch { state.ensureLoaded("first", 2) }
+        runCurrent()
+        assertTrue(state.loading)
+        assertSame(chapters, state.navigation)
+        remote.completeExceptionally(IOException("无网络"))
+        runCurrent()
+        assertSame(chapters, state.toc)
+        assertEquals("无网络", state.error?.message)
+    }
+
     @Test fun concurrentReadersAndChapterChangesReuseTheSameDirectory() = runTest {
         val response = CompletableDeferred<List<TocItem>>()
         val requests = mutableListOf<Boolean>()

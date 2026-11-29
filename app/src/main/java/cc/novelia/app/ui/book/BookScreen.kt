@@ -86,6 +86,8 @@ import cc.novelia.app.ui.markdown.format
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.navigation.contentsChapterKey
 import cc.novelia.app.ui.reader.ChapterCacheDialog
+import cc.novelia.app.ui.reader.CachedChapterList
+import cc.novelia.app.ui.reader.rememberCachedChapterList
 import cc.novelia.app.ui.shelf.FavoriteSheet
 import cc.novelia.app.ui.components.book.LocalBookListPresentation
 import cc.novelia.app.ui.shelf.bookFavoriteState
@@ -128,6 +130,9 @@ import kotlinx.coroutines.withContext
     val cacheGeneration by c.store.cacheGeneration.collectAsStateWithLifecycle()
     val cacheActions = rememberChapterCacheActions(c)
     val detailKey = c.detailKey(if(ref.isWenku) "wenku/${ref.id}" else "novel/${ref.key}").copy(generation = cacheGeneration)
+    var showingOfflineDetail by remember(detailKey) { mutableStateOf(false) }
+    var missingSavedDetail by remember(detailKey) { mutableStateOf(false) }
+    val cachedChapters = if(missingSavedDetail) rememberCachedChapterList(c, ref) else null
     var linkedWenkuId by remember(detailKey) { mutableStateOf<String?>(null) }
     val coverActions = rememberBookCoverActions(c, ref, linkedWenkuId)
     var shareCard by remember(detailKey) { mutableStateOf<ShareCard?>(null) }
@@ -208,6 +213,14 @@ import kotlinx.coroutines.withContext
                 onDismiss = { relatedWeb = false },
             )
         } else CachedAsyncContent(c.uiResults.webDetails, detailKey, refreshKey = refreshKey,
+            loadInitialResult = { c.offlineBookDetail(ref, detailKey.binding, detailKey.generation).also {
+                showingOfflineDetail = it != null
+                missingSavedDetail = it == null
+            } },
+            onLoaded = { showingOfflineDetail = false; missingSavedDetail = false },
+            unavailableContent = if(cachedChapters.isNullOrEmpty()) null else { loading, retry ->
+                CachedChapterList(c, ref, cachedChapters, retry = retry.takeUnless { loading }) { read(it) }
+            },
             load = { c.detail<WebDetail>("novel/${ref.key}", forceNetwork = version > 0 || c.uiResults.webDetails.snapshot(detailKey) != null) },
             modifier = Modifier.padding(padding), validate = { c.session.ensureCurrent(detailKey.binding) }, revealContent = true) { detail, _ ->
             val book = remember(detail, ref, profile?.username) { detail.card(ref, profile?.username) }
@@ -219,13 +232,21 @@ import kotlinx.coroutines.withContext
                 shareCard = book.shareCard(detail.introductionZh?.takeIf(String::isNotBlank) ?: detail.introductionJp.orEmpty(), coverActions.cover?.file)
                 onDispose { shareCard = null }
             }
-            LaunchedEffect(book) {
+            LaunchedEffect(book, detail, showingOfflineDetail) {
+                if(showingOfflineDetail) return@LaunchedEffect
                 c.store.update { it.withCloudReadingMetadata(listOf(book), c.session.profile.value?.username) }
-                withContext(Dispatchers.IO) { runCatching { c.store.registerCachedChapters(ref, book.title, detail.toc.mapNotNull { it.chapterId }) } }
+                withContext(Dispatchers.IO) {
+                    c.session.ensureCurrent(detailKey.binding)
+                    c.store.withCacheGeneration(detailKey.generation) {
+                        runCatching { c.store.registerCachedChapters(ref, detail, detailKey.binding.cacheAccount) }
+                    }
+                }
             }
             val favoriteState = bookFavoriteState(ref, localSaved != null, detail.favored, profile?.username, state.pending,
                 localFolderName = localSaved?.folder, cloudFolders = cloudFolders)
             val chapterCount = remember(detail.toc) { detail.toc.count { it.chapterId != null } }
+            val cachedWithoutToc = if(chapterCount == 0) rememberCachedChapterList(c, ref) else null
+            val directoryTab = if(cachedWithoutToc.isNullOrEmpty()) "目录 $chapterCount" else "本机已缓存 ${cachedWithoutToc.size}"
             val refresh: () -> Unit = { version++ }
             val tabState = rememberSaveableStateHolder()
             val localDestination = remember(detail.toc, state.positions[ref.key]?.chapterId) { readingDestination(detail.toc, state.positions[ref.key]?.chapterId) }
@@ -234,10 +255,11 @@ import kotlinx.coroutines.withContext
             val start = destination?.chapterId
             val continuing = localDestination != null || cloudDestination != null
             val continueReading: () -> Unit = { start?.let { if(localDestination != null && cloudDestination != null && localDestination.chapterId != cloudDestination.chapterId) progressChoice = localDestination to cloudDestination else read(it) } }
-            AdaptiveBookDetail(tab, { tab = it }, listOf("简介", "目录 $chapterCount", "讨论"), tabState) { panel ->
+            AdaptiveBookDetail(tab, { tab = it }, listOf("简介", directoryTab, "讨论"), tabState) { panel ->
                     when(panel) {
                         0 -> AppLazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            item { BookHero(book, "${detail.type} · ${providers[ref.provider]}", state, coverActions.cover, bottomPadding = 0.dp) }
+                            item { BookHero(book, listOfNotNull(detail.type.takeIf(String::isNotBlank), providers[ref.provider],
+                                "离线资料".takeIf { showingOfflineDetail }).joinToString(" · "), state, coverActions.cover, bottomPadding = 0.dp) }
                             item { BookReadingActions(destination, continuing,
                                 favoriteState = favoriteState, onLocalFavorite = { favorite = book to false }, onCloudFavorite = { favorite = book to true },
                                 onRead = continueReading,
@@ -264,8 +286,11 @@ import kotlinx.coroutines.withContext
                             detail.wenkuId?.let { id -> item { MenuRow("关联文库版", "查看分卷与出版信息", Icons.Outlined.LibraryBooks, { c.book(BookRef("wenku", id)) }) } }
                             item { AppTextButton(onClick = refresh, Modifier.fillMaxWidth()) { Text("刷新书籍资料") } }
                         }
-                        1 -> TocPanel(c, ref, detail.toc, start, onContinue = continueReading,
-                            locateChapter = locateChapter, onLocated = onLocated) { id -> read(id) }
+                        1 -> {
+                            if(!cachedWithoutToc.isNullOrEmpty()) CachedChapterList(c, ref, cachedWithoutToc, retry = refresh) { read(it) }
+                            else TocPanel(c, ref, detail.toc, start, onContinue = continueReading, detail = detail,
+                                locateChapter = locateChapter, onLocated = onLocated) { id -> read(id) }
+                        }
                         2 -> NovelCommentsPanel(c, "web-${ref.provider}-${ref.id}")
                     }
             }
@@ -426,7 +451,7 @@ import kotlinx.coroutines.withContext
 }
 @Composable fun TocPanel(c: AppController, ref: BookRef, toc: List<TocItem>, current: String?,
     onContinue: (() -> Unit)? = null, onNavigateToEntry: ((TocItem) -> Unit)? = null,
-    locateChapter: String? = null, onLocated: () -> Unit = {}, onRead: (String) -> Unit) {
+    locateChapter: String? = null, onLocated: () -> Unit = {}, detail: WebDetail? = null, onRead: (String) -> Unit) {
     var search by rememberSaveable(ref.key) { mutableStateOf("") }; var reversed by rememberSaveable(ref.key) { mutableStateOf(false) }
     var cacheDialog by remember(ref.key) { mutableStateOf(false) }
     val cacheActions = rememberChapterCacheActions(c)
@@ -496,7 +521,7 @@ import kotlinx.coroutines.withContext
     if(current != null) TocContinueButton(onClick = { if(onContinue != null) onContinue() else onRead(current) },
         modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
     }
-    if(cacheDialog) ChapterCacheDialog(c, ref, toc, current, onDismiss = { cacheDialog = false })
+    if(cacheDialog) ChapterCacheDialog(c, ref, toc, current, detail = detail, onDismiss = { cacheDialog = false })
 }
 
 @Composable internal fun TocContinueButton(onClick: () -> Unit, modifier: Modifier = Modifier) {

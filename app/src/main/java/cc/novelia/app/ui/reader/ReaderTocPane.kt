@@ -63,6 +63,15 @@ import kotlinx.coroutines.launch
     val scope = rememberCoroutineScope()
     Box(modifier.fillMaxSize().testTag("reader-toc-pane")) {
         val toc = state.visibleNavigation(includeUnlisted)
+        if(ref.isWebNovel && (toc.isNullOrEmpty() || remember(toc) { toc.none { it.chapterId != null } })) {
+            val cached = rememberCachedChapterList(c, ref)
+            if(!cached.isNullOrEmpty()) {
+                CachedChapterList(c, ref, cached, retry = onRetry.takeUnless { state.loading }) { id ->
+                    onRead(TocItem(chapterId = id))
+                }
+                return@Box
+            }
+        }
         if(toc == null) {
             if(state.error != null && !state.loading) EmptyState("暂时无法加载目录", state.error.friendlyMessage(), action = "重试", onAction = onRetry)
             else Column(Modifier.align(Alignment.Center).testTag("reader-toc-loading"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {

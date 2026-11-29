@@ -38,6 +38,7 @@ import kotlinx.coroutines.ensureActive
     pullToRefreshEnabled: Boolean = false, refreshOnEnter: Boolean = false,
     discardContentOnError: (Exception) -> Boolean = { false },
     showRefreshIndicator: Boolean = true,
+    loadInitialResult: (suspend () -> T?)? = null,
     unavailableContent: (@Composable (loading: Boolean, retry: () -> Unit) -> Unit)? = null,
     content: @Composable (T, () -> Unit) -> Unit) {
     var refresh by remember(key) { mutableIntStateOf(0) }
@@ -46,11 +47,16 @@ import kotlinx.coroutines.ensureActive
     var refreshError by remember(key) { mutableStateOf<Exception?>(null) }
     var skipInitialLoad by remember(key) { mutableStateOf(initialResult != null && !refreshOnEnter) }
     val currentLoad by rememberUpdatedState(load)
+    val currentInitialLoad by rememberUpdatedState(loadInitialResult)
     LaunchedEffect(key, refreshKey, refresh) {
         if (skipInitialLoad) { skipInitialLoad = false; return@LaunchedEffect }
         loading = true
         refreshError = null
         try {
+            if(result == null) currentInitialLoad?.invoke()?.let {
+                currentCoroutineContext().ensureActive()
+                result = Result.success(it)
+            }
             val loaded = currentLoad()
             currentCoroutineContext().ensureActive()
             result = Result.success(loaded)

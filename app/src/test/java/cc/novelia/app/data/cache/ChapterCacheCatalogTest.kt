@@ -1,6 +1,8 @@
 package cc.novelia.app.data.cache
 
 import cc.novelia.app.data.model.BookRef
+import cc.novelia.app.data.model.Chapter
+import cc.novelia.app.data.storage.appJson
 import cc.novelia.app.data.storage.hashName
 import java.io.File
 import org.junit.Assert.*
@@ -12,6 +14,33 @@ class ChapterCacheCatalogTest {
     @get:Rule val temporary = TemporaryFolder()
     private val first = BookRef("syosetu", "first")
     private val second = BookRef("syosetu", "second")
+
+    @Test fun oldOwnerIndexListsReadableFilesWithoutACompleteDirectory() {
+        val directory = temporary.newFolder()
+        val index = temporary.newFile()
+        val a = chapter(directory, first, "a", appJson.encodeToString(Chapter(titleJp = "Z", nextId = "b")))
+        val b = chapter(directory, first, "b", appJson.encodeToString(Chapter(titleJp = "A", prevId = "a")))
+        val single = chapter(directory, first, "unrecoverable", appJson.encodeToString(Chapter(titleZh = "单独缓存的一章")))
+        val broken = chapter(directory, first, "bad", "broken")
+        val other = chapter(directory, second, "a", appJson.encodeToString(Chapter(titleJp = "Z")))
+        val oldOwner = """{"ref":{"provider":"syosetu","id":"first"},"title":"同名小说"}"""
+        index.writeText(listOf(a, b, single, broken).joinToString(prefix = "{", postfix = "}") {
+            """"${it.name}":$oldOwner"""
+        })
+        val catalog = ChapterCacheCatalog(directory, index)
+        val entries = catalog.chapterList(first, emptyList()) { file ->
+            runCatching { appJson.decodeFromString<Chapter>(file.readText()) }.getOrNull()
+        }
+        assertEquals(listOf("a", "b"), entries.mapNotNull { it.chapterId })
+        assertEquals(single.name, entries.single { it.chapterId == null }.fileName)
+        assertEquals(single, catalog.ownedFile(first, single.name))
+        assertNull(catalog.ownedFile(first, other.name))
+        assertNull(catalog.ownedFile(null, a.name))
+        assertNull(catalog.ownedFile(null, "../${a.name}"))
+        assertEquals(other, catalog.ownedFile(null, other.name))
+        assertTrue(single.delete())
+        assertNull(catalog.ownedFile(first, single.name))
+    }
 
     @Test fun sameTitleBooksRemainSeparateAfterRestartAndSingleBookRemoval() {
         val directory = temporary.newFolder()

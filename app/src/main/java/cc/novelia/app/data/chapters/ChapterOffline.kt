@@ -7,6 +7,7 @@ import cc.novelia.app.data.auth.AuthenticationSession
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.network.NoveliaApi
 import cc.novelia.app.data.storage.LocalStore
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -34,6 +35,7 @@ class ChapterOffline(private val store: LocalStore, private val api: NoveliaApi,
         val (ref, binding) = key
         require(!ref.isLocal && !ref.isWenku)
         require(ids.size <= 200)
+        val saveDirectory = AtomicBoolean(true)
         cacheChapterBatch(ids, slots, load = { id ->
             currentCoroutineContext().ensureActive()
             session.ensureCurrent(binding)
@@ -45,6 +47,10 @@ class ChapterOffline(private val store: LocalStore, private val api: NoveliaApi,
                 session.ensureCurrent(binding)
                 // 网络策略改变后，本批次不得继续发出下一项请求。
                 check(store.cachedChapter(ref, id) != null) { "章节缓存未保存，请检查可用存储空间" }
+            }
+            if(saveDirectory.compareAndSet(true, false)) {
+                store.withChapterCacheGeneration(ref, generation) { store.retainBookDetail(ref, binding.cacheAccount, request.detail) }
+                    ?: throw CancellationException("缓存已清理")
             }
         }, progress = progress)
     }

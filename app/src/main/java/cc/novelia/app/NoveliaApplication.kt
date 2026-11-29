@@ -13,6 +13,7 @@ import cc.novelia.app.data.chapters.ChapterOffline
 import cc.novelia.app.data.chapters.ChapterCacheQueue
 import cc.novelia.app.data.images.withPixivImageReferer
 import cc.novelia.app.data.model.User
+import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.network.NoveliaApi
 import cc.novelia.app.data.community.NovelCommentApi
 import cc.novelia.app.data.network.EchTransport
@@ -153,7 +154,8 @@ class NoveliaApplication : Application(), ImageLoaderFactory {
         else try {
             val account = mutation.binding?.cacheAccount ?: "guest"
             paths.forEach { path ->
-                metadataCache.remove(cc.novelia.app.data.storage.hashName("$account:$path"))
+                if(path.startsWith("novel/")) store.invalidateBookDetail(BookRef.fromKey(path.removePrefix("novel/")), account)
+                else metadataCache.remove(cc.novelia.app.data.storage.hashName("$account:$path"))
                 if(mutation.catalog && path.startsWith("novel/"))
                     metadataCache.remove(cc.novelia.app.data.storage.hashName("$account:novel-filter/${path.removePrefix("novel/")}"))
             }

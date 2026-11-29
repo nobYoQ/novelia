@@ -28,8 +28,6 @@ import cc.novelia.app.data.model.toReaderChapter
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.data.model.TocItem
 import cc.novelia.app.data.model.WebDetail
-import cc.novelia.app.data.storage.appJson
-import cc.novelia.app.data.storage.hashName
 import cc.novelia.app.reader.*
 import cc.novelia.app.ui.components.base.AppAlertDialog
 import cc.novelia.app.ui.components.base.AppLazyColumn
@@ -38,7 +36,6 @@ import cc.novelia.app.ui.components.base.friendlyMessage
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.theme.LocalEInkMode
 import cc.novelia.app.ui.theme.motionClickable
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,7 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable internal fun ChapterCacheDialog(c: AppController, ref: BookRef, toc: List<TocItem>, current: String?,
-    queue: ChapterCacheQueue = c.app.chapterCacheQueue, onDismiss: () -> Unit) {
+    queue: ChapterCacheQueue = c.app.chapterCacheQueue, detail: WebDetail? = null, onDismiss: () -> Unit) {
     val count = remember(toc) { toc.mapNotNull { it.chapterId }.distinct().size }
     val key = ChapterCacheKey(ref, c.session.capture())
     val tasks by queue.progress.collectAsStateWithLifecycle()
@@ -81,7 +78,7 @@ import kotlinx.coroutines.withContext
             try {
                 val ids = chapterCacheRange(toc, start, last.toIntOrNull() ?: 0)
                 error = null
-                queue.start(ChapterCacheRequest(key, c.store.chapterGeneration(ref), start, ids, wifiOnly))
+                queue.start(ChapterCacheRequest(key, c.store.chapterGeneration(ref), start, ids, wifiOnly, detail))
             } catch(e: IllegalArgumentException) {
                 error = e.message
             }
@@ -107,12 +104,8 @@ private data class SearchScope(val toc: List<TocItem>, val document: LocalDocume
                 val document = c.store.documentIndex(ref.id)
                 SearchScope(document.readingOrderToc(), document, document.chapters.map { it.id }.toSet())
             } else {
-                val account = c.session.capture().account ?: "guest"
-                // 阅读历史写入会使新鲜元数据失效；离线搜索仍可使用
-                // 最近的目录快照，避免因此额外发起网络请求。
-                val cachedDirectory = File(c.store.metadataDir, hashName("$account:novel/${ref.key}") + ".json")
-                val savedToc = runCatching { appJson.decodeFromString<WebDetail>(cachedDirectory.readText(Charsets.UTF_8)).toc }
-                    .getOrNull()?.takeIf { it.any { entry -> entry.chapterId != null } }
+                val savedToc = c.offlineBookDetail(ref, c.session.capture(), c.store.cacheGeneration.value)
+                    ?.toc?.takeIf { it.any { entry -> entry.chapterId != null } }
                 val toc = savedToc ?: listOf(TocItem(chapter.titleJp, chapter.titleZh, chapterId))
                 val ids = buildSet { for(item in toc) { currentCoroutineContext().ensureActive(); item.chapterId?.takeIf { c.store.chapterFile(ref, it).isFile }?.let { add(it) } } }
                 SearchScope(toc, null, ids, completeDirectory = savedToc != null)
