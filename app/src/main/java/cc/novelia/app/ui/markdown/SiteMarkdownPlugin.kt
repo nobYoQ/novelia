@@ -18,10 +18,12 @@ import android.view.View
 import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.MarkwonVisitor
 import io.noties.markwon.core.CoreProps
+import io.noties.markwon.ext.tables.TableSpan
 import io.noties.markwon.image.ImageProps
 import java.util.WeakHashMap
 import kotlin.math.cos
 import kotlin.math.sin
+import org.commonmark.ext.gfm.tables.TableBlock
 import org.commonmark.node.Heading
 import org.commonmark.node.Image
 import org.commonmark.node.Link
@@ -34,9 +36,24 @@ internal class SiteMarkdownPlugin(context: Context, private val forumRatings: Bo
     // 每处图片在其解析文档生命周期内独享 drawable；
     // 重建折叠块不能把其他位置的图片重置为尚未加载的替代文本。
     private val imageSpans = WeakHashMap<Image, Any>()
+    private val renderedTableRows = WeakHashMap<TableBlock, CharSequence>()
     override fun configureParser(builder: Parser.Builder) = configureSiteMarkdownParser(builder, forumRatings)
     override fun beforeRender(node: Node) = prepareSiteMarkdown(node)
     override fun configureVisitor(builder: MarkwonVisitor.Builder) {
+        builder.on(TableBlock::class.java) { visitor, node ->
+            visitor.blockStart(node)
+            val start = visitor.length()
+            val rows = renderedTableRows[node]
+            if (rows == null) {
+                // TablePlugin 的行在首次绘制时才得到高度。保留这些行，避免切换折叠项时正文先缩短一帧。
+                visitor.visitChildren(node)
+                renderedTableRows[node] = visitor.builder().subSequence(start, visitor.length())
+            } else {
+                visitor.builder().append(rows)
+            }
+            visitor.setSpans(start, TableSpan())
+            visitor.blockEnd(node)
+        }
         builder.on(Heading::class.java) { visitor, node ->
             visitor.blockStart(node)
             val start = visitor.length()

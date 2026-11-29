@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -251,6 +252,48 @@ class SiteMarkdownInteractionTest {
                 assertEquals(0, textView().scrollY)
             }
         } finally { release.countDown(); file.delete() }
+    }
+
+    @Test fun foldingBelowAMeasuredTableKeepsTheHeadingInPlaceOnEveryFrame() {
+        val label = "个人评分参考"
+        show("""
+            | 更新日期 | 一期一会 | 原创 | BA | G | ACN |
+            | :-: | :-: | :-: | :-: | :-: | :-: |
+            | 2026.11.27 | 1(0) | 0 | 0 | 0 | 0 |
+            | 2026.11.20 | 2(0) | 1 | 0 | 1 | 0 |
+
+            ::: details $label
+            评分说明
+            :::
+        """.trimIndent(), articleList = true)
+
+        val view = compose.runOnIdle { textView() }
+        fun headingTop(): Int? {
+            val layout = view.layout ?: return null
+            val location = IntArray(2).also(view::getLocationOnScreen)
+            val line = layout.getLineForOffset(view.text.indexOf(label))
+            return location[1] + view.totalPaddingTop + layout.getLineTop(line) - view.scrollY
+        }
+        val expected = compose.runOnIdle { checkNotNull(headingTop()) }
+        val frames = mutableListOf<Int>()
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            headingTop()?.let(frames::add)
+            true
+        }
+        compose.runOnIdle { view.viewTreeObserver.addOnPreDrawListener(listener) }
+        try {
+            for (expanded in listOf(true, false)) {
+                compose.runOnIdle { frames.clear() }
+                tapVisible(label)
+                compose.runOnIdle {
+                    assertEquals(expanded, view.text.contains("评分说明"))
+                    assertTrue("折叠标题应始终停在 $expected，实际各帧为 $frames",
+                        frames.isNotEmpty() && frames.all { it == expected })
+                }
+            }
+        } finally {
+            compose.runOnIdle { view.viewTreeObserver.removeOnPreDrawListener(listener) }
+        }
     }
 
     private fun textView(): SpoilerTextView {
