@@ -108,7 +108,7 @@ internal fun ReaderSettings.editableNightTheme(): ReaderSettings {
                                     EditorHeading("背景与文字")
                                     ReaderThemeEditor(shown.editableNightTheme(),
                                         draft.resetNightPreset().inDp(density).readingAppearance(), ::edit, showPreview = false, showReset = false,
-                                        helperText = "点击颜色即可调整，也可输入色值。修改后保存为自定义夜间配色。")
+                                        helperText = "点击颜色可选色或输入色值。「另存为阅读主题」可将这组配色加入阅读器的已存主题。")
                                     EditorHeading("辅助显示")
                                     ReaderSlider("辅文本清晰度 ${(shown.secondaryAlpha * 100).roundToInt()}%", shown.secondaryAlpha, .45f..1f,
                                         modifier = Modifier.testTag("night-secondary-alpha")) { edit(shown.copy(secondaryAlpha = it)) }

@@ -52,8 +52,7 @@ private fun hex(value: Long) = "#%06X".format(value)
                     style = LocalTextStyle.current.copy(lineHeightStyle = ReaderLineHeightStyle))
             }
         }
-        ReaderThemeLibrary(ReaderThemePalette.from(settings), onApply = { onChange(it.applyTo(settings)) },
-            chooseOnly = LocalReaderPresetDraft.current)
+        ReaderThemeLibrary(ReaderThemePalette.from(settings), onApply = { onChange(it.applyTo(settings)) })
         listOf(Triple("text", "字体颜色", palette.text), Triple("background", "背景颜色", palette.background),
             Triple("toolbar", "工具栏颜色", palette.toolbar)).forEach { (field, label, current) ->
             Surface(onClick = { editing = field }, shape = MaterialTheme.shapes.medium,

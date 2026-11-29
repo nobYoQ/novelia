@@ -23,8 +23,8 @@ import cc.novelia.app.ui.components.base.*
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-@Composable internal fun ReaderThemeLibrary(current: ReaderThemePalette, onApply: (ReaderThemePalette) -> Unit,
-    chooseOnly: Boolean = false) {
+@Composable internal fun ReaderThemeLibrary(current: ReaderThemePalette, onApply: (ReaderThemePalette) -> Unit) {
+    val inNightDraft = LocalReaderPresetDraft.current
     val store = (LocalContext.current.applicationContext as NoveliaApplication).store
     val themes by remember(store) { store.state.map { it.readerThemePresets }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(initialValue = remember(store) { store.state.value.readerThemePresets })
@@ -32,12 +32,11 @@ import kotlinx.coroutines.flow.map
     var saveName by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteName by rememberSaveable { mutableStateOf<String?>(null) }
 
-    if (chooseOnly && themes.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppOutlinedButton(onClick = { browsing = true }, enabled = themes.isNotEmpty()) {
             Text("已存主题（${themes.size}）")
         }
-        if (!chooseOnly) AppTextButton(onClick = { saveName = "" }) { Text("保存当前主题") }
+        AppTextButton(onClick = { saveName = "" }) { Text(if (inNightDraft) "另存为阅读主题" else "保存当前主题") }
     }
     saveName?.let { input ->
         val name = input.trim()
@@ -81,7 +80,7 @@ import kotlinx.coroutines.flow.map
                                 }
                             }
                         }
-                        if (!chooseOnly) AppIconButton(onClick = { deleteName = name }) {
+                        if (!inNightDraft) AppIconButton(onClick = { deleteName = name }) {
                             Icon(Icons.Outlined.DeleteOutline, "删除$name")
                         }
                     }

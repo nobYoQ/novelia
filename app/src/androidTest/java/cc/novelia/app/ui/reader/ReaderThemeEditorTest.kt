@@ -87,6 +87,41 @@ class ReaderThemeEditorTest {
         } finally { app.store.update { it.copy(readerThemePresets = original) } }
     }
 
+    @Test fun nightPresetCanSaveTheFirstSharedThemeAndApplyItDuringDaytime() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as cc.novelia.app.NoveliaApplication
+        kotlinx.coroutines.runBlocking { app.initialization.await() }
+        val original = app.store.state.value.readerThemePresets
+        val night = cc.novelia.app.data.model.ReaderNightPreset(toolbarTransparency = .65f)
+        var reader by mutableStateOf(ReaderSettings(theme = "custom", nightPreset = night))
+        try {
+            app.store.update { it.copy(readerThemePresets = emptyMap()) }
+            compose.setContent { NoveliaTheme("light") { Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
+                ReaderPreferences(reader) { reader = it }
+            } } }
+            compose.onNodeWithTag("reader-edit-night-preset").performScrollTo().performClick()
+            compose.onNodeWithText("配色").performClick()
+            val draft = hasAnyAncestor(hasTestTag("reader-night-preset-editor"))
+            compose.onNode(hasTestTag("reader-color-text") and draft).performScrollTo().performClick()
+            compose.onNodeWithContentDescription("常用颜色 #DDE5DC").performScrollTo().performClick()
+            compose.onNodeWithText("应用颜色").performClick()
+            compose.onNodeWithText("另存为阅读主题").performScrollTo().performClick()
+            compose.onNodeWithText("主题名称").performTextReplacement("夜读")
+            compose.onNodeWithText("保存").performClick()
+            compose.onNodeWithTag("reader-night-editor-cancel").performClick()
+            compose.runOnIdle {
+                assertEquals(night.customColors, reader.nightPreset.customColors)
+                assertEquals(ReaderCustomColors(), reader.customColors)
+            }
+            compose.onNodeWithText("已存主题（1）").performScrollTo().performClick()
+            compose.onNodeWithText("夜读").performClick()
+            compose.runOnIdle {
+                assertEquals(night.customColors.copy(text = 0xDDE5DC), reader.customColors)
+                assertEquals(.65f, reader.toolbarTransparency, 0f)
+                assertFalse(reader.nightReading)
+            }
+        } finally { app.store.update { it.copy(readerThemePresets = original) } }
+    }
+
     @Test fun exactColorInputValidatesBeforeApplyingAndCanRestoreDefaults() {
         var reader by mutableStateOf(ReaderSettings(theme = "custom"))
         compose.setContent { NoveliaTheme("light") { Surface(Modifier.fillMaxSize().safeDrawingPadding()) { ReaderPreferences(reader) { reader = it } } } }
