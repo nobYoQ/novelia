@@ -391,6 +391,18 @@ class ReaderAdaptiveUiTest {
 
     @Test fun eInkNextChapterAndLayoutChangesReuseTheLoadedDirectory() = verifyDirectoryReuse(eInk = true)
 
+    @Test fun eInkDirectoryFillsThePanelThroughThePagingControls() = withReader(390.dp, eInk = true) { _, _, _ ->
+        compose.onNodeWithText("目录", substring = true).performClick()
+        compose.onNodeWithTag("reader-toc-chapter-first").assertIsDisplayed()
+        val panel = compose.onNode(isDialog()).getUnclippedBoundsInRoot()
+        val next = compose.onNodeWithText("下一屏")
+        val button = next.getUnclippedBoundsInRoot()
+        assertTrue("翻屏按钮下方只应保留面板边距", panel.bottom - button.bottom < (panel.bottom - panel.top) * .08f)
+        saveTestScreenshot("reader-eink-directory.png")
+        next.performClick()
+        compose.onNodeWithTag("reader-toc-chapter-first").assertIsNotDisplayed()
+    }
+
     @Test fun reopeningTheBookStartsANewDirectorySession() {
         lateinit var controller: AppController
         withReader(1024.dp, onController = { controller = it }) { _, ref, _ ->

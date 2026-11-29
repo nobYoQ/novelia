@@ -1165,7 +1165,7 @@ import kotlinx.serialization.encodeToString
         }
         if(toc && !wideDirectory) ReaderSheet(onDismissRequest = { toc = false }) {
             ReaderTocPane(c, ref, tocState, { scope.launch { tocState.ensureLoaded(chapterId, knownChapterCount, refresh = true) } }, chapterId, tocScroll, tocQuery, { tocQuery = it }, tocReversed, { tocReversed = it }, tocLocateRequest, { tocLocateRequest = 0; tocLocated = true },
-                { item -> toc = false; openTocEntry(item) }, Modifier.fillMaxHeight(.8f),
+                { item -> toc = false; openTocEntry(item) }, Modifier.fillMaxHeight(if (reducedMotion) 1f else .8f),
                 includeUnlisted = epubTocIncludeUnlisted, sourceParagraph = tocSourceParagraph, anchors = chapter.localContent?.anchors.orEmpty())
         }
         if(autoReadSheet) ReaderAutoReadSheet(storedSettings, settings.staticPagination || eInkInteraction,
