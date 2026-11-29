@@ -16,7 +16,12 @@ class ReaderSpreadTest {
         assertFalse(readerUsesDualPage(ReaderSettings(paginationMode = "auto"), 1024f))
         assertFalse(readerUsesDualPage(enabled, 719f))
         assertTrue(readerUsesDualPage(enabled, 720f))
-        for(mode in listOf("scroll", "row")) assertFalse(readerUsesDualPage(enabled.withPaginationMode(mode), 1200f))
+        val foldable = enabled.copy(dualPageMinWidthDp = 600)
+        assertFalse(readerUsesDualPage(foldable, 599.9f))
+        assertTrue(readerUsesDualPage(foldable, 600f))
+        assertFalse(readerUsesDualPage(foldable.copy(horizontalDualPage = false), 600f))
+        assertFalse(readerUsesDualPage(enabled.copy(dualPageMinWidthDp = 900), 800f))
+        for(mode in listOf("scroll", "row")) assertFalse(readerUsesDualPage(foldable.withPaginationMode(mode), 1200f))
     }
 
     @Test fun anOffCenterHingeUsesWindowCoordinatesAndTheNarrowerPanel() {

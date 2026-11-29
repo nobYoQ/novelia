@@ -55,10 +55,10 @@ class ReaderAdaptiveUiTest {
         compose.waitForIdle()
         saveTestScreenshot("reader-dual-page-flow.png")
         val anchor = app.store.state.value.positions[ref.key]!!.textOffset
-        compose.runOnIdle { resize(390.dp) }
+        compose.runOnIdle { resize(660.dp) }
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("reader-single-page", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         compose.runOnIdle { assertEquals(anchor, app.store.state.value.positions[ref.key]!!.textOffset) }
-        compose.runOnIdle { resize(1024.dp) }
+        compose.runOnIdle { app.store.update { it.copy(reader = it.reader.copy(dualPageMinWidthDp = 600)) } }
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("reader-dual-page", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         compose.runOnIdle { assertEquals(anchor, app.store.state.value.positions[ref.key]!!.textOffset) }
     }

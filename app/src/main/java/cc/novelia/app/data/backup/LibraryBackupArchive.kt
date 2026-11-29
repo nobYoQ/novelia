@@ -156,6 +156,7 @@ internal object LibraryBackupArchive {
             require(settings.validAutoRead) { "备份自动阅读速度无效" }
             require(settings.validSpeechTimer) { "备份朗读时长无效" }
             require(settings.validIndentSize) { "备份缩进格数无效" }
+            require(settings.dualPageMinWidthDp in ReaderSettings.DUAL_PAGE_MIN_WIDTH_RANGE) { "备份双页最小宽度无效" }
             require(settings.validTextReplacements) { "备份文字替换规则无效" }
             require(settings.validReadingStatusItems) { "备份阅读信息栏配置无效" }
             require(settings.validToolbarTransparency) { "备份工具栏透明度无效" }

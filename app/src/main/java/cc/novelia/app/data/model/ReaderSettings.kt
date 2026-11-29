@@ -76,6 +76,7 @@ import kotlinx.serialization.Serializable
     val tapPageTurnFeedback: Boolean? = null,
     val horizontalRightToLeft: Boolean? = null,
     val rowRightToLeft: Boolean? = null,
+    val dualPageMinWidthDp: Int? = null,
 )
 
 /**
@@ -146,8 +147,11 @@ import kotlinx.serialization.Serializable
     val tapPageTurnFeedback: Boolean? = null,
     val horizontalRightToLeft: Boolean = false,
     val rowRightToLeft: Boolean = false,
+    val dualPageMinWidthDp: Int = DEFAULT_DUAL_PAGE_MIN_WIDTH_DP,
 ) {
     companion object {
+        const val DEFAULT_DUAL_PAGE_MIN_WIDTH_DP = 720
+        val DUAL_PAGE_MIN_WIDTH_RANGE = 320..1200
         const val MIN_FONT_SIZE = 14f
         const val MAX_FONT_SIZE = 64f
         val FONT_SIZE_RANGE = MIN_FONT_SIZE..MAX_FONT_SIZE
@@ -166,6 +170,7 @@ import kotlinx.serialization.Serializable
         fun speechTimerLabel(minutes: Int) = if(minutes == 0) "不限时" else "$minutes 分钟"
     }
 
+    val resolvedDualPageMinWidthDp get() = dualPageMinWidthDp.takeIf { it in DUAL_PAGE_MIN_WIDTH_RANGE } ?: DEFAULT_DUAL_PAGE_MIN_WIDTH_DP
     val resolvedIndentSize get() = if(indent) indentSize.coerceIn(INDENT_SIZE_RANGE) else 0
     val indentText get() = "　".repeat(resolvedIndentSize)
     val validIndentSize get() = indentSize in INDENT_SIZE_RANGE
@@ -279,6 +284,7 @@ import kotlinx.serialization.Serializable
         letterSpacing = letterSpacing, nightReading = nightReading, nightPreset = nightPreset,
         brightnessPreferences = brightnessPreferences, nightBrightness = nightBrightness,
         horizontalDualPage = horizontalDualPage, typographyDp = typographyDp,
+        dualPageMinWidthDp = dualPageMinWidthDp,
         horizontalRightToLeft = horizontalRightToLeft, rowRightToLeft = rowRightToLeft
     )
     private fun withPagingState(state: ReaderPagingState) = copy(
@@ -347,6 +353,7 @@ import kotlinx.serialization.Serializable
         brightnessPreferences = state.brightnessPreferences ?: if(state.brightness != null) null else brightnessPreferences,
         nightBrightness = state.nightBrightness ?: nightBrightness,
         horizontalDualPage = state.horizontalDualPage ?: horizontalDualPage,
+        dualPageMinWidthDp = state.dualPageMinWidthDp ?: dualPageMinWidthDp,
         horizontalRightToLeft = state.horizontalRightToLeft ?: horizontalRightToLeft,
         rowRightToLeft = state.rowRightToLeft ?: rowRightToLeft
     )

@@ -7,15 +7,22 @@ import org.junit.Test
 
 class ReaderPaginationModesTest {
     @Test fun horizontalDualPageIsOptInAndPersistsWithoutAddingAPaginationMode() {
-        assertFalse(appJson.decodeFromString<ReaderSettings>("""{"paginationMode":"auto"}""").horizontalDualPage)
+        val legacy = appJson.decodeFromString<ReaderSettings>("""{"paginationMode":"auto"}""")
+        assertFalse(legacy.horizontalDualPage)
+        assertEquals(720, legacy.dualPageMinWidthDp)
         assertEquals(listOf("scroll", "auto", "row"), ReaderSettings.PAGINATION_MODES)
-        val enabled = ReaderSettings(paginationMode = "auto", horizontalDualPage = true)
-        val library = LibraryState(reader = enabled, bookSettings = mapOf("local/book" to enabled.copy(horizontalDualPage = false)))
+        val enabled = ReaderSettings(paginationMode = "auto", horizontalDualPage = true, dualPageMinWidthDp = 600)
+        val library = LibraryState(reader = enabled, bookSettings = mapOf("local/book" to enabled.copy(dualPageMinWidthDp = 540)))
         assertEquals(library, appJson.decodeFromString<LibraryState>(appJson.encodeToString(library)))
         val backup = SettingsBackup(reader = enabled)
         assertEquals(backup, appJson.decodeFromString<SettingsBackup>(appJson.encodeToString(backup)))
         assertTrue(enabled.withPaginationMode("row").withPaginationMode("scroll").withPaginationMode("auto").horizontalDualPage)
-        val ink = enabled.withEInkMode(true).copy(horizontalDualPage = false)
+        backup.requireValid()
+        assertThrows(IllegalArgumentException::class.java) { backup.copy(reader = enabled.copy(dualPageMinWidthDp = 0)).requireValid() }
+        assertEquals(600, enabled.withEInkMode(true).dualPageMinWidthDp)
+        val ink = enabled.withEInkMode(true).copy(horizontalDualPage = false, dualPageMinWidthDp = 800)
+        assertEquals(600, ink.withEInkMode(false).dualPageMinWidthDp)
+        assertEquals(800, ink.withEInkMode(false).withEInkMode(true).dualPageMinWidthDp)
         assertTrue(ink.withEInkMode(false).horizontalDualPage)
         assertFalse(ink.withEInkMode(false).withEInkMode(true).horizontalDualPage)
     }

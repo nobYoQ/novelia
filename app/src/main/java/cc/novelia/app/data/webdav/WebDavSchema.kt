@@ -32,7 +32,7 @@ internal object WebDavSchema {
         "horizontalPageTurn", "brightness", "paginationMode", "showPageButtons", "beforeEInk", "eInkPreferences", "prefetchChapters",
         "prefetchWifiOnly", "speechNetworkContinuation", "showEInkScreenButtons", "hideStatusBar", "tapPageTurn", "tapZoneMap", "showWideToc", "orientation",
         "nightReading", "brightnessPreferences", "nightBrightness", "horizontalDualPage", "tapPageTurnFeedback",
-        "horizontalRightToLeft", "rowRightToLeft")
+        "horizontalRightToLeft", "rowRightToLeft", "dualPageMinWidthDp")
     val readerModeFields = (portableReaderFields + deviceReaderFields) - setOf("eInkMode", "beforeEInk", "eInkPreferences")
     val devicePreferenceFields = deviceReaderFields + "activeModeSettings"
     val portableGlobalFields = setOf("theme", "reducedMotion", "historyPaused", "hideNovelComments",

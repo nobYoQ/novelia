@@ -58,6 +58,7 @@ internal fun SettingsBackup.requireValid() {
                 r.engines.toSet() == setOf("sakura", "gpt", "youdao") && r.theme in ReaderSettings.THEMES &&
                 r.customColors.valid && r.validFont && r.validNightReading && r.horizontalMargin in 0f..64f &&
                 r.verticalMargin in 0f..64f && r.orientation in ReaderSettings.ORIENTATIONS && r.validAutoRead &&
+                r.dualPageMinWidthDp in ReaderSettings.DUAL_PAGE_MIN_WIDTH_RANGE &&
                 r.validIndentSize && r.validSpeechTimer && r.validTextReplacements && r.validReadingStatusItems && r.validToolbarTransparency
         }) { "普通设置文件无效" }
 }

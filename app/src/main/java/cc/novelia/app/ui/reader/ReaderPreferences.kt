@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.data.model.ReaderTypographyDp
@@ -60,7 +61,7 @@ import kotlin.math.roundToInt
 @Composable fun ReaderPreferences(value: ReaderSettings, perBook: Boolean? = null, onPerBook: (Boolean) -> Unit = {},
     state: ReaderPreferencesState = rememberReaderPreferencesState(), modifier: Modifier = Modifier,
     headerActions: @Composable RowScope.() -> Unit = {}, livePreview: Boolean = false,
-    defaultSettings: ReaderSettings? = null,
+    defaultSettings: ReaderSettings? = null, readingWidth: Dp = readerAvailableWidth(),
     onEditTapZones: (() -> Unit)? = null, onShowTapTutorial: (() -> Unit)? = null,
     onTextReplacements: (() -> Unit)? = null,
     epubTocIncludeUnlisted: Boolean? = null, onEpubTocIncludeUnlisted: (Boolean) -> Unit = {},
@@ -70,7 +71,7 @@ import kotlin.math.roundToInt
     val latestChange by rememberUpdatedState(onChange)
     LaunchedEffect(value, dpValue) { if(value != dpValue) latestChange(dpValue) }
     ReaderPreferencesContent(dpValue.readingAppearance(), perBook, onPerBook, state, modifier, headerActions,
-        livePreview, defaultSettings?.inDp(density)?.copy(nightReading = dpValue.nightReading)?.readingAppearance(),
+        livePreview, readingWidth, defaultSettings?.inDp(density)?.copy(nightReading = dpValue.nightReading)?.readingAppearance(),
         onEditTapZones, onShowTapTutorial, onTextReplacements, dpValue, onChange, epubTocIncludeUnlisted, onEpubTocIncludeUnlisted) { edited ->
         onChange(dpValue.withReadingAppearance(edited))
     }
@@ -78,7 +79,7 @@ import kotlin.math.roundToInt
 
 @Composable private fun ReaderPreferencesContent(value: ReaderSettings, perBook: Boolean?, onPerBook: (Boolean) -> Unit,
     state: ReaderPreferencesState, modifier: Modifier, headerActions: @Composable RowScope.() -> Unit,
-    livePreview: Boolean, defaultSettings: ReaderSettings?, onEditTapZones: (() -> Unit)?,
+    livePreview: Boolean, readingWidth: Dp, defaultSettings: ReaderSettings?, onEditTapZones: (() -> Unit)?,
     onShowTapTutorial: (() -> Unit)?, onTextReplacements: (() -> Unit)?, storedValue: ReaderSettings,
     onStoredChange: (ReaderSettings) -> Unit, epubTocIncludeUnlisted: Boolean?, onEpubTocIncludeUnlisted: (Boolean) -> Unit,
     onChange: (ReaderSettings) -> Unit) {
@@ -181,9 +182,23 @@ import kotlin.math.roundToInt
                                         else value.copy(horizontalRightToLeft = rightToLeft))
                                 }
                             }
-                            if(value.paginationMode == "auto") Box(Modifier.testTag("reader-dual-page-toggle")) {
-                                TogglePreference("宽屏双页", "阅读区域足够宽时并排显示两页，每次翻过两页；窗口变窄后自动恢复单页",
-                                    value.horizontalDualPage, defaultValue = defaults?.horizontalDualPage) { onChange(value.copy(horizontalDualPage = it)) }
+                            if(value.paginationMode == "auto") {
+                                Box(Modifier.testTag("reader-dual-page-toggle")) {
+                                    TogglePreference("宽屏双页", "当前阅读区宽度 ${readingWidth.value.toInt()} dp。达到最小宽度时并排显示两页，每次翻过两页。",
+                                        value.horizontalDualPage, defaultValue = defaults?.horizontalDualPage) { onChange(value.copy(horizontalDualPage = it)) }
+                                }
+                                if(value.horizontalDualPage) {
+                                    val range = ReaderSettings.DUAL_PAGE_MIN_WIDTH_RANGE
+                                    val minWidth = value.resolvedDualPageMinWidthDp
+                                    var draftWidth by remember(minWidth) { mutableIntStateOf(minWidth) }
+                                    ReaderSlider("双页最小宽度 $draftWidth dp", minWidth.toFloat(),
+                                        range.first.toFloat()..range.last.toFloat(), modifier = Modifier.testTag("reader-dual-page-min-width"),
+                                        defaultValue = (defaults?.resolvedDualPageMinWidthDp ?: ReaderSettings.DEFAULT_DUAL_PAGE_MIN_WIDTH_DP).toFloat(),
+                                        onPreview = { draftWidth = it.roundToInt() }, eInkStep = 1f, eInkCoarseStep = 50f) {
+                                        draftWidth = it.roundToInt()
+                                        onChange(value.copy(dualPageMinWidthDp = draftWidth))
+                                    }
+                                }
                             }
                             if(value.rowPagination) {
                                 TogglePreference("显示底部不完整行", "开启时保持连续滚动的观感；关闭后静止与横向翻页只显示底部完整行，可能留有空白。上下滚动中始终显示局部行。",

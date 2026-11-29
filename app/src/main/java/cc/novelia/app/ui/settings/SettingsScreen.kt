@@ -57,6 +57,7 @@ import cc.novelia.app.ui.components.documents.readDocument
 import cc.novelia.app.ui.markdown.format
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.reader.ReaderPreferences
+import cc.novelia.app.ui.reader.readerAvailableWidth
 import cc.novelia.app.ui.reader.rememberReaderPreferencesState
 import cc.novelia.app.ui.theme.appPageEnterTransition
 import cc.novelia.app.ui.theme.appPageExitTransition
@@ -260,7 +261,12 @@ private enum class SettingsSection(val title: String, val summary: String) {
     } } }
     }
     }
-    if(reader) AppSheet(onDismissRequest = { reader = false }) { ReaderPreferences(state.reader, state = preferenceState) { value -> c.store.update { it.copy(reader = value) } } }
+    if(reader) {
+        val readingWidth = readerAvailableWidth()
+        AppSheet(onDismissRequest = { reader = false }) {
+            ReaderPreferences(state.reader, state = preferenceState, readingWidth = readingWidth) { value -> c.store.update { it.copy(reader = value) } }
+        }
+    }
     if(clear) ConfirmDialog("清理阅读与图片缓存？", "已缓存的网络章节、详情和图片会被删除，之后需要联网加载。本地导入的小说和下载文件不受影响。", { clear = false }, confirmLabel = "清理缓存") {
         clearing = true
         c.action("缓存已清理") {

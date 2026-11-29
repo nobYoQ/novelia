@@ -1,11 +1,29 @@
 package cc.novelia.app.ui.reader
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.ReaderSettings
 
-/** 双页只属于横向分页；判定使用避开系统安全区后的窗口宽度。 */
+/** 使用弹层外的阅读窗口宽度，扣除系统栏和屏幕挖孔占用的两侧空间。 */
+@Composable internal fun readerAvailableWidth(windowWidth: Dp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }): Dp {
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val direction = LocalLayoutDirection.current
+    return with(LocalDensity.current) {
+        (windowWidth - (insets.getLeft(this, direction) + insets.getRight(this, direction)).toDp()).coerceAtLeast(0.dp)
+    }
+}
+
 internal fun readerUsesDualPage(settings: ReaderSettings, availableWidthDp: Float): Boolean =
-    settings.paginationMode == "auto" && settings.horizontalDualPage && availableWidthDp >= 720f
+    settings.paginationMode == "auto" && settings.horizontalDualPage && availableWidthDp >= settings.resolvedDualPageMinWidthDp
 
 internal data class ReaderSpreadLayout(val leftPageX: Int, val rightPageX: Int, val pageWidth: Int, val dividerX: Int?)
 

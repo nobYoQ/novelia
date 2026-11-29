@@ -148,12 +148,7 @@ import kotlinx.serialization.encodeToString
         }
     }
     val settings = storedSettings.readingAppearance()
-    val windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-    val windowDensity = LocalDensity.current
-    val windowDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-    val readingWidth = availableWidth - with(windowDensity) {
-        (windowInsets.getLeft(this, windowDirection) + windowInsets.getRight(this, windowDirection)).toDp()
-    }
+    val readingWidth = readerAvailableWidth(availableWidth)
     val dualPage = readerUsesDualPage(settings, readingWidth.value)
     // 双页使用完整阅读区，目录改用浮层；关闭子模式后恢复原有宽屏目录偏好。
     val wideDirectory = wide && !dualPage
@@ -487,9 +482,7 @@ import kotlinx.serialization.encodeToString
         var pageButtonsHeight by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
         val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-        val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
-        val statusWidth = availableWidth - (if(inlineToc) 293.dp else 0.dp) -
-            with(density) { (safeInsets.getLeft(this, direction) + safeInsets.getRight(this, direction)).toDp() }
+        val statusWidth = readingWidth - (if(inlineToc) 293.dp else 0.dp)
         // 限制文字宽度而非手势视口，宽屏两侧留白也交给同一个列表处理拖动。
         val bodyHorizontalPadding = ((statusWidth - settings.width.dp) / 2).coerceAtLeast(0.dp) + settings.resolvedHorizontalMargin.dp
         val statusColumns = ReaderStatusItems.columns(statusWidth.value, density.fontScale)
@@ -1286,7 +1279,7 @@ import kotlinx.serialization.encodeToString
     if(preferences) {
         ReaderPreferencesSheet(onDismissRequest = { preferences = false }) { expanded, onExpandedChange ->
             ReaderPreferences(storedSettings, local.bookSettings.containsKey(ref.key), { perBook -> c.store.update { it.copy(bookSettings = if(perBook) it.bookSettings + (ref.key to storedSettings) else it.bookSettings - ref.key) } },
-                state = preferenceState, modifier = Modifier.fillMaxSize(), livePreview = true, defaultSettings = local.reader,
+                state = preferenceState, modifier = Modifier.fillMaxSize(), livePreview = true, defaultSettings = local.reader, readingWidth = readingWidth,
                 epubTocIncludeUnlisted = epubTocIncludeUnlisted.takeIf { ref.isLocal && tocState.hasUnlistedEntries },
                 onEpubTocIncludeUnlisted = { visible -> c.store.update { state ->
                     state.copy(epubTocIncludeUnlisted = state.epubTocIncludeUnlisted + (ref.key to visible))
