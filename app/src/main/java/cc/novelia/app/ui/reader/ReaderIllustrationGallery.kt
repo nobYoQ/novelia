@@ -1,20 +1,12 @@
 package cc.novelia.app.ui.reader
 
-import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
-import android.os.Build
-import android.provider.DocumentsContract
-import android.webkit.MimeTypeMap
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import cc.novelia.app.data.images.BookCoverStore
 import cc.novelia.app.data.model.BookRef
@@ -24,11 +16,9 @@ import cc.novelia.app.reader.ReadingParagraph
 import cc.novelia.app.sharing.*
 import cc.novelia.app.ui.components.base.friendlyMessage
 import cc.novelia.app.ui.components.media.IllustrationViewer
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal fun LocalStore.readerImage(ref: BookRef?, paragraph: ReadingParagraph): Any? {
     paragraph.imageUrl?.let { return it }
@@ -49,11 +39,6 @@ internal fun illustrationCoverTargets(ref: BookRef?, title: String, books: List<
         if (parent.ref.isWenku) "设为文库总集封面" else "设为本地总集封面", parent.title))
 }
 
-private class CreateIllustrationDocument : ActivityResultContracts.CreateDocument("image/*") {
-    override fun createIntent(context: Context, input: String): Intent = super.createIntent(context, input)
-        .setType(MimeTypeMap.getSingleton().getMimeTypeFromExtension(input.substringAfterLast('.')) ?: "image/*")
-}
-
 private data class GalleryImage(val paragraph: ReadingParagraph, val model: Any)
 private data class CoverPreview(val target: IllustrationCoverTarget, val revision: Long, val bitmap: Bitmap)
 
@@ -72,7 +57,6 @@ private data class CoverPreview(val target: IllustrationCoverTarget, val revisio
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var preview by remember(source) { mutableStateOf<CoverPreview?>(null) }
-    var pendingFile by rememberSaveable { mutableStateOf<String?>(null) }
     fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     fun runAction(work: suspend () -> Unit) {
         if (busy) return
@@ -84,55 +68,10 @@ private data class CoverPreview(val target: IllustrationCoverTarget, val revisio
             finally { busy = false }
         }
     }
-    val exporter = rememberLauncherForActivityResult(remember { CreateIllustrationDocument() }) { uri ->
-        val name = pendingFile
-        pendingFile = null
-        if (name != null) runAction {
-            withContext(Dispatchers.IO) {
-                val staged = File(illustrationExportDirectory(context), name)
-                try {
-                    if (uri != null) {
-                        try {
-                            requireNotNull(context.contentResolver.openOutputStream(uri)).use { staged.copyIllustrationTo(it) }
-                        } catch (error: Exception) {
-                            runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
-                            throw error
-                        }
-                    }
-                } finally { staged.delete() }
-            }
-            if (uri != null) message("插图已保存")
-        }
-    }
-    fun export(share: Boolean) = runAction {
-        withIllustrationFile(context, image.model) { original ->
-            val format = illustrationFormat(original)
-            val name = illustrationName(book, chapter, index + 1, format)
-            if (!share && Build.VERSION.SDK_INT >= 29) {
-                saveIllustrationToAlbum(context, original, name, format.mime)
-                withContext(Dispatchers.Main) { message("已保存到相册 Pictures/Novelia") }
-            } else {
-                val staged = stageIllustration(context, original, format)
-                try {
-                    withContext(Dispatchers.Main) {
-                        if (share) context.startActivity(shareIllustration(context, staged, name, format.mime))
-                        else {
-                            pendingFile = staged.name
-                            try { exporter.launch(name) } catch (error: Exception) {
-                                pendingFile = null
-                                throw error
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    staged.delete()
-                    throw e
-                }
-            }
-        }
-    }
+    val exporter = rememberOriginalImageExport()
+    fun export(share: Boolean) = exporter.start(book, chapter, index + 1, "插图${index + 1}", share) { image.model }
     IllustrationViewer(image.model, description = image.paragraph.imageDescription,
-        index = index, count = images.size, busy = busy || pendingFile != null,
+        index = index, count = images.size, busy = busy || exporter.busy,
         onNavigate = { next -> images.getOrNull(next)?.let { onSource(it.paragraph.index) } },
         menuContent = { close ->
             DropdownMenuItem({ Text("保存原图") }, { close(); export(false) })

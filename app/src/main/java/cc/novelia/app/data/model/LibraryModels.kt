@@ -52,10 +52,14 @@ import kotlinx.serialization.Serializable
 /** key 为 BookRef.key；text 可为空，此时仍是一条保留章节和段落位置的书签。 */
 @Serializable data class Note(val id: String, val key: String, val chapterId: String, val paragraph: Int, val quote: String, val text: String, val createdAt: Long = System.currentTimeMillis(), val bookTitle: String = "", val chapterTitle: String = "", val bookmarked: Boolean = true,
     val selection: NoteSelection? = null, val markColor: NoteColor = NoteColor.Amber,
-    val segments: List<NoteSegment> = emptyList()) {
+    val segments: List<NoteSegment> = emptyList(), val comicPage: Boolean = false) {
     val marked get() = selection != null || segments.isNotEmpty()
     val firstSelection get() = selection ?: segments.firstOrNull()?.selection
-    val paragraphLabel get() = if (segments.isEmpty()) "第 ${paragraph + 1} 段" else "第 ${paragraph + 1}–${segments.last().paragraph + 1} 段"
+    val paragraphLabel get() = when {
+        comicPage -> "第 ${paragraph + 1} 页"
+        segments.isEmpty() -> "第 ${paragraph + 1} 段"
+        else -> "第 ${paragraph + 1}–${segments.last().paragraph + 1} 段"
+    }
 
     fun validAnchor(): Boolean {
         if (segments.isEmpty()) return selection?.let { it.valid && it.end - it.start == quote.length } != false
