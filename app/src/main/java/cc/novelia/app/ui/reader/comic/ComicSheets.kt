@@ -38,10 +38,11 @@ import kotlinx.coroutines.launch
 
 @Composable internal fun ComicChapterSheet(sections: List<ComicSection>, current: Int, jump: (Int) -> Unit, close: () -> Unit,
     coverRef: BookRef? = null, onSeriesDetails: (() -> Unit)? = null,
+    totalPages: Int = sections.sumOf { it.count },
 ) {
     AppSheet(onDismissRequest = close) {
         Column(Modifier.fillMaxWidth().comicPanelHeight().testTag("comic-chapter-panel")) {
-            ComicSheetHeader("章节目录", "${sections.size} 话 · ${sections.sumOf { it.count }} 页", close)
+            ComicSheetHeader("章节目录", "${sections.size} 项 · $totalPages 页", close)
             val scroll = rememberLazyListState(current)
             val scope = rememberCoroutineScope()
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 4.dp),
@@ -54,7 +55,7 @@ import kotlinx.coroutines.launch
             HorizontalDivider()
             AppLazyColumn(state = scroll, modifier = Modifier.weight(1f), contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(sections.size, key = { sections[it].id }) { index ->
+                items(sections.size) { index ->
                     val section = sections[index]
                     val active = index == current
                     Surface(onClick = { jump(index) }, modifier = Modifier.fillMaxWidth().semantics { selected = active },

@@ -135,6 +135,14 @@ class SharedDocumentImportTest {
                 assertEquals(position.offset, app.store.state.value.positions.getValue(ref.key).offset)
                 compose.onNodeWithText("纵向条漫").performClick()
                 compose.onNodeWithText("从左向右").performClick()
+                compose.waitUntil(10_000) { app.store.state.value.books.single { it.book.ref == ref }.comicPreferences.mode == ComicReadingMode.LeftToRight }
+                assertEquals(position.offset, app.store.state.value.positions.getValue(ref.key).offset)
+                compose.onNodeWithText("从左向右").performClick()
+                compose.onNodeWithText("纵向条漫").performClick()
+                compose.onNodeWithTag("comic-strip").assertExists()
+                assertEquals(position.offset, app.store.state.value.positions.getValue(ref.key).offset)
+                compose.onNodeWithText("纵向条漫").performClick()
+                compose.onNodeWithText("从左向右").performClick()
                 compose.onNodeWithContentDescription("第 2 页").performTouchInput { swipeLeft() }
                 awaitText("3 / 3")
                 compose.onNodeWithText("3 / 3").performClick()
@@ -192,6 +200,71 @@ class SharedDocumentImportTest {
         } finally { app.store.update { it.copy(comicReadingMode = previousMode) } }
     }
 
+    @Test fun multiChapterArchiveOffersBothLayoutsBeforePublishing() {
+        for (grouped in listOf(true, false)) {
+            val file = File(app.store.exportsDir, "$prefix-$grouped.cbz")
+            files += file
+            ZipOutputStream(file.outputStream()).use { zip ->
+                zip.setComment(grouped.toString())
+                for (name in listOf("第10话", "第2话")) {
+                    zip.putNextEntry(ZipEntry("作品/$name/1.png"))
+                    Bitmap.createBitmap(20, 30, Bitmap.Config.ARGB_8888).also {
+                        it.compress(Bitmap.CompressFormat.PNG, 100, zip); it.recycle()
+                    }
+                    zip.closeEntry()
+                }
+            }
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+            ActivityScenario.launch<MainActivity>(share(listOf(uri), "application/zip")).use { scenario ->
+                compose.waitUntil(15_000) { compose.onAllNodesWithText("选择漫画分话方式").fetchSemanticsNodes().isNotEmpty() }
+                if (grouped) scenario.recreate()
+                compose.onNodeWithText("第2话 · 1 页").assertExists()
+                compose.onNodeWithText(if (grouped) "按目录分话" else "整包作为一话").performClick()
+                val title = file.nameWithoutExtension
+                compose.waitUntil(15_000) { app.store.state.value.books.any { it.book.title == title } }
+                val ref = app.store.state.value.books.single { it.book.title == title }.book.ref
+                val chapters = app.store.documentIndex(ref.id).chapters
+                assertEquals(if (grouped) listOf("第2话", "第10话") else listOf("全册"), chapters.map { it.title })
+            }
+        }
+    }
+
+    @Test fun comicEpubUsesAnchorsFromBookDetailsAndReaderDirectory() {
+        val file = File(app.store.exportsDir, "$prefix.epub")
+        files += file
+        ZipOutputStream(file.outputStream()).use { zip ->
+            fun text(name: String, content: String) {
+                zip.putNextEntry(ZipEntry(name)); zip.write(content.toByteArray()); zip.closeEntry()
+            }
+            text("META-INF/container.xml", "<container><rootfile full-path='book.opf'/></container>")
+            text("book.opf", "<package><manifest><item id='page' href='pages.xhtml' media-type='application/xhtml+xml'/>" +
+                "<item id='nav' href='nav.xhtml' properties='nav' media-type='application/xhtml+xml'/>" +
+                "<item id='image' href='i.png' media-type='image/png'/></manifest><spine><itemref idref='page'/></spine></package>")
+            text("pages.xhtml", "<html><body><p id='a'><img src='i.png'/></p><p><img src='i.png'/></p><p id='b'><img src='i.png'/></p></body></html>")
+            text("nav.xhtml", "<html><body><nav epub:type='toc'><ol><li><a href='pages.xhtml#a'>开场画面</a></li>" +
+                "<li><a href='pages.xhtml#b'>终场画面</a></li></ol></nav></body></html>")
+            zip.putNextEntry(ZipEntry("i.png"))
+            Bitmap.createBitmap(30, 40, Bitmap.Config.ARGB_8888).also { it.compress(Bitmap.CompressFormat.PNG, 100, zip); it.recycle() }
+            zip.closeEntry()
+        }
+        val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+        ActivityScenario.launch<MainActivity>(share(listOf(uri), "application/epub+zip")).use {
+            awaitBooks(1)
+            compose.onNodeWithText("阅读").performClick()
+            compose.waitUntil(15_000) { compose.onAllNodesWithTag("comic-reader").fetchSemanticsNodes().isNotEmpty() }
+            val ref = app.store.state.value.books.single { it.book.title == prefix }.book.ref
+            compose.onNodeWithText("1 / 3").performClick()
+            compose.onNodeWithContentDescription("书籍详情").performClick()
+            compose.onNodeWithText("目录 2").performClick()
+            compose.onNodeWithText("终场画面").performClick()
+            compose.waitUntil(10_000) { app.store.state.value.positions[ref.key]?.index == 3 }
+            compose.onNodeWithText("3 / 3").performClick()
+            compose.onNodeWithText("目录").performClick()
+            compose.onNode(hasText("开场画面") and hasAnyAncestor(hasTestTag("comic-chapter-panel")) and hasClickAction()).performClick()
+            compose.waitUntil(10_000) { app.store.state.value.positions[ref.key]?.index == 1 }
+        }
+    }
+
     @Test fun mixedEpubCanSwitchShelvesAndKeepTextAndImagePages() {
         val file = File(app.store.exportsDir, "$prefix.epub")
         files += file
@@ -218,10 +291,10 @@ class SharedDocumentImportTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithText("版权说明 $prefix").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("1 / 2").performClick()
             compose.onNodeWithContentDescription("漫画显示设置").performClick()
-            compose.onNodeWithText("按阅读方向拆分横跨页").performClick()
+            compose.onNodeWithText("拆分横跨页").performScrollTo().performClick()
             compose.onNodeWithText("裁去白边").performClick()
             compose.onNodeWithText("适合宽度").performClick()
-            compose.onNodeWithText("完成").performClick()
+            compose.onNodeWithContentDescription("关闭漫画显示设置").performClick()
             compose.onNodeWithContentDescription("下一页").performClick()
             val ref = app.store.state.value.books.single { it.book.title == prefix }.book.ref
             compose.waitUntil(10_000) { app.store.state.value.positions[ref.key]?.chapterId == "i" }
