@@ -51,9 +51,9 @@ internal fun illustrationFormat(file: File): IllustrationFormat {
     return IllustrationFormat(mime, extension)
 }
 
-internal fun illustrationName(book: String, chapter: String, number: Int, format: IllustrationFormat): String {
+internal fun illustrationName(book: String, chapter: String, number: Int, format: IllustrationFormat, pageLabel: String = "插图$number"): String {
     fun label(value: String) = value.take(value.offsetByCodePoints(0, minOf(24, value.codePointCount(0, value.length))))
-    val stem = listOf(label(book), label(chapter), "插图$number").filter { it.isNotBlank() }.joinToString("－")
+    val stem = listOf(label(book), label(chapter), pageLabel).filter { it.isNotBlank() }.joinToString("－")
     return "${safeArchiveName(stem, "插图$number")}.${format.extension}"
 }
 

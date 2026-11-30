@@ -2,6 +2,8 @@
 package cc.novelia.app.ui.reader.comic
 
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -29,7 +31,7 @@ import cc.novelia.app.ui.theme.monochromeDivider
 import kotlin.math.roundToInt
 
 @Composable internal fun ComicHeader(title: String, section: ComicSection, colors: ReaderColors,
-    back: () -> Unit, details: () -> Unit, onCover: (() -> Unit)?) {
+    back: () -> Unit, details: () -> Unit, onCover: (() -> Unit)?, pageActions: (() -> Unit)? = null) {
     val foreground = colors.foreground
     Surface(Modifier.fillMaxWidth().monochromeDivider(color = foreground).testTag("comic-top-toolbar"),
         color = colors.toolbar, contentColor = foreground) {
@@ -48,6 +50,7 @@ import kotlin.math.roundToInt
             actions = {
                 if (onCover != null) AppIconButton(onClick = onCover) { Icon(Icons.Outlined.Image, "用本页设置封面") }
                 AppIconButton(onClick = details) { Icon(Icons.Outlined.Info, "书籍详情") }
+                if (pageActions != null) AppIconButton(pageActions) { Icon(Icons.Outlined.MoreVert, "漫画页操作") }
             },
             windowInsets = WindowInsets(0, 0, 0, 0),
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent,
@@ -69,7 +72,7 @@ import kotlin.math.roundToInt
 @Composable internal fun ComicControls(range: IntRange, page: Int, mode: ComicReadingMode, hasChapters: Boolean, wholeBook: Boolean,
     previousChapter: (() -> Unit)?, nextChapter: (() -> Unit)?, canBack: Boolean,
     canForward: Boolean, step: (Int) -> Unit, seek: (Int) -> Unit, onChapters: () -> Unit, onPages: () -> Unit,
-    onSettings: () -> Unit, onMode: (ComicReadingMode) -> Unit, colors: ReaderColors) {
+    onSettings: () -> Unit, onMode: (ComicReadingMode) -> Unit, colors: ReaderColors, compact: Boolean = false) {
     var pending by remember(range) { mutableStateOf<Int?>(null) }
     val interaction = remember { MutableInteractionSource() }
     LaunchedEffect(interaction, range) {
@@ -85,15 +88,16 @@ import kotlin.math.roundToInt
     Surface(Modifier.fillMaxWidth().monochromeDivider(atTop = true, color = foreground).testTag("comic-bottom-toolbar"),
         color = colors.toolbar, contentColor = foreground) {
         Box(contentAlignment = Alignment.Center) {
-            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val controls: @Composable () -> Unit = {
+                if (!compact) Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (wholeBook) "全册进度" else "本话进度", style = MaterialTheme.typography.labelSmall)
                     Text("${(pending ?: local) + 1} / $count", Modifier.weight(1f).padding(start = 8.dp),
                         style = MaterialTheme.typography.labelLarge)
                     ComicDirectionMenu(mode, foreground, onMode)
                 }
                 CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(if (compact) Modifier.width(244.dp) else Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (compact) Text("${(pending ?: local) + 1} / $count", style = MaterialTheme.typography.labelLarge)
                         AppIconButton(enabled = canBack, onClick = { step(-1) }, colors = buttons) {
                             Icon(if (strip) Icons.Outlined.ExpandLess else if (rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, "上一$unit")
                         }
@@ -109,6 +113,7 @@ import kotlin.math.roundToInt
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+                    if (compact) ComicDirectionMenu(mode, foreground, onMode)
                     if (hasChapters) AppIconButton(onClick = { previousChapter?.invoke() }, enabled = previousChapter != null, colors = buttons) {
                         Icon(Icons.Outlined.SkipPrevious, "上一话")
                     }
@@ -123,6 +128,10 @@ import kotlin.math.roundToInt
                     }
                 }
             }
+            val panel = Modifier.widthIn(max = 720.dp).fillMaxWidth()
+            if (compact) Row(panel.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) { controls() }
+            else Column(panel.padding(horizontal = 12.dp, vertical = 4.dp)) { controls() }
         }
     }
 }
