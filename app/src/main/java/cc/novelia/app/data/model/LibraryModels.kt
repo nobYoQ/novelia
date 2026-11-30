@@ -49,7 +49,7 @@ import kotlinx.serialization.Serializable
 
 /** key 为 BookRef.key；text 可为空，此时仍是一条保留章节和段落位置的书签。 */
 @Serializable data class Note(val id: String, val key: String, val chapterId: String, val paragraph: Int, val quote: String, val text: String, val createdAt: Long = System.currentTimeMillis(), val bookTitle: String = "", val chapterTitle: String = "", val bookmarked: Boolean = true,
-    val selection: NoteSelection? = null)
+    val selection: NoteSelection? = null, val comicPage: Boolean = false)
 
 /** 字符范围相对于某一份正文，不包含缩进、译源标签；同源译文以 occurrence 区分。 */
 @Serializable data class NoteSelection(val source: String, val occurrence: Int = 0, val start: Int, val end: Int) {

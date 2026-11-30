@@ -19,12 +19,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.ComicPreferences
 import cc.novelia.app.data.model.ComicReadingMode
@@ -32,6 +38,11 @@ import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.data.model.readingAppearance
 import cc.novelia.app.reader.ComicPage
 import cc.novelia.app.reader.ComicStripLayout
+import cc.novelia.app.reader.ReaderTapZoneMap
+import cc.novelia.app.reader.ReaderTapAction
+import cc.novelia.app.reader.ReaderTapKind
+import cc.novelia.app.reader.readerKeyDirection
+import cc.novelia.app.ui.reader.ReaderTapZoneEditor
 import cc.novelia.app.ui.reader.ReaderToolbarVisibility
 import cc.novelia.app.ui.theme.LocalEInkMode
 import cc.novelia.app.ui.theme.LocalThemePreset
@@ -59,11 +70,16 @@ internal fun ComicReader(
     coverRef: BookRef? = null, onCover: ((Int) -> Unit)? = null,
     previousVolume: (() -> Unit)? = null, nextVolume: (() -> Unit)? = null, onSeriesDetails: (() -> Unit)? = null,
     readerSettings: ReaderSettings = ReaderSettings(), initialHalf: Int = -1, directory: List<ComicSection> = sections,
+    bookmarks: List<Int> = emptyList(), onBookmark: ((Int) -> Unit)? = null,
+    onExport: ((Int, Boolean) -> Unit)? = null, exportBusy: Boolean = false,
+    onKeyInteraction: () -> Unit = {},
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
     var chapters by rememberSaveable { mutableStateOf(false) }
     var overview by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    var actions by rememberSaveable { mutableStateOf(false) }
+    var editingZones by rememberSaveable { mutableStateOf(false) }
     var stripZoom by rememberSaveable { mutableStateOf(false) }
     var anchorPage by rememberSaveable { mutableIntStateOf(initialPage) }
     var anchorOffset by rememberSaveable { mutableIntStateOf(initialOffset.coerceIn(0, pages[initialPage].height - 1)) }
@@ -74,33 +90,38 @@ internal fun ComicReader(
     val reduced = appReducedMotion()
     val appearance = readerSettings.readingAppearance()
     val layout = remember(pages) { ComicStripLayout(pages) }
-    val frames = remember(pages, rtl, preferences.splitWide) {
-        buildList {
-            pages.forEachIndexed { index, p ->
-                if (preferences.splitWide && p.text == null && p.width > p.height && p.width > 1) {
-                    add(index to if (rtl) 1 else 0)
-                    add(index to if (rtl) 0 else 1)
-                } else add(index to -1)
-            }
-        }
+    val defaultTapMap = remember(rtl, webtoon, readerSettings.tapPageTurn, readerSettings.tapZoneMap) {
+        if (readerSettings.tapPageTurn && readerSettings.tapZoneMap.isNotBlank()) readerSettings.resolvedTapZoneMap
+        else comicDefaultTapMap(rtl, webtoon)
     }
-    val firstFrame = remember(frames) { IntArray(pages.size).also { starts ->
-        for (i in frames.indices.reversed()) starts[frames[i].first] = i
-    } }
+    val tapMap = remember(preferences.tapZoneMap, defaultTapMap) { preferences.tapZoneMap?.let(ReaderTapZoneMap::decode) ?: defaultTapMap }
+    val view = LocalView.current
+    val keepAwake = preferences.keepScreenOn ?: readerSettings.keepScreenOn
+    DisposableEffect(view, keepAwake) {
+        val previous = view.keepScreenOn
+        if (keepAwake) view.keepScreenOn = true
+        onDispose { if (keepAwake) view.keepScreenOn = previous }
+    }
     BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing)
         .testTag("comic-reader")) {
         val width = constraints.maxWidth.coerceAtLeast(1)
-        key(mode, preferences.splitWide) {
-            val start = firstFrame[anchorPage]
-            val pager = rememberPagerState(initialPage = start + if (frames[start].second >= 0 &&
-                anchorHalf >= 0 && frames[start].second != anchorHalf) 1 else 0) { frames.size }
+        val height = constraints.maxHeight
+        val compactTools = width > height && maxHeight < 250.dp
+        val spread = preferences.landscapeSpread && !webtoon && width > height
+        key(mode, preferences.splitWide, spread) {
+            val frameLayout = remember(pages, sections) { ComicFrames(pages, sections, spread, preferences.splitWide, rtl) }
+            val frames = frameLayout.frames
+            val pager = rememberPagerState(initialPage = frameLayout.frameFor(anchorPage, anchorHalf)) { frames.size }
+            var selected by remember { mutableIntStateOf(anchorPage) }
             val stripWidth = if (webtoon && stripZoom) width * 2 else width
             val first = layout.stripAt(anchorPage, anchorOffset)
             val list = rememberLazyListState(first,
                 ((anchorOffset - layout[first].top).coerceAtLeast(0) * stripWidth.toDouble() / pages[anchorPage].width).roundToInt())
             val scope = rememberCoroutineScope()
             val page by remember { derivedStateOf {
-                if (webtoon) layout[list.firstVisibleItemIndex].page else frames[pager.currentPage].first
+                if (webtoon) layout[list.firstVisibleItemIndex].page else frames[pager.currentPage].let {
+                    if (selected == it.partner) selected else it.page
+                }
             } }
             val sectionIndex = remember(sections, page) { sections.sectionIndexAt(page) }
             val chapter = sections[sectionIndex]
@@ -121,9 +142,8 @@ internal fun ComicReader(
                     return ComicPosition(strip.page, offset, if (strip.page == anchorPage) anchorHalf else -1, reachedEnd)
                 }
                 val frame = pager.currentPage
-                val endFrame = firstFrame.getOrNull(nextChapter) ?: frames.size
-                val half = frames[frame].second.takeIf { it >= 0 } ?: if (page == anchorPage) anchorHalf else -1
-                return ComicPosition(page, if (page == anchorPage) anchorOffset else 0, half, frame == endFrame - 1)
+                val half = frames[frame].half.takeIf { it >= 0 } ?: if (page == anchorPage) anchorHalf else -1
+                return ComicPosition(page, if (page == anchorPage) anchorOffset else 0, half, frame == frameLayout.lastFrame(nextChapter - 1))
             }
             fun save(position: ComicPosition?) {
                 if (position == null) return
@@ -144,7 +164,10 @@ internal fun ComicReader(
             fun seek(target: Int) {
                 scope.launch {
                     if (webtoon) list.scrollToItem(layout.firstStrip[target])
-                    else pager.scrollToPage(firstFrame[target])
+                    else {
+                        selected = target
+                        pager.scrollToPage(frameLayout.first[target])
+                    }
                 }
             }
             fun step(delta: Int) {
@@ -164,6 +187,33 @@ internal fun ComicReader(
             val draggingPage by pager.interactionSource.collectIsDraggedAsState()
             val draggingStrip by list.interactionSource.collectIsDraggedAsState()
             LaunchedEffect(draggingPage, draggingStrip) { if (draggingPage || draggingStrip) menu = false }
+            val tap by rememberUpdatedState<(Float, Float, Boolean) -> Boolean> { x, y, double ->
+                val cell = tapMap.cellAt(x, y, 1, 1) ?: 0
+                val kind = if (double) ReaderTapKind.DoubleTap else ReaderTapKind.SingleNotDoubleTap
+                val action = tapMap.getActionByZone(cell % tapMap.columns, cell / tapMap.columns, kind)
+                when (action) {
+                    ReaderTapAction.PreviousPage -> step(-1)
+                    ReaderTapAction.NextPage -> step(1)
+                    ReaderTapAction.Navigate -> chapters = true
+                    ReaderTapAction.Menu -> menu = !menu
+                    ReaderTapAction.None -> Unit
+                }
+                action != ReaderTapAction.None
+            }
+            val focus = remember { FocusRequester() }
+            val reading = !chapters && !overview && !settings && !actions && !editingZones && !menu
+            LaunchedEffect(reading) { if (reading) focus.requestFocus() }
+            val viewport = Modifier.fillMaxSize().focusRequester(focus).onPreviewKeyEvent { event ->
+                val keyEvent = event.nativeKeyEvent
+                val delta = readerKeyDirection(keyEvent.keyCode, preferences.volumeKeys ?: readerSettings.volumeKeys, if (rtl) -1 else 1)
+                if (!reading || delta == 0) false else {
+                    if (keyEvent.action == android.view.KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) {
+                        onKeyInteraction()
+                        step(delta)
+                    }
+                    true
+                }
+            }.focusTarget()
             if (webtoon) {
                 val pan = rememberScrollState()
                 var focusX by remember { mutableStateOf<Int?>(null) }
@@ -177,9 +227,9 @@ internal fun ComicReader(
                 }
                 // 双击围绕手指位置放大整条漫画，换页和保存进度仍使用原图坐标。
                 val last = pages.last()
-                val tail = (constraints.maxHeight - stripWidth * last.height.toDouble() / last.width).coerceAtLeast(0.0)
+                val tail = (height - stripWidth * last.height.toDouble() / last.width).coerceAtLeast(0.0)
                 val stripWidthDp = with(LocalDensity.current) { stripWidth.toDp() }
-                Box(Modifier.fillMaxSize().horizontalScroll(pan, enabled = stripZoom)) {
+                Box(viewport.horizontalScroll(pan, enabled = stripZoom)) {
                     LazyColumn(state = list, modifier = Modifier.width(stripWidthDp).fillMaxHeight().testTag("comic-strip").semantics {
                         stateDescription = if (stripZoom) "200%" else "100%"
                     },
@@ -190,7 +240,12 @@ internal fun ComicReader(
                             val imageModifier = Modifier.fillMaxWidth()
                                 .aspectRatio(source.width.toFloat() / (strip.bottom - strip.top))
                                 .pointerInput(index, stripZoom, width) {
-                                    detectTapGestures(onTap = { menu = !menu }, onDoubleTap = { tap ->
+                                    fun handle(point: androidx.compose.ui.geometry.Offset, double: Boolean): Boolean {
+                                        val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return false
+                                        return tap((point.x - pan.value) / width, (item.offset + point.y) / list.layoutInfo.viewportSize.height.coerceAtLeast(1), double)
+                                    }
+                                    detectTapGestures(onTap = { handle(it, false) }, onDoubleTap = { tap ->
+                                        if (handle(tap, true)) return@detectTapGestures
                                         if (source.text != null) return@detectTapGestures
                                         val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return@detectTapGestures
                                         val factor = if (stripZoom) .5f else 2f
@@ -206,21 +261,29 @@ internal fun ComicReader(
                     }
                 }
             } else {
-                HorizontalPager(pager, modifier = Modifier.fillMaxSize(),
+                HorizontalPager(pager, modifier = viewport,
                     reverseLayout = rtl != (LocalLayoutDirection.current == LayoutDirection.Rtl)) { index ->
-                    val (physical, half) = frames[index]
-                    val source = pages[physical]
-                    val tap: (Float) -> Unit = { fraction ->
-                        when {
-                            fraction < .25f -> step(if (rtl) 1 else -1)
-                            fraction > .75f -> step(if (rtl) -1 else 1)
-                            else -> menu = !menu
+                    val frame = frames[index]
+                    val pair = listOfNotNull(frame.page, frame.partner).let { if (rtl) it.asReversed() else it }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(Modifier.fillMaxSize()) {
+                            pair.forEachIndexed { slot, physical -> key(physical) {
+                                val source = pages[physical]
+                                val pane = Modifier.weight(1f).fillMaxHeight()
+                                val paneTap: (Float, Float, Boolean) -> Boolean = { x, y, double ->
+                                    selected = physical
+                                    tap((slot + x) / pair.size, y, double)
+                                }
+                                if (source.text != null) ComicTextPage(source.text, pane.pointerInput(physical, tapMap) {
+                                    detectTapGestures(onTap = { paneTap(it.x / size.width, it.y / size.height, false) },
+                                        onDoubleTap = if (tapMap.doubleActions.values.any { it != ReaderTapAction.None }) {
+                                            { paneTap(it.x / size.width, it.y / size.height, true) }
+                                        } else null)
+                                }) else ResolvedPage(source, physical, pane) { resolved ->
+                                    ComicPagedImage(resolved, physical, preferences, frame.half, paneTap)
+                                }
+                            } }
                         }
-                    }
-                    if (source.text != null) ComicTextPage(source.text, Modifier.fillMaxSize().pointerInput(physical) {
-                        detectTapGestures { tap(it.x / size.width.coerceAtLeast(1)) }
-                    }) else ResolvedPage(source, physical, Modifier.fillMaxSize()) { resolved ->
-                        ComicPagedImage(resolved, physical, preferences, half, tap)
                     }
                 }
             }
@@ -234,7 +297,8 @@ internal fun ComicReader(
                         palette, { menu = true }, Modifier.align(Alignment.BottomCenter))
                     ReaderToolbarVisibility(menu, Modifier.align(Alignment.TopCenter), toolbarReducedMotion, fromTop = true) {
                         ComicHeader(title, chapter, toolbarColors, onBack, onDetails,
-                            onCover?.takeIf { pages[page].text == null }?.let { setCover -> { setCover(page) } })
+                            onCover?.takeIf { pages[page].text == null }?.let { setCover -> { setCover(page) } },
+                            onBookmark?.let { { actions = true } })
                     }
                     ReaderToolbarVisibility(menu, Modifier.align(Alignment.BottomCenter), toolbarReducedMotion, fromTop = false) {
                         ComicControls(progressRange, page, mode, hasChapters = sections.size > 1 || onSeriesDetails != null, wholeBook = progressRange == pages.indices,
@@ -246,7 +310,7 @@ internal fun ComicReader(
                             onSettings = { settings = true }, onMode = { next ->
                                 save(position())
                                 onPreferences(preferences.copy(mode = next))
-                            }, colors = toolbarColors)
+                            }, colors = toolbarColors, compact = compactTools)
                     }
                 }
             }
@@ -258,10 +322,19 @@ internal fun ComicReader(
                     coverRef, onSeriesDetails?.let { details -> { chapters = false; details() } }, totalPages = pages.size)
             }
             if (overview) ComicOverview(pages, sections, page, { target -> seek(target); overview = false }, { overview = false })
+            if (actions && onBookmark != null && onExport != null) {
+                val pair = if (webtoon) listOf(page) else frames[pager.currentPage].let { listOfNotNull(it.page, it.partner) }
+                ComicPageActions(pages, sections, page, pair, { selected = it }, bookmarks, onBookmark, onExport, exportBusy, ::seek) { actions = false }
+            }
+            if (editingZones) ReaderTapZoneEditor(tapMap, { map ->
+                onPreferences(preferences.copy(tapZoneMap = ReaderTapZoneMap.encode(map)))
+                editingZones = false
+            }, { editingZones = false }, eInk = eInk, defaultMap = defaultTapMap)
         }
     }
     if (settings) ComicDisplaySettings(preferences, defaultMode, onDefaultMode, onPreferences,
-        details = { settings = false; onDetails() }, close = { settings = false })
+        details = { settings = false; onDetails() }, close = { settings = false }, reader = readerSettings,
+        editZones = { settings = false; editingZones = true })
 
 }
 

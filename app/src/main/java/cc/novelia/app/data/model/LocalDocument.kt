@@ -94,7 +94,8 @@ fun LocalChapter.toReaderChapter(novelTitle: String? = null, prevId: String? = n
         .filter { it.isNotBlank() }.distinct().joinToString(" · ").ifBlank { fallback }
 }
 @Serializable data class ComicPreferences(val mode: ComicReadingMode? = null, val fitWidth: Boolean = false,
-    val cropBorders: Boolean = false, val splitWide: Boolean = false)
+    val cropBorders: Boolean = false, val splitWide: Boolean = false, val landscapeSpread: Boolean = false,
+    val volumeKeys: Boolean? = null, val keepScreenOn: Boolean? = null, val tapZoneMap: String? = null)
 
 internal fun LocalDocument.readingOrderToc(): List<TocItem> = chapters.mapIndexed { index, chapter ->
     TocItem(chapter.title.ifBlank { "第 ${index + 1} 节" }, chapterId = chapter.id,

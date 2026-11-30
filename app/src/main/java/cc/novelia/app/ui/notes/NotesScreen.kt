@@ -66,7 +66,7 @@ import cc.novelia.app.ui.navigation.AppController
         else if(notes.isEmpty()) item { ProfileEmptyState("没有匹配的笔记", "调整关键词，或查看全部书籍的笔记。", Icons.Outlined.SearchOff, "清空筛选", { query = ""; bookKey = null }) }
         items(notes, key = { it.note.id }) { item -> val note = item.note; ProfileDetailCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(item.bookTitle, style = MaterialTheme.typography.titleSmall)
-            Text("${item.chapterTitle} · 第 ${note.paragraph + 1} 段", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${item.chapterTitle} · 第 ${note.paragraph + 1} ${if (note.comicPage) "页" else "段"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(note.quote, maxLines = 5, style = MaterialTheme.typography.bodyMedium); if(note.text.isNotBlank()) Text(note.text, color = MaterialTheme.colorScheme.primary)
             FlowRow {
                 AppTextButton(onClick = {

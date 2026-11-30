@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -174,6 +177,102 @@ class ComicReaderLayoutTest {
         compose.onNodeWithText("当前 · 纵向条漫").assertExists()
         compose.onNodeWithText("适合宽度").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(preferences.fitWidth); assertFalse(preferences.cropBorders); assertFalse(preferences.splitWide) }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun landscapeSpreadKeepsPhysicalPageForActionsKeysAndPortraitResume() {
+        val pages = fixturePages().take(4).map { it.copy(width = 300, height = 400) }
+        val mode = ComicReadingMode.RightToLeft
+        val chapters = listOf(ComicSection("chapter", "序章", 0, 4))
+        var landscape by mutableStateOf(true)
+        var marked by mutableStateOf(emptyList<Int>())
+        var exported = -1
+        var position = -1
+        val map = comicDefaultTapMap(true, false).copy(doubleActions = mapOf(4 to cc.novelia.app.reader.ReaderTapAction.NextPage))
+        val prefs = ComicPreferences(landscapeSpread = true, volumeKeys = true, keepScreenOn = true,
+            tapZoneMap = cc.novelia.app.reader.ReaderTapZoneMap.encode(map))
+        lateinit var view: android.view.View
+        compose.setContent {
+            view = LocalView.current
+            AppInteractionMode(false, true) { NoveliaTheme("light") {
+                Box(if (landscape) Modifier.fillMaxWidth().height(210.dp) else Modifier.width(200.dp).fillMaxHeight()) {
+                    ComicReader("测试", pages, mode, 1, 0, prefs, chapters, mode, {}, {}, { position = it.page }, {}, {},
+                        bookmarks = marked, onBookmark = { marked = listOf(it) }, onExport = { page, _ -> exported = page })
+                }
+            } }
+        }
+        val reader = compose.onNodeWithTag("comic-reader")
+        compose.waitUntil { position == 1 }
+        assertTrue(view.keepScreenOn)
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("第 2 页").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(compose.onNodeWithContentDescription("第 2 页").getUnclippedBoundsInRoot().left <
+            compose.onNodeWithContentDescription("第 1 页").getUnclippedBoundsInRoot().left)
+        reader.performTouchInput { doubleClick(center) }
+        compose.waitUntil { position == 2 }
+        reader.performKeyInput { pressKey(Key.VolumeUp) }
+        compose.waitUntil { position in 0..1 }
+        compose.onNodeWithContentDescription("第 ${position + 1} 页，共 4 页，显示阅读工具").performClick()
+        assertTrue(compose.onNodeWithTag("comic-top-toolbar").getUnclippedBoundsInRoot().bottom <=
+            compose.onNodeWithTag("comic-bottom-toolbar").getUnclippedBoundsInRoot().top)
+        compose.onNodeWithContentDescription("漫画页操作").performClick()
+        compose.onNodeWithText("第 2 页").performClick()
+        compose.onNodeWithText("添加本页书签").performScrollTo().performClick()
+        compose.onNodeWithText("分享原图").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf(1), marked); assertEquals(1, exported) }
+        compose.onNode(hasText("序章 · 第 2 页") and hasClickAction()).performScrollTo().performClick()
+        compose.runOnIdle { landscape = false }
+        compose.waitUntil { position == 1 }
+        compose.onNodeWithContentDescription("第 2 页").assertIsDisplayed()
+    }
+
+    @Test fun regionDecodingReturnsOriginalPixelsInAllExifOrientations() {
+        val bitmap = Bitmap.createBitmap(80, 64, Bitmap.Config.ARGB_8888)
+        for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) bitmap.setPixel(x, y, Color.rgb(x, y, (x + y) * 3 % 255))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("comic-region", ".png", context.cacheDir)
+        try {
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val rect = android.graphics.Rect(8, 10, 32, 48)
+            for (orientation in 1..8) {
+                val oriented = Bitmap.createBitmap(bitmap, 0, 0, 80, 64, cc.novelia.app.files.comic.comicImageOrientation(orientation), true)
+                val page = ComicPage(file, oriented.width, oriented.height, orientation)
+                val part = decodeComicRegion(page, rect, 1)
+                assertEquals(rect.width(), part.width)
+                assertEquals(rect.height(), part.height)
+                for (y in 0 until part.height) for (x in 0 until part.width) {
+                    assertEquals("orientation=$orientation at $x,$y", oriented.getPixel(rect.left + x, rect.top + y), part.getPixel(x, y))
+                }
+                part.recycle()
+                if (oriented !== bitmap) oriented.recycle()
+            }
+        } finally { bitmap.recycle(); file.delete() }
+    }
+
+    @Test fun zoomLoadsFineDetailBeyondThePreviewResolution() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("comic-detail", ".png", context.cacheDir)
+        try {
+            val bitmap = Bitmap.createBitmap(4096, 512, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.WHITE)
+            val black = Paint().apply { color = Color.BLACK }
+            for (x in 0 until 4096 step 4) canvas.drawRect(x.toFloat(), 0f, x + 2f, 512f, black)
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+            val page = ComicPage(file, 4096, 512)
+            compose.setContent { NoveliaTheme("light") {
+                ComicPagedImage(page, 0, ComicPreferences(), -1) { _, _, _ -> false }
+            } }
+            val target = compose.onNodeWithContentDescription("第 1 页")
+            compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("第 1 页").fetchSemanticsNodes().isNotEmpty() }
+            target.performTouchInput { doubleClick(center) }
+            compose.waitUntil(10_000) {
+                val screen = target.captureToImage().asAndroidBitmap()
+                val middle = screen.width / 2
+                val pixels = (middle - 32 until middle + 32).map { Color.red(screen.getPixel(it, screen.height / 2)) }
+                pixels.max() - pixels.min() > 130
+            }
+        } finally { file.delete() }
     }
 
     @Test fun panelsRemainUsableAcrossAppThemes() {
