@@ -1,15 +1,15 @@
 package cc.novelia.app.ui.reader.comic
 
-import android.graphics.BitmapFactory
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
-import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.library.mountedVolumes
 import cc.novelia.app.data.model.*
 import cc.novelia.app.files.comic.ComicPageCache
+import cc.novelia.app.files.comic.epubImagePage
+import cc.novelia.app.files.epub.EPUB_CONTENT_VERSION
 
 import cc.novelia.app.data.storage.LocalStore
 import cc.novelia.app.reader.ComicPage
@@ -19,7 +19,6 @@ import cc.novelia.app.ui.reader.READER_EPUB_FRAGMENT
 import cc.novelia.app.ui.reader.rememberReaderReadingTime
 import cc.novelia.app.ui.theme.activityOrNull
 import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -60,32 +59,48 @@ internal suspend fun LocalStore.loadComicVolume(id: String): LocalComicVolume? =
     val source = documentSource(id, doc.format)
     val cache = ComicPageCache(File(context.cacheDir, "comic-pages"), source, doc.format, doc.sourceHash)
     val sections = mutableListOf<ComicSection>()
+    val missingTokens = mutableMapOf<String, List<String>>()
     val hashes = mutableListOf<String>()
     for (entry in doc.chapters) {
         ensureActive()
-        val chapter = documentChapter(id, entry.id)
+        val indexed = entry.comicPageTokens?.takeIf { doc.format != "epub" ||
+            entry.epubContentVersion >= EPUB_CONTENT_VERSION && entry.downloadMode == doc.downloadMode }
+        val chapter = indexed?.let { entry.copy(paragraphs = it) } ?: documentChapter(id, entry.id)
         if (doc.archivePages.isEmpty() && override != BookMedium.Comic && !chapter.hasOnlyImagePages()) {
             if (doc.format == "epub") return@withContext null
             throw IllegalArgumentException("漫画章节中的图片索引无效")
         }
         if (chapter.paragraphs.isEmpty()) continue
+        if (entry.comicPageTokens == null && (doc.archivePages.isNotEmpty() || chapter.hasOnlyImagePages())) {
+            missingTokens[entry.id] = chapter.paragraphs
+        }
         sections += ComicSection(entry.id, entry.title, hashes.size, chapter.paragraphs.size, chapter.readingContent.anchors)
         hashes.addAll(chapter.paragraphs)
     }
     require(hashes.isNotEmpty()) { "这一册没有漫画页" }
+    val sizes = doc.epubImagePages.associateByTo(mutableMapOf()) { it.path }
     val pages = hashes.map { hash ->
         ensureActive()
+        val imageId = hash.localImageId()
         when {
             hash.startsWith("novelia-archive:") && doc.archivePages.isNotEmpty() -> {
                 val page = doc.archivePages[hash.substringAfter(':').toInt()]
                 ComicPage(source, page.width, page.height, page.orientation, page.regionDecodable,
                     load = { cache.load(page.path) })
             }
-            hash.matches(imageToken) -> readComicPage(documentImage(id, hash.substringAfter(':')))
+            imageId != null -> {
+                val file = documentImage(id, imageId)
+                val info = sizes.getOrPut(imageId) { epubImagePage(file) }
+                ComicPage(file, info.width, info.height, info.orientation, info.regionDecodable)
+            }
             else -> ComicPage(File(""), 3, 4, text = hash)
         }
     }
     val directory = if (doc.epubNavigation.isEmpty()) sections else doc.comicDirectory(sections, pages.size)
+    if (missingTokens.isNotEmpty() || sizes.size != doc.epubImagePages.size) {
+        ensureActive()
+        recordComicIndex(doc, missingTokens, sizes.values)
+    }
     LocalComicVolume(doc.name, pages, sections, doc.comicSeries, directory, doc.sourceHash)
 }
 
@@ -178,21 +193,4 @@ internal fun LocalComicReader(c: AppController, ref: BookRef, book: LocalComicVo
             ComicCoverDialog(c, ref, book, page, series?.book) { coverPage = null }
         }
     }
-}
-
-private val imageToken = Regex("novelia-image:[a-f0-9]{64}")
-
-private fun readComicPage(file: File): ComicPage {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.path, bounds)
-    val orientation = if (bounds.outMimeType == "image/jpeg") {
-        try { ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) } catch (_: IOException) { 1 }
-    } else 1
-    val swap = orientation in 5..8
-    val width = if (swap) bounds.outHeight else bounds.outWidth
-    val height = if (swap) bounds.outWidth else bounds.outHeight
-    // 缺失、损坏或尺寸异常的单页保留原页码并显示加载失败状态。
-    if (width <= 0 || height <= 0 || height.toLong() > width.toLong() * 512) return ComicPage(file, 3, 4)
-    return ComicPage(file, width, height, orientation,
-        regionDecodable = bounds.outMimeType in setOf("image/jpeg", "image/png", "image/webp"))
 }
