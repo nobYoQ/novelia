@@ -164,6 +164,28 @@ class SharedDocumentImportTest {
                 compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("跳到第 3 页").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("跳到第 3 页").performClick()
                 awaitText("3 / 3")
+                compose.onNodeWithContentDescription("漫画页操作").performClick()
+                compose.onNodeWithText("添加本页书签").performClick()
+                compose.waitUntil { app.store.state.value.notes.any { it.key == ref.key && it.comicPage && it.paragraph == 2 } }
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val chapter = app.store.documentIndex(ref.id).chapters.single()
+                    val name = cc.novelia.app.sharing.illustrationName(prefix, chapter.title, 3,
+                        cc.novelia.app.sharing.IllustrationFormat("image/png", "png"), "第3页")
+                    val collection = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    val resolver = app.contentResolver
+                    var saved: Uri? = null
+                    try {
+                        compose.onNodeWithText("保存原图").performClick()
+                        compose.waitUntil(10_000) {
+                            saved = resolver.query(collection, arrayOf("_id"), "_display_name = ? AND is_pending = 0", arrayOf(name), null)
+                                ?.use { if (it.moveToFirst()) android.content.ContentUris.withAppendedId(collection, it.getLong(0)) else null }
+                            saved != null
+                        }
+                        val original = java.util.zip.ZipFile(file).use { it.getInputStream(it.getEntry("10.png")).use { input -> input.readBytes() } }
+                        assertArrayEquals(original, resolver.openInputStream(requireNotNull(saved))!!.use { it.readBytes() })
+                    } finally { saved?.let { resolver.delete(it, null, null) } }
+                }
+                compose.onNodeWithContentDescription("关闭漫画页操作").performClick()
                 compose.onNodeWithContentDescription("上一页").performClick()
                 compose.onNodeWithContentDescription("上一页").performClick()
                 awaitText("1 / 3")
@@ -208,6 +230,21 @@ class SharedDocumentImportTest {
                 compose.onNodeWithTag("shelf-continue-reading").performClick()
                 awaitText("3 / 3")
                 assertTrue(app.store.state.value.positions.getValue(ref.key).chapterCompleted)
+                compose.onNodeWithText("3 / 3").performClick()
+                compose.onNodeWithContentDescription("上一页").performClick()
+                awaitText("2 / 3")
+                compose.onNodeWithContentDescription("漫画页操作").performClick()
+                compose.onNodeWithText("本书书签（1）").assertExists()
+                compose.onNode(hasText(" · 第 3 页", substring = true) and hasClickAction()).performClick()
+                awaitText("3 / 3")
+                compose.onNodeWithContentDescription("上一页").performClick()
+                awaitText("2 / 3")
+                compose.onNodeWithContentDescription("返回").performClick()
+                compose.onNodeWithText("我的").performClick()
+                compose.onNodeWithText("书签与笔记").performScrollTo().performClick()
+                compose.onNodeWithText(prefix).assertExists()
+                compose.onAllNodesWithText("回到原文").onFirst().performScrollTo().performClick()
+                awaitText("3 / 3")
             }
         } finally { app.store.update { it.copy(comicReadingMode = previousMode) } }
     }

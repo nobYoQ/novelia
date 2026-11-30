@@ -17,6 +17,7 @@ import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.reader.readerInteractionModifier
 import cc.novelia.app.ui.reader.READER_EPUB_FRAGMENT
 import cc.novelia.app.ui.reader.rememberReaderReadingTime
+import cc.novelia.app.ui.reader.rememberOriginalImageExport
 import cc.novelia.app.ui.theme.activityOrNull
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -122,8 +123,12 @@ internal fun LocalComicReader(c: AppController, ref: BookRef, book: LocalComicVo
     key(ref, chapterId, book.revision) {
         val state by c.store.state.collectAsStateWithLifecycle()
         val fragment = remember { readerEntry?.savedStateHandle?.remove<String>(READER_EPUB_FRAGMENT) }
+        val notePage = remember {
+            readerEntry?.savedStateHandle?.remove<String>("readerNoteId")
+            readerEntry?.savedStateHandle?.remove<Int>("readerNoteSourceIndex")
+        }
         val chapter = remember(book, chapterId) {
-            val resumeId = if (fragment == null) readerEntry?.savedStateHandle?.get<String>("comicCurrentChapter") else null
+            val resumeId = if (fragment == null && notePage == null) readerEntry?.savedStateHandle?.get<String>("comicCurrentChapter") else null
             book.sections.firstOrNull { it.id == (resumeId ?: chapterId) } ?: book.sections.first()
         }
         val activity = LocalContext.current.activityOrNull()
@@ -138,7 +143,10 @@ internal fun LocalComicReader(c: AppController, ref: BookRef, book: LocalComicVo
         val savedBook = state.books.firstOrNull { it.book.ref == ref }
         val preferences = savedBook?.comicPreferences ?: ComicPreferences()
         val mode = preferences.mode ?: state.comicReadingMode
-        val start = remember(ref, chapterId) { chapter.startPosition(state.positions[ref.key], fragment, mode, preferences.splitWide) }
+        val start = remember(ref, chapterId) {
+            if (notePage != null) ComicPosition(chapter.first + notePage.coerceIn(0, chapter.count - 1), 0, -1, false)
+            else chapter.startPosition(state.positions[ref.key], fragment, mode, preferences.splitWide)
+        }
         val series = remember(state.books, savedBook?.parentWenkuKey) { state.books.firstOrNull {
             it.book.ref.key == savedBook?.parentWenkuKey && it.book.ref.isLocalSeries && it.book.shelfMedium == BookMedium.Comic
         } }
@@ -165,6 +173,13 @@ internal fun LocalComicReader(c: AppController, ref: BookRef, book: LocalComicVo
             }
         }
         var coverPage by rememberSaveable { mutableStateOf<Int?>(null) }
+        val export = rememberOriginalImageExport()
+        val bookmarks = remember(state.notes, ref, book) {
+            val byId = book.sections.associateBy { it.id }
+            state.notes.filter { it.key == ref.key && it.comicPage && it.bookmarked }.mapNotNull { note ->
+                byId[note.chapterId]?.takeIf { note.paragraph in 0 until it.count }?.let { it.first + note.paragraph }
+            }.distinct().sorted()
+        }
         ComicReader(
             title = book.title, pages = book.pages, mode = mode, preferences = preferences, sections = book.sections,
             readerSettings = state.bookSettings[ref.key] ?: state.reader,
@@ -172,6 +187,30 @@ internal fun LocalComicReader(c: AppController, ref: BookRef, book: LocalComicVo
             onDetails = { c.showBookDetails(ref) },
             initialPage = start.page, initialOffset = start.offset, initialHalf = start.half,
             directory = book.directory,
+            bookmarks = bookmarks,
+            onBookmark = { page ->
+                val section = book.sections[book.sections.sectionIndexAt(page)]
+                val index = page - section.first
+                c.store.update { library ->
+                    fun matches(note: Note) = note.key == ref.key && note.comicPage && note.chapterId == section.id && note.paragraph == index
+                    val matching = library.notes.filter(::matches)
+                    val notes = when {
+                        matching.any { it.bookmarked } -> library.notes.mapNotNull {
+                            if (!matches(it) || !it.bookmarked) it else it.takeIf { note -> note.text.isNotBlank() }?.copy(bookmarked = false)
+                        }
+                        matching.isEmpty() -> library.notes + Note(java.util.UUID.randomUUID().toString(), ref.key, section.id, index,
+                            "第 ${index + 1} 页", "", bookTitle = book.title, chapterTitle = section.title, comicPage = true)
+                        else -> library.notes.map { if (it.id == matching.first().id) it.copy(bookmarked = true) else it }
+                    }
+                    library.copy(notes = notes)
+                }
+            },
+            exportBusy = export.busy, onExport = { page, share ->
+                val section = book.sections[book.sections.sectionIndexAt(page)]
+                val source = book.pages[page]
+                val number = page - section.first + 1
+                export.start(book.title, section.title, number, "第${number}页", share) { source.load?.invoke() ?: source.file }
+            },
             onPreferences = { next -> c.store.update { library -> library.copy(books = library.books.map {
                 if (it.book.ref == ref) it.copy(comicPreferences = next) else it
             }) } },
@@ -183,7 +222,7 @@ internal fun LocalComicReader(c: AppController, ref: BookRef, book: LocalComicVo
                 c.store.savePosition(ref, Position(section.id, within, offset = sourceY, title = section.title,
                     chapterIndex = ordinal, chapterCount = book.sections.size, paragraphCount = section.count, sourceParagraph = within - 1,
                     chapterCompleted = completed, comicHalf = half), book.title)
-            }, onBack = c::back, modifier = readerInteractionModifier(interact),
+            }, onBack = c::back, modifier = readerInteractionModifier(interact), onKeyInteraction = interact,
             coverRef = ref.takeIf { book.hasChapterCovers }, onCover = { coverPage = it },
             previousVolume = volumes.getOrNull(volumeIndex - 1)?.let { volume -> { openVolume(volume.book.ref) } },
             nextVolume = volumes.getOrNull(volumeIndex + 1)?.takeIf { volumeIndex >= 0 }?.let { volume -> { openVolume(volume.book.ref) } },

@@ -15,7 +15,8 @@ internal fun exportNotes(notes: List<NotePresentation>, format: NoteExportFormat
         for(item in book) {
             checkCancelled()
             val note = item.note
-            append(if(markdown) "### " else "章节：").append(plain(item.chapterTitle)).append(" · 第 ${note.paragraph + 1} 段\n\n")
+            append(if(markdown) "### " else "章节：").append(plain(item.chapterTitle)).append(" · 第 ${note.paragraph + 1} ")
+            append(if (note.comicPage) "页" else "段").append("\n\n")
             val source = when(note.selection?.source) {
                 "original" -> "原文"; "gpt" -> "GPT 译文"; "sakura" -> "Sakura 译文"; "youdao" -> "有道译文"
                 else -> note.selection?.source

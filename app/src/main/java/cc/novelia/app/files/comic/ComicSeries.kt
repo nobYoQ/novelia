@@ -187,8 +187,14 @@ internal suspend fun importComicSeries(store: LocalStore, tree: Uri, targetId: S
                     subtitle = "漫画系列 · " + doc.chapters.size + " 话", total = doc.chapters.size, localChapterCount = doc.chapters.size)
                 val updated = state.withSavedBook(card, saved?.folder ?: DEFAULT_FOLDER)
                 val position = state.positions[ref.key]
-                if (existing == null || position == null) updated
-                else updated.copy(positions = updated.positions + (ref.key to position.afterSeriesRefresh(existing, doc)))
+                if (existing == null) updated else updated.copy(
+                    positions = if (position == null) updated.positions else updated.positions + (ref.key to position.afterSeriesRefresh(existing, doc)),
+                    notes = updated.notes.map { note ->
+                        if (note.key != ref.key || !note.comicPage) note else {
+                            val target = Position(note.chapterId, note.paragraph + 1, title = note.chapterTitle).afterSeriesRefresh(existing, doc)
+                            note.copy(paragraph = target.index - 1, chapterTitle = target.title, quote = "第 ${target.index} 页")
+                        }
+                    })
             }
             val editor = links.edit()
             links.all.filter { (other, uri) -> other != id && uri == tree.toString() }.keys.forEach { editor.remove(it) }
