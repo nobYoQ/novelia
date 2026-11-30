@@ -15,6 +15,8 @@ import cc.novelia.app.data.model.*
 import cc.novelia.app.files.comic.importComicSeries
 import cc.novelia.app.files.comic.seriesTree
 import cc.novelia.app.ui.navigation.AppController
+import cc.novelia.app.ui.components.documents.ComicImportReview
+import cc.novelia.app.ui.components.documents.ComicImportReviewDialog
 import kotlinx.coroutines.*
 
 @Composable internal fun EpubMediumChoice(c: AppController, ref: BookRef, doc: LocalDocument) {
@@ -38,7 +40,7 @@ import kotlinx.coroutines.*
                         val position = current.positions[ref.key]
                         val positions = if (position != null && old?.book?.shelfMedium != next) {
                             val index = if (next == BookMedium.Comic) position.sourceParagraph?.plus(1) ?: position.index else position.index
-                            current.positions + (ref.key to position.copy(index = index, offset = 0, textOffset = 0))
+                            current.positions + (ref.key to position.copy(index = index, offset = 0, textOffset = 0, comicHalf = null))
                         } else current.positions
                         val updated = current.copy(positions = positions, books = current.books.map { item ->
                             if (item.book.ref == ref) item.copy(epubMediumOverride = choice, book = item.book.copy(medium = next)) else item
@@ -58,14 +60,23 @@ import kotlinx.coroutines.*
     val scope = rememberCoroutineScope()
     var working by remember(ref) { mutableStateOf(false) }
     var message by remember(ref) { mutableStateOf("") }
+    val review = remember(ref) { ComicImportReview() }
+    ComicImportReviewDialog(review) { review.pending.value?.answer?.complete(false) }
     fun refresh(tree: Uri) {
         if (working) return
         working = true
         scope.launch {
             try {
-                val result = importComicSeries(c.store, tree, ref.id)
-                message = if (result.imported) "已加入新话" else "已经是最新目录"
-                reload()
+                var declined = false
+                val result = importComicSeries(c.store, tree, ref.id, confirmChanges = { changes ->
+                    review.seriesUpdate(changes).also { declined = !it }
+                })
+                message = when {
+                    declined -> "已取消更新"
+                    result.imported -> "系列目录已更新"
+                    else -> "已经是最新目录"
+                }
+                if (result.imported) reload()
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = e.localizedMessage ?: "读取失败，请重新选择目录" }
             finally { working = false }
@@ -80,7 +91,7 @@ import kotlinx.coroutines.*
     Column(Modifier.padding(horizontal = 16.dp)) {
         Row {
             TextButton(enabled = !working, onClick = { c.store.seriesTree(ref.id)?.let(::refresh) ?: picker.launch(null) }) {
-                Text(if (working) "正在检查新话…" else "刷新系列目录")
+                Text(if (working) "正在检查系列…" else "刷新系列目录")
             }
             TextButton(enabled = !working, onClick = { picker.launch(null) }) { Text("重新选择目录") }
         }

@@ -40,7 +40,7 @@ import cc.novelia.app.files.downloads.downloadedBookLock
 import cc.novelia.app.files.epub.contentMode
 
 /** imported 仅在本次创建新文档时为 true；命中源文件哈希会返回现有引用。 */
-data class DocumentImportResult(val ref: BookRef, val imported: Boolean)
+data class DocumentImportResult(val ref: BookRef, val imported: Boolean, val detail: String? = null)
 internal val documentImportLock = Mutex()
 
 private fun fileLimit(name: String) = if (name.substringAfterLast('.').lowercase() in comicArchiveFormats) comicInputLimit else DocumentTools.MAX_INPUT.toLong()
@@ -65,7 +65,9 @@ private fun copyImport(input: InputStream, target: File, limit: Long = DocumentT
  * 提供器声明的大小可能缺失或不可信，因此复制时仍逐块检查上限和取消状态；
  * finally 清理本次输入暂存文件，不要求提供器返回可以直接访问的本地文件路径。
  */
-suspend fun importDocumentUri(store: LocalStore, uri: Uri, onProgress: (String) -> Unit = {}): DocumentImportResult = withContext(Dispatchers.IO) {
+suspend fun importDocumentUri(store: LocalStore, uri: Uri,
+    chooseChapters: (suspend (String, List<Pair<String, Int>>) -> Boolean)? = null,
+    onProgress: (String) -> Unit = {}): DocumentImportResult = withContext(Dispatchers.IO) {
     require(uri.scheme == "content") { "无法读取此文件，请从文件管理器重新分享或使用书架导入" }
     onProgress("正在读取文件")
     val resolver = store.context.contentResolver
@@ -75,7 +77,7 @@ suspend fun importDocumentUri(store: LocalStore, uri: Uri, onProgress: (String) 
             onProgress("正在整理漫画文件夹")
             val job = coroutineContext
             val title = packComicFolder(resolver, uri, archive) { job.ensureActive() }
-            return@withContext importLocalDocument(store, archive, "$title.cbz", onProgress = onProgress)
+            return@withContext importLocalDocument(store, archive, "$title.cbz", chooseChapters = { _, _ -> false }, onProgress = onProgress)
         } finally { archive.delete() }
     }
     val metadata = try {
@@ -98,43 +100,48 @@ suspend fun importDocumentUri(store: LocalStore, uri: Uri, onProgress: (String) 
     try {
         val workContext = coroutineContext
         resolver.openInputStream(uri)?.use { copyImport(it, staged, limit) { workContext.ensureActive() } } ?: error("无法读取文件")
-        importLocalDocument(store, staged, name, onProgress = onProgress)
+        importLocalDocument(store, staged, name, chooseChapters = chooseChapters, onProgress = onProgress)
     } finally { staged.delete() }
 }
 
 /**
- * 串行完成哈希去重、解析、资源安装和加入书架，防止并发导入同一文件产生两份书籍。
+ * 解析和分话预览不占用发布锁；写入前二次查重，防止并发导入同一文件产生两份书籍。
  * 命中源文件哈希时返回原引用且 imported=false，保留已有阅读位置和用户的分卷归属。
  * 新文档使用新 ID；安装失败仅清理这个新文档，图片先流式写入暂存目录以控制内存占用。
  */
 suspend fun importLocalDocument(store: LocalStore, file: File, name: String = file.name, title: String? = null,
-    downloadMode: String? = null, onProgress: (String) -> Unit = {}): DocumentImportResult = withContext(Dispatchers.IO) {
-    documentImportLock.withLock {
-        onProgress("正在检查重复文件")
-        val limit = fileLimit(name)
-        require(file.length() <= limit) { "文件超过导入限制（${limit / 1048576} MiB）" }
-        val workContext = coroutineContext
-        val hash = file.inputStream().use { DocumentTools.digest(it, limit) { workContext.ensureActive() } }
-        store.findDocumentByHash(hash) { workContext.ensureActive() }?.let {
-            if (downloadMode != null) store.recordDocumentDownloadMode(it.id, downloadMode)
-            if(store.state.value.books.none { saved -> saved.book.ref == it }) {
-                val document = store.documentIndex(it.id)
-                val count = store.documentDisplayChapterCount(document) { workContext.ensureActive() }
-                store.saveBook(store.importedBookCard(it, document, count))
-            } else if (store.state.value.books.firstOrNull { saved -> saved.book.ref == it }?.book?.medium == null) {
-                store.restoreBookMedia(setOf(it))
-            }
-            return@withLock DocumentImportResult(it, false)
+    downloadMode: String? = null, chooseChapters: (suspend (String, List<Pair<String, Int>>) -> Boolean)? = null,
+    onProgress: (String) -> Unit = {}): DocumentImportResult = withContext(Dispatchers.IO) {
+    onProgress("正在检查重复文件")
+    val limit = fileLimit(name)
+    require(file.length() <= limit) { "文件超过导入限制（${limit / 1048576} MiB）" }
+    val workContext = coroutineContext
+    val hash = file.inputStream().use { DocumentTools.digest(it, limit) { workContext.ensureActive() } }
+    suspend fun existing(): DocumentImportResult? = store.findDocumentByHash(hash) { workContext.ensureActive() }?.let {
+        if (downloadMode != null) store.recordDocumentDownloadMode(it.id, downloadMode)
+        if(store.state.value.books.none { saved -> saved.book.ref == it }) {
+            val document = store.documentIndex(it.id)
+            val count = store.documentDisplayChapterCount(document) { workContext.ensureActive() }
+            store.saveBook(store.importedBookCard(it, document, count))
+        } else if (store.state.value.books.firstOrNull { saved -> saved.book.ref == it }?.book?.medium == null) {
+            store.restoreBookMedia(setOf(it))
         }
-        val images = java.nio.file.Files.createTempDirectory(store.context.cacheDir.toPath(), "document-images-").toFile()
-        try {
-            onProgress("正在解析章节")
-            val parsed = if (name.substringAfterLast('.').lowercase() in comicArchiveFormats) {
-                indexComic(file, name, hash, images) { workContext.ensureActive() }
-            } else DocumentTools.parseFile(name, file, { imageHash, input ->
-                copyImport(input, File(images, imageHash)) { workContext.ensureActive() }
-            }, hash, downloadMode) { workContext.ensureActive() }
-            val document = if (title == null) parsed else parsed.copy(name = title)
+        DocumentImportResult(it, false)
+    }
+    documentImportLock.withLock { existing() }?.let { return@withContext it }
+    val images = java.nio.file.Files.createTempDirectory(store.context.cacheDir.toPath(), "document-images-").toFile()
+    try {
+        onProgress("正在解析章节")
+        val parsed = if (name.substringAfterLast('.').lowercase() in comicArchiveFormats) {
+            indexComic(file, name, hash, images) { workContext.ensureActive() }
+        } else DocumentTools.parseFile(name, file, { imageHash, input ->
+            copyImport(input, File(images, imageHash)) { workContext.ensureActive() }
+        }, hash, downloadMode) { workContext.ensureActive() }
+        val choices = parsed.archiveChapterChoices()
+        val grouped = choices.isNotEmpty() && (chooseChapters?.invoke(name, choices.map { it.title to it.paragraphs.size }) ?: true)
+        val document = parsed.copy(name = title ?: parsed.name, chapters = if (grouped) choices else parsed.chapters)
+        documentImportLock.withLock {
+            existing()?.let { return@withLock it }
             val ref = BookRef("local", document.id)
             try {
                 onProgress("正在保存书籍")
@@ -153,8 +160,8 @@ suspend fun importLocalDocument(store: LocalStore, file: File, name: String = fi
                 runCatching { store.removeDocument(document.id) }
                 throw error
             }
-        } finally { images.deleteRecursively() }
-    }
+        }
+    } finally { images.deleteRecursively() }
 }
 
 private fun LocalStore.importedBookCard(ref: BookRef, document: LocalDocument, chapterCount: Int?) = BookCard(
@@ -199,7 +206,7 @@ suspend fun importDownloadedDocument(store: LocalStore, entry: DownloadEntry, so
 private suspend fun importDownloadedDocumentResult(store: LocalStore, entry: DownloadEntry, sourceCard: BookCard?,
     onProgress: (String) -> Unit = {}): DocumentImportResult {
     require(entry.status == "已完成") { "文件尚未下载完成" }
-    val result = importLocalDocument(store, store.downloadFile(entry), entry.fileName, entry.title, entry.contentMode(), onProgress)
+    val result = importLocalDocument(store, store.downloadFile(entry), entry.fileName, entry.title, entry.contentMode(), onProgress = onProgress)
     store.update { it.withDownloadLink(entry, result.ref) }
     entry.originBook()?.takeIf { it.isWenku }?.let { source -> store.update { state ->
         val mountedParent = state.books.firstOrNull { it.book.ref == result.ref }?.parentWenkuKey

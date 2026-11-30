@@ -7,6 +7,8 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import cc.novelia.app.data.model.*
 import cc.novelia.app.data.storage.LocalStore
+import cc.novelia.app.data.updates.withSavedBook
+import cc.novelia.app.data.storage.hashName
 import cc.novelia.app.files.DocumentTools
 import cc.novelia.app.files.importing.DocumentImportResult
 import cc.novelia.app.files.importing.documentImportLock
@@ -17,7 +19,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -63,105 +64,137 @@ private class SeriesTree(val resolver: ContentResolver, val tree: Uri, val check
 private fun LocalStore.seriesLinks() = context.getSharedPreferences("comic-series-trees", Context.MODE_PRIVATE)
 internal fun LocalStore.seriesTree(id: String): Uri? = seriesLinks().getString(id, null)?.let(Uri::parse)
 
-/** Append new chapters into an offline CBZ. Old paths always survive the atomic source replacement. */
+/** 构建候选原件，预览期间只读书库。确认时重新核对原件版本，再原子发布。 */
 internal suspend fun importComicSeries(store: LocalStore, tree: Uri, targetId: String? = null,
+    confirmChanges: suspend (ComicSeriesChanges) -> Boolean = { true },
     progress: (String) -> Unit = {}): DocumentImportResult = withContext(Dispatchers.IO) {
     val job = coroutineContext
     val check = { job.ensureActive() }
-    documentImportLock.withLock {
-        val links = store.seriesLinks()
-        val linked = targetId ?: links.all.entries.firstOrNull {
-            it.value == tree.toString() && store.documentSource(it.key, "cbz").isFile
-        }?.key
-        val existing = linked?.takeIf { store.documentSource(it, "cbz").isFile }?.let { store.documentIndex(it) }
-        fun rememberTree(id: String) {
+    val links = store.seriesLinks()
+    fun linkedId() = targetId ?: links.all.entries.firstOrNull {
+        it.value == tree.toString() && store.documentSource(it.key, "cbz").isFile
+    }?.key
+    val existing = documentImportLock.withLock {
+        linkedId()?.let { store.documentIndex(it) }.also {
+            require(targetId == null || it?.comicSeries == true && store.documentSource(targetId, "cbz").isFile) { "系列原件不可用" }
+        }
+    }
+    val browser = SeriesTree(store.context.contentResolver, tree, check)
+    val items = browser.list(browser.root)
+    val title = browser.resolver.query(browser.uri(browser.root), arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
+        if (it.moveToFirst()) it.getString(0) else null
+    } ?: "本地系列"
+    val incoming = items.filter { it.folder || it.name.substringAfterLast('.').lowercase() in comicArchiveFormats }
+    val chapters = incoming.associateBy { if (it.folder) it.name else it.name.substringBeforeLast('.') }
+    require(chapters.size == incoming.size) { "存在同名话数，请先区分文件名" }
+    require(existing != null || chapters.isNotEmpty()) { "请选择包含分话压缩包或分话图片目录的系列文件夹" }
+    val id = existing?.id ?: UUID.randomUUID().toString()
+    val ref = BookRef("local", id)
+    val source = store.documentSource(id, "cbz")
+    val stage = Files.createTempDirectory(store.context.cacheDir.toPath(), "series-").toFile()
+    try {
+        val packed = File(stage, "series.cbz")
+        val oldPages: SeriesContents = mutableMapOf()
+        val newPages: SeriesContents = mutableMapOf()
+        val oldChapters = existing?.chapters.orEmpty().associateBy { it.title }
+        val changes = ZipOutputStream(packed.outputStream().buffered()).use { out ->
+            out.setLevel(java.util.zip.Deflater.BEST_SPEED)
+            var expanded = 0L
+            var count = 0
+            fun put(path: String, input: InputStream): ZipEntry {
+                require(++count <= 10000 && path.length <= 4096) { "系列页数过多或路径过长" }
+                val entry = ZipEntry(path).apply { time = 0 }
+                out.putNextEntry(entry)
+                expanded += transferComic(input, out, minOf(comicPageLimit.toLong(), comicExpandedLimit - expanded), check)
+                out.closeEntry()
+                require(packed.length() <= comicInputLimit) { "系列超过 1 GiB" }
+                return entry
+            }
+            put(seriesMarker, "1".byteInputStream())
+            if (existing == null) {
+                for (entry in items.filter { !it.folder && (it.name.equals("ComicInfo.xml", true) ||
+                    it.name.equals("cover.jpg", true) || it.name.equals("cover.png", true)) })
+                    browser.open(entry.id).use { put(entry.name, it) }
+            }
+            for (chapter in chapters.keys.sortedWith(comicOrder())) {
+                check()
+                progress("正在检查 " + chapter)
+                val item = chapters.getValue(chapter)
+                fun page(path: String, input: InputStream) { newPages.recordPage(put(chapter + "/" + path, input)) }
+                if (item.folder) browser.copyFolder(item.id, ::page)
+                else {
+                    val part = File(stage, "chapter.tmp")
+                    browser.open(item.id).use { input -> part.outputStream().use { transferComic(input, it, comicInputLimit, check) } }
+                    visitComicArchive(part, item.name.substringAfterLast('.').lowercase(), check) { path, _, open ->
+                        if (isComicImage(path)) open().use { page(path, it) }
+                        false
+                    }
+                    part.delete()
+                }
+                require(chapter in newPages) { "章节中没有漫画页：" + chapter }
+            }
+            if (existing == null) seriesChanges(oldPages, newPages)
+            else ZipFile(source).use { old ->
+                for (entry in old.entries()) {
+                    check()
+                    if (entry.name == seriesMarker) continue
+                    if ('/' in entry.name && entry.name.substringBefore('/') in oldChapters) oldPages.recordPage(entry)
+                    else old.getInputStream(entry).use { put(entry.name, it) }
+                }
+                val diff = seriesChanges(oldPages, newPages)
+                val retained = diff.retained.toSet()
+                for (entry in old.entries()) {
+                    if (entry.name.substringBefore('/') in retained && '/' in entry.name)
+                        old.getInputStream(entry).use { put(entry.name, it) }
+                }
+                diff
+            }
+        }
+        require(packed.length() <= comicInputLimit) { "系列超过 1 GiB" }
+        if (existing != null && changes.changed && !confirmChanges(changes))
+            return@withContext DocumentImportResult(ref, false, "已取消系列更新")
+
+        documentImportLock.withLock {
+            check()
+            val current = linkedId()?.let(store::documentIndex)
+            require(current?.id == existing?.id && current?.sourceHash == existing?.sourceHash) { "系列已发生变化，请重新刷新目录" }
+            val doc = if (existing != null && !changes.changed) existing else {
+                val digest = packed.inputStream().use { DocumentTools.digest(it, comicInputLimit, check) }
+                val parsed = indexComic(packed, title + ".cbz", digest, stage, check)
+                val renames = changes.renamed.entries.associate { (from, to) -> to to from }
+                val used = oldChapters.values.mapTo(mutableSetOf()) { it.id }
+                val stable = parsed.chapters.map { chapter ->
+                    val previous = oldChapters[renames[chapter.title] ?: chapter.title]
+                    val chapterId = previous?.id ?: if (used.add(chapter.id)) chapter.id else hashName(UUID.randomUUID().toString())
+                    chapter.copy(id = chapterId)
+                }
+                parsed.copy(id = id, name = existing?.name ?: parsed.name, importedAt = existing?.importedAt ?: parsed.importedAt,
+                    chapters = stable).also { next ->
+                    val hash = requireNotNull(next.coverImage)
+                    val cover = store.documentImage(id, hash)
+                    cover.parentFile?.mkdirs()
+                    if (!cover.exists()) Files.move(File(stage, hash).toPath(), cover.toPath())
+                    check()
+                    store.publishComicSeries(next, packed)
+                }
+            }
+            val restored = store.state.value.books.none { it.book.ref == ref }
+            if (changes.changed || restored) store.update { state ->
+                val saved = state.books.firstOrNull { it.book.ref == ref }
+                val card = (saved?.book ?: BookCard(ref, doc.name)).copy(
+                    cover = doc.coverImage?.let { store.documentImage(id, it).absolutePath },
+                    authors = listOfNotNull(doc.comicMetadata?.writer?.takeIf(String::isNotBlank)), medium = BookMedium.Comic,
+                    subtitle = "漫画系列 · " + doc.chapters.size + " 话", total = doc.chapters.size, localChapterCount = doc.chapters.size)
+                val updated = state.withSavedBook(card, saved?.folder ?: DEFAULT_FOLDER)
+                val position = state.positions[ref.key]
+                if (existing == null || position == null) updated
+                else updated.copy(positions = updated.positions + (ref.key to position.afterSeriesRefresh(existing, doc)))
+            }
             val editor = links.edit()
             links.all.filter { (other, uri) -> other != id && uri == tree.toString() }.keys.forEach { editor.remove(it) }
             editor.putString(id, tree.toString()).apply()
+            DocumentImportResult(ref, changes.changed || restored,
+                if (existing == null || restored) null else if (changes.changed) "系列目录已更新" else "已经是最新目录")
         }
-        require(targetId == null || existing?.comicSeries == true) { "系列原件不可用" }
-        val browser = SeriesTree(store.context.contentResolver, tree, check)
-        val items = browser.list(browser.root)
-        val title = browser.resolver.query(browser.uri(browser.root), arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0) else null
-        } ?: "本地系列"
-        val previous = existing?.chapters?.map { it.title }?.toSet().orEmpty()
-        val incoming = items.filter { it.folder || it.name.substringAfterLast('.').lowercase() in comicArchiveFormats }
-            .associateBy { if (it.folder) it.name else it.name.substringBeforeLast('.') }
-        require(incoming.size == items.count { it.folder || it.name.substringAfterLast('.').lowercase() in comicArchiveFormats }) { "存在同名话数，请先区分文件名" }
-        val additions = incoming.keys.minus(previous).sortedWith(comicOrder())
-        if (existing != null && additions.isEmpty()) {
-            val ref = BookRef("local", existing.id)
-            val restoredToShelf = store.state.value.books.none { it.book.ref == ref }
-            if (restoredToShelf) store.saveBook(BookCard(ref, existing.name,
-                cover = existing.coverImage?.let { store.documentImage(existing.id, it).absolutePath },
-                subtitle = "漫画系列 · " + existing.chapters.size + " 话", total = existing.chapters.size,
-                authors = listOfNotNull(existing.comicMetadata?.writer?.takeIf(String::isNotBlank)), medium = BookMedium.Comic))
-            rememberTree(existing.id)
-            return@withLock DocumentImportResult(ref, restoredToShelf)
-        }
-        require(additions.isNotEmpty()) { "请选择包含分话压缩包或分话图片目录的系列文件夹" }
-        val id = existing?.id ?: UUID.randomUUID().toString()
-        val source = store.documentSource(id, "cbz")
-        val stage = Files.createTempDirectory(store.context.cacheDir.toPath(), "series-").toFile()
-        val packed = File.createTempFile("series-", ".tmp", source.parentFile)
-        try {
-            var expanded = 0L
-            var count = 0
-            ZipOutputStream(packed.outputStream().buffered()).use { out ->
-                out.setLevel(java.util.zip.Deflater.BEST_SPEED)
-                fun put(path: String, input: InputStream) {
-                    require(++count <= 10000 && path.length <= 4096) { "系列页数过多或路径过长" }
-                    out.putNextEntry(ZipEntry(path).apply { time = 0 })
-                    expanded += transferComic(input, out, minOf(comicPageLimit.toLong(), comicExpandedLimit - expanded), check)
-                    out.closeEntry()
-                    require(packed.length() <= comicInputLimit) { "系列超过 1 GiB" }
-                }
-                if (existing != null) ZipFile(source).use { old ->
-                    for (entry in old.entries()) old.getInputStream(entry).use { put(entry.name, it) }
-                } else {
-                    put(seriesMarker, "1".byteInputStream())
-                    for (entry in items.filter { !it.folder && (it.name.equals("ComicInfo.xml", true) || it.name.equals("cover.jpg", true) || it.name.equals("cover.png", true)) })
-                        browser.open(entry.id).use { put(entry.name, it) }
-                }
-                for (chapter in additions) {
-                    progress("正在导入 " + chapter)
-                    val item = incoming.getValue(chapter)
-                    val before = count
-                    if (item.folder) browser.copyFolder(item.id) { path, input -> put(chapter + "/" + path, input) }
-                    else {
-                        val part = File(stage, "chapter.tmp")
-                        browser.open(item.id).use { input -> part.outputStream().use { transferComic(input, it, comicInputLimit, check) } }
-                        visitComicArchive(part, item.name.substringAfterLast('.').lowercase(), check) { path, _, open ->
-                            if (isComicImage(path)) open().use { put(chapter + "/" + path, it) }
-                            false
-                        }
-                        part.delete()
-                    }
-                    require(count > before) { "章节中没有漫画页：" + chapter }
-                }
-            }
-            require(packed.length() <= comicInputLimit) { "系列超过 1 GiB" }
-            val digest = packed.inputStream().use { DocumentTools.digest(it, comicInputLimit, check) }
-            val parsed = indexComic(packed, title + ".cbz", digest, stage, check)
-            val doc = parsed.copy(id = id, name = existing?.name ?: parsed.name)
-            val coverHash = requireNotNull(doc.coverImage)
-            val cover = store.documentImage(id, coverHash)
-            cover.parentFile?.mkdirs()
-            if (!cover.exists()) Files.move(File(stage, coverHash).toPath(), cover.toPath())
-            check()
-            store.publishComicSeries(doc, packed)
-            val ref = BookRef("local", id)
-            val previousBook = store.state.value.books.firstOrNull { it.book.ref == ref }
-            val card = (previousBook?.book ?: BookCard(ref, doc.name)).copy(cover = cover.absolutePath,
-                authors = listOfNotNull(doc.comicMetadata?.writer?.takeIf(String::isNotBlank)), medium = BookMedium.Comic,
-                subtitle = "漫画系列 · " + doc.chapters.size + " 话", total = doc.chapters.size)
-            store.saveBook(card, previousBook?.folder ?: DEFAULT_FOLDER)
-            rememberTree(id)
-            DocumentImportResult(ref, true)
-        } catch (e: Exception) {
-            if (existing == null) store.removeDocument(id)
-            throw e
-        } finally { packed.delete(); stage.deleteRecursively() }
-    }
+    } finally { stage.deleteRecursively() }
 }
