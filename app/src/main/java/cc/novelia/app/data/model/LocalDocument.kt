@@ -45,7 +45,8 @@ enum class ComicReadingMode { RightToLeft, LeftToRight, Webtoon }
     /** 仅保存在 EPUB 章节目录中；null 表示尚未建立索引。 */
     val illustrationParagraphs: List<Int>? = null,
     /** 轻量目录已收录本文件内多个目录项的锚点。 */
-    val tocAnchorsIndexed: Boolean = false)
+    val tocAnchorsIndexed: Boolean = false,
+    val comicPageTokens: List<String>? = null)
 
 private val localImageMarker = Regex("novelia-image:([a-f0-9]{64})")
 internal fun String.localImageId(): String? = localImageMarker.matchEntire(this)?.groupValues?.get(1)
@@ -83,7 +84,8 @@ fun LocalChapter.toReaderChapter(novelTitle: String? = null, prevId: String? = n
     /** null 表示旧索引尚未读取作者元数据。 */
     val authors: List<String>? = null,
     /** 续文和插图仍使用自己的文件 ID，阅读时归入此处指定的目录章。 */
-    val epubContinuations: Map<String, String> = emptyMap()) {
+    val epubContinuations: Map<String, String> = emptyMap(),
+    val epubImagePages: List<ArchivePage> = emptyList()) {
     // 随不可变目录快照创建，复制目录后自动失效。委托字段不写入备份与清单。
     internal val chaptersById by lazy { chapters.associateBy { it.id } }
 }

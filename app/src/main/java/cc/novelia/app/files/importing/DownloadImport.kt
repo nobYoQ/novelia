@@ -139,7 +139,12 @@ suspend fun importLocalDocument(store: LocalStore, file: File, name: String = fi
         }, hash, downloadMode) { workContext.ensureActive() }
         val choices = parsed.archiveChapterChoices()
         val grouped = choices.isNotEmpty() && (chooseChapters?.invoke(name, choices.map { it.title to it.paragraphs.size }) ?: true)
-        val document = parsed.copy(name = title ?: parsed.name, chapters = if (grouped) choices else parsed.chapters)
+        val imagePages = if (parsed.imageOnlyEpub == true) images.listFiles().orEmpty().map {
+            workContext.ensureActive()
+            epubImagePage(it)
+        } else emptyList()
+        val document = parsed.copy(name = title ?: parsed.name, chapters = if (grouped) choices else parsed.chapters,
+            epubImagePages = imagePages)
         documentImportLock.withLock {
             existing()?.let { return@withLock it }
             val ref = BookRef("local", document.id)

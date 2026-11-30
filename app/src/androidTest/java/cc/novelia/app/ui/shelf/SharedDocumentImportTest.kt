@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.test.*
+import androidx.compose.ui.graphics.asAndroidBitmap
+import cc.novelia.app.ui.reader.comic.loadComicVolume
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
@@ -56,6 +58,61 @@ class SharedDocumentImportTest {
         }
         assertEquals(listOf(first, second), contract.parseResult(android.app.Activity.RESULT_OK, result))
         assertTrue(contract.parseResult(android.app.Activity.RESULT_CANCELED, null).isEmpty())
+    }
+
+    @Test fun largeImageEpubOpensOnTheSavedPage() {
+        val count = 360
+        val file = File(app.store.exportsDir, "$prefix.epub")
+        files += file
+        ZipOutputStream(file.outputStream()).use { zip ->
+            fun text(name: String, value: String) {
+                zip.putNextEntry(ZipEntry(name)); zip.write(value.toByteArray()); zip.closeEntry()
+            }
+            text("META-INF/container.xml", "<container><rootfile full-path='book.opf'/></container>")
+            val manifest = (1..count).joinToString("") { "<item id='p$it' href='$it.png' media-type='image/png'/>" }
+            val spine = (1..count).joinToString("") { "<itemref idref='p$it'/>" }
+            text("book.opf", "<package><manifest>$manifest</manifest><spine>$spine</spine></package>")
+            val bitmap = Bitmap.createBitmap(180, 240, Bitmap.Config.ARGB_8888)
+            for (i in 1..count) {
+                bitmap.eraseColor(android.graphics.Color.rgb(220, i % 128, i / 128))
+                zip.putNextEntry(ZipEntry("$i.png")); bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip); zip.closeEntry()
+            }
+            bitmap.recycle()
+        }
+        val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+        ActivityScenario.launch<MainActivity>(share(listOf(uri), "application/epub+zip")).use {
+            compose.waitUntil(60_000) { importedCount() == 1 }
+            val ref = app.store.state.value.books.single { it.book.title == prefix }.book.ref
+            val index = app.store.documentIndex(ref.id)
+            assertEquals(count, index.epubImagePages.size)
+            assertTrue(index.chapters.all { it.comicPageTokens?.size == 1 })
+            app.store.savePosition(ref, cc.novelia.app.data.model.Position("p180", 1))
+            val screenTimes = mutableListOf<Long>()
+            repeat(3) { attempt ->
+                val button = if (attempt == 0) compose.onNodeWithText("阅读") else compose.onNodeWithTag("shelf-continue-reading")
+                button.assertExists()
+                val start = android.os.SystemClock.elapsedRealtime()
+                button.performClick()
+                compose.waitUntil(30_000) {
+                    if (compose.onAllNodesWithContentDescription("第 180 页").fetchSemanticsNodes().isEmpty()) false else {
+                        val screen = compose.onNodeWithTag("comic-reader").captureToImage().asAndroidBitmap()
+                        val color = screen.getPixel(screen.width / 2, screen.height / 2)
+                        android.graphics.Color.red(color) == 220 && android.graphics.Color.green(color) == 52
+                    }
+                }
+                screenTimes += android.os.SystemClock.elapsedRealtime() - start
+                compose.onNodeWithText("180 / 360").performClick()
+                compose.onNodeWithContentDescription("返回").performClick()
+                compose.waitForIdle()
+            }
+            val loadTimes = List(5) {
+                val start = android.os.SystemClock.elapsedRealtime()
+                val volume = runBlocking { requireNotNull(app.store.loadComicVolume(ref.id)) }
+                assertEquals(count, volume.pages.size)
+                android.os.SystemClock.elapsedRealtime() - start
+            }
+            android.util.Log.i("ComicOpenTiming", "pages=$count clickToPixelMs=$screenTimes volumeLoadMs=$loadTimes")
+        }
     }
 
     @Test fun coldShareImportsTextAndRecreationDoesNotReplayIt() {
