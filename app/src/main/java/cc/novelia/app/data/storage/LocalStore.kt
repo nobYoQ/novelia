@@ -27,6 +27,7 @@ import cc.novelia.app.data.model.withStableFolderIds
 import cc.novelia.app.data.webdav.WebDavProjection
 import cc.novelia.app.data.updates.withSavedBook
 import cc.novelia.app.data.model.BookCard
+import cc.novelia.app.data.model.ArchivePage
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.Chapter
 import cc.novelia.app.data.model.hasWebIllustration
@@ -503,7 +504,7 @@ class LocalStore(val context: Context, private val syncDevicePreferences: () -> 
         if(importBatchDepth == 0) sourceIndex.flush()
         found?.let { BookRef("local", it) }
     }
-    fun documentImage(id: String, hash: String): File { require(hash.matches(Regex("[a-f0-9]{64}"))); return File(documentsDir, "${safeId(id)}-images/$hash") }
+    fun documentImage(id: String, hash: String): File { require(hash.matches(documentImageHash)); return File(documentsDir, "${safeId(id)}-images/$hash") }
     fun documentSource(id: String, format: String): File {
         require(format in localDocumentFormats)
         val key = safeId(id)
@@ -554,6 +555,14 @@ class LocalStore(val context: Context, private val syncDevicePreferences: () -> 
 
     private fun loadDocumentIndex(id: String): LocalDocument =
         documentMemory[id] ?: documentStorage.index(id).also { documentMemory.put(id, it) }
+
+    internal fun recordComicIndex(index: LocalDocument, tokens: Map<String, List<String>>, pages: Collection<ArchivePage>) {
+        synchronized(documentLock) {
+            if (recoveryIssue.value != null || index.chapterFiles.isEmpty() || documentMemory[index.id] !== index) return
+            try { documentMemory.put(index.id, documentStorage.recordComicIndex(index, tokens, pages)) }
+            catch (_: java.io.IOException) { /* 索引可重建，磁盘空间不足时仍可继续阅读。 */ }
+        }
+    }
 
     internal suspend fun documentTocIndex(id: String): LocalDocument = withContext(Dispatchers.IO) {
         val workContext = coroutineContext
@@ -725,13 +734,15 @@ class LocalStore(val context: Context, private val syncDevicePreferences: () -> 
         if (generation == mutableCacheGeneration.value) block() else null
     }
 
-    private fun safeId(id: String): String { require(id.matches(Regex("[a-zA-Z0-9-]+"))); return id }
+    private fun safeId(id: String): String { require(id.matches(documentIdPattern)); return id }
     private fun atomicText(file: File, text: String) {
         val atomic = AtomicFile(file); val stream = atomic.startWrite()
         try { stream.write(text.toByteArray(Charsets.UTF_8)); atomic.finishWrite(stream) } catch (e: Exception) { atomic.failWrite(stream); throw e }
     }
 }
 
+private val documentImageHash = Regex("[a-f0-9]{64}")
+private val documentIdPattern = Regex("[a-zA-Z0-9-]+")
 private fun textWeight(text: String?): Long = if (text == null) 0 else 40L + text.length * 2L
 private fun paragraphsWeight(paragraphs: List<String>?): Long = paragraphs?.sumOf { 8 + textWeight(it) } ?: 0
 private fun localContentWeight(content: LocalReadingContent?): Long = if (content == null) 0 else
@@ -749,7 +760,8 @@ private fun chapterWeight(chapter: Chapter): Long = 128 + textWeight(chapter.tit
     paragraphsWeight(chapter.gptParagraphs) + paragraphsWeight(chapter.sakuraParagraphs) + localContentWeight(chapter.localContent)
 private fun documentWeight(document: LocalDocument): Long = 128 + textWeight(document.name) +
     document.chapters.sumOf { 64 + textWeight(it.id) + textWeight(it.title) + paragraphsWeight(it.paragraphs) +
-        localContentWeight(it.readingContent) + 24L * it.illustrationParagraphs.orEmpty().size } +
+        paragraphsWeight(it.comicPageTokens.orEmpty()) + localContentWeight(it.readingContent) + 24L * it.illustrationParagraphs.orEmpty().size } +
+    document.epubImagePages.sumOf { 64 + textWeight(it.path) } + document.archivePages.sumOf { 64 + textWeight(it.path) } +
     document.chapterFiles.entries.sumOf { 64 + textWeight(it.key) + textWeight(it.value) } +
     document.epubNavigationIds.sumOf { textWeight(it) } +
     document.epubContinuations.entries.sumOf { 64 + textWeight(it.key) + textWeight(it.value) } +

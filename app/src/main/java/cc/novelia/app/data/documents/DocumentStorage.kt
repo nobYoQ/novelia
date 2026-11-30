@@ -2,9 +2,12 @@ package cc.novelia.app.data.documents
 
 import cc.novelia.app.data.model.LocalChapter
 import cc.novelia.app.data.model.LocalDocument
+import cc.novelia.app.data.model.ArchivePage
 import cc.novelia.app.data.model.LocalReadingContent
 import cc.novelia.app.data.model.displayChapterCount
 import cc.novelia.app.data.model.findIllustrationParagraphs
+import cc.novelia.app.data.model.localImageId
+import cc.novelia.app.data.model.comicArchiveFormats
 import cc.novelia.app.data.storage.appJson
 import cc.novelia.app.data.storage.hashName
 import cc.novelia.app.files.epub.EPUB_TITLE_VERSION
@@ -135,6 +138,14 @@ internal class DocumentStorage(
         return next
     }
 
+    fun recordComicIndex(index: LocalDocument, tokens: Map<String, List<String>>, pages: Collection<ArchivePage>): LocalDocument {
+        val next = index.copy(chapters = index.chapters.map { chapter ->
+            tokens[chapter.id]?.let { chapter.copy(comicPageTokens = it) } ?: chapter
+        }, epubImagePages = pages.toList())
+        write(manifest(index.id), appJson.encodeToString(next))
+        return next
+    }
+
     private fun LocalDocument.splitTocFragments(): Map<String, Set<String>> =
         epubNavigation.mapNotNull { it.target }.distinct().groupBy { it.chapterId }.filterValues { it.size > 1 }
             .mapValues { (_, targets) -> targets.mapNotNullTo(mutableSetOf()) { it.fragment } }
@@ -142,7 +153,13 @@ internal class DocumentStorage(
     private fun LocalChapter.descriptor(format: String, fragments: Set<String>): LocalChapter {
         val images = if (format == "epub") findIllustrationParagraphs() else null
         val anchors = if (images.isNullOrEmpty()) readingContent.anchors.filterKeys { it in fragments } else readingContent.anchors
-        return copy(paragraphs = emptyList(), readingContent = LocalReadingContent(anchors = anchors), illustrationParagraphs = images,
+        val pageTokens = paragraphs.takeIf { it.isNotEmpty() && when {
+            format in comicArchiveFormats -> it.all { token -> token.startsWith("novelia-archive:") }
+            format == "epub" -> it.all { token -> token.localImageId() != null }
+            else -> false
+        } }
+        return copy(paragraphs = emptyList(), readingContent = LocalReadingContent(anchors = anchors),
+            illustrationParagraphs = images, comicPageTokens = pageTokens,
             tocAnchorsIndexed = fragments.isNotEmpty() && (epubContentVersion >= EPUB_CONTENT_VERSION || anchors.keys.containsAll(fragments)))
     }
 
