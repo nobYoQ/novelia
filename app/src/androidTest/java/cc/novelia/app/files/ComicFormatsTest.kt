@@ -36,9 +36,9 @@ import org.junit.Test
 class ComicFormatsTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
-    private fun png(): ByteArray {
+    private fun png(color: Int = Color.BLUE): ByteArray {
         val image = Bitmap.createBitmap(120, 60, Bitmap.Config.ARGB_8888)
-        image.eraseColor(Color.BLUE)
+        image.eraseColor(color)
         return ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it); image.recycle() }.toByteArray()
     }
 
@@ -187,9 +187,9 @@ class ComicFormatsTest {
                 override fun getContentResolver() = ContentResolver.wrap(provider)
             }
             val store = LocalStore(isolated)
-            fun chapter(number: Int) {
+            fun chapter(number: Int, color: Int = Color.BLUE) {
                 ZipOutputStream(File(seriesDir, "第${number}话.cbz").outputStream()).use { zip ->
-                    zip.putNextEntry(ZipEntry("1.png")); zip.write(png()); zip.closeEntry()
+                    zip.putNextEntry(ZipEntry("1.png")); zip.write(png(color)); zip.closeEntry()
                 }
             }
             chapter(2); chapter(10)
@@ -221,6 +221,23 @@ class ComicFormatsTest {
                 val restoredVolume = requireNotNull(restored.loadComicVolume(restoredRef.id))
                 assertEquals(refreshed.sections, restoredVolume.sections)
                 assertArrayEquals(png(), restoredVolume.pages[3].load!!().readBytes())
+                val before = store.documentIndex(ref.id)
+                assertTrue(File(seriesDir, "第10话.cbz").renameTo(File(seriesDir, "第12话.cbz")))
+                chapter(2, Color.RED)
+                assertFalse(importComicSeries(store, selected, ref.id, confirmChanges = { changes ->
+                    assertEquals(mapOf("第10话" to "第12话"), changes.renamed)
+                    assertEquals(listOf("第2话"), changes.revised)
+                    false
+                }).imported)
+                assertEquals(before.sourceHash, store.documentIndex(ref.id).sourceHash)
+                assertTrue(importComicSeries(store, selected, ref.id).imported)
+                val revised = requireNotNull(store.loadComicVolume(ref.id))
+                assertEquals(chapterId, revised.sections.last().id)
+                assertEquals("第12话", store.state.value.positions[ref.key]?.title)
+                assertEquals(chapterId, store.state.value.positions[ref.key]?.chapterId)
+                assertArrayEquals(chapterCover, requireNotNull(store.bookCovers.observe(ref, chapterId).first()).file.readBytes())
+                assertArrayEquals(png(Color.RED), revised.pages[1].load!!().readBytes())
+                assertFalse(importComicSeries(store, selected).imported)
                 store.flush(); restored.flush()
             }
         } finally { root.deleteRecursively() }

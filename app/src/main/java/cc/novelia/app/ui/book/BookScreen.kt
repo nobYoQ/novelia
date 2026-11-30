@@ -364,7 +364,10 @@ import kotlinx.coroutines.withContext
                     locateChapter = navigationChapterId(readingOrder, toc, locateChapter) ?: locateChapter, onLocated = onLocated,
                     showComicChapterCovers = book.shelfMedium == BookMedium.Comic && (document.comicSeries || document.chapters.size > 1),
                     onContinue = { destination?.let { onRead(it.chapterId, null) } },
-                    onNavigateToEntry = { item -> item.chapterId?.let { onRead(it, item.epubFragment) } }) { onRead(it, null) }
+                    onNavigateToEntry = { item -> item.chapterId?.let {
+                        val comicEpub = document.format == "epub" && book.shelfMedium == BookMedium.Comic
+                        onRead(it, if (comicEpub) item.epubFragment.orEmpty() else item.epubFragment)
+                    } }) { onRead(it, null) }
             }
         }
     }

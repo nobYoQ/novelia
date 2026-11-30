@@ -2,6 +2,7 @@
 package cc.novelia.app.ui.shelf
 
 import android.net.Uri
+import cc.novelia.app.ui.components.documents.ComicImportReviewDialog
 import androidx.activity.compose.BackHandler
 import cc.novelia.app.ui.components.base.AppCheckbox
 import cc.novelia.app.ui.components.base.AppTextButton
@@ -107,6 +108,7 @@ import kotlinx.coroutines.withContext
     val importDetailsOpen = rememberSaveable { mutableStateOf(false) }
     val importModel = rememberDocumentImporter(c)
     val importState by importModel.state.collectAsStateWithLifecycle()
+    ComicImportReviewDialog(importModel.comicReview, importModel::pause)
     var checked by remember { mutableStateOf(emptySet<BookRef>()) }
     val pending = remember(state.books, checked) {
         state.books.mapNotNull { if (it.book.knownShelfMedium == null && it.book.ref !in checked) it.book.ref else null }.toSet()

@@ -15,6 +15,7 @@ import cc.novelia.app.data.storage.LocalStore
 import cc.novelia.app.reader.ComicPage
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.reader.readerInteractionModifier
+import cc.novelia.app.ui.reader.READER_EPUB_FRAGMENT
 import cc.novelia.app.ui.reader.rememberReaderReadingTime
 import cc.novelia.app.ui.theme.activityOrNull
 import java.io.File
@@ -23,9 +24,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-internal data class ComicSection(val id: String, val title: String, val first: Int, val count: Int)
+internal data class ComicSection(val id: String, val title: String, val first: Int, val count: Int,
+    val anchors: Map<String, Int> = emptyMap()) {
+    fun fragmentPage(fragment: String): Int = first + (anchors[fragment] ?: 0).coerceIn(0, count - 1)
+}
 internal data class LocalComicVolume(val title: String, val pages: List<ComicPage>, val sections: List<ComicSection>,
     val archiveSeries: Boolean = false,
+    val directory: List<ComicSection> = sections,
+    val revision: String = "",
 ) {
     val hasChapterCovers get() = archiveSeries || sections.size > 1
 }
@@ -33,6 +39,16 @@ internal data class LocalComicVolume(val title: String, val pages: List<ComicPag
 internal fun List<ComicSection>.sectionIndexAt(page: Int): Int {
     val hit = binarySearchBy(page) { it.first }
     return if (hit >= 0) hit else -hit - 2
+}
+
+internal fun ComicSection.startPosition(saved: Position?, fragment: String?, mode: ComicReadingMode, splitWide: Boolean): ComicPosition {
+    if (fragment != null) return ComicPosition(fragmentPage(fragment), 0, -1, false)
+    if (saved == null || saved.chapterId != id) return ComicPosition(first, 0, -1, false)
+    val page = first + (saved.index - 1).coerceIn(0, count - 1)
+    val legacySplit = saved.comicHalf == null && mode != ComicReadingMode.Webtoon && splitWide && saved.offset in 0..1
+    val half = saved.comicHalf ?: if (legacySplit && mode == ComicReadingMode.RightToLeft) 1 - saved.offset
+        else if (legacySplit) saved.offset else -1
+    return ComicPosition(page, if (legacySplit) 0 else saved.offset, half, saved.chapterCompleted)
 }
 
 /** 纯图片 EPUB 跨 spine 连续翻页，保存位置时仍使用原书的章节 ID 与章内下标。 */
@@ -53,7 +69,7 @@ internal suspend fun LocalStore.loadComicVolume(id: String): LocalComicVolume? =
             throw IllegalArgumentException("漫画章节中的图片索引无效")
         }
         if (chapter.paragraphs.isEmpty()) continue
-        sections += ComicSection(entry.id, entry.title, hashes.size, chapter.paragraphs.size)
+        sections += ComicSection(entry.id, entry.title, hashes.size, chapter.paragraphs.size, chapter.readingContent.anchors)
         hashes.addAll(chapter.paragraphs)
     }
     require(hashes.isNotEmpty()) { "这一册没有漫画页" }
@@ -69,14 +85,32 @@ internal suspend fun LocalStore.loadComicVolume(id: String): LocalComicVolume? =
             else -> ComicPage(File(""), 3, 4, text = hash)
         }
     }
-    LocalComicVolume(doc.name, pages, sections, doc.comicSeries)
+    val directory = if (doc.epubNavigation.isEmpty()) sections else doc.comicDirectory(sections, pages.size)
+    LocalComicVolume(doc.name, pages, sections, doc.comicSeries, directory, doc.sourceHash)
+}
+
+private fun LocalDocument.comicDirectory(sections: List<ComicSection>, pageCount: Int): List<ComicSection> {
+    val byId = sections.associateBy { it.id }
+    val readingOrder = readingOrderToc()
+    val targets = navigationWithUnlisted(readingOrder, navigationToc(readingOrder)).mapNotNull { entry ->
+        val section = byId[entry.chapterId] ?: return@mapNotNull null
+        val start = section.fragmentPage(entry.epubFragment.orEmpty())
+        section.copy(title = entry.title, first = start, count = section.first + section.count - start)
+    }
+    val starts = java.util.TreeSet(targets.map { it.first })
+    return targets.map { it.copy(count = minOf(it.count, (starts.higher(it.first) ?: pageCount) - it.first)) }.ifEmpty { sections }
 }
 
 @Composable
 internal fun LocalComicReader(c: AppController, ref: BookRef, book: LocalComicVolume, chapterId: String) {
-    key(ref, chapterId) {
+    val readerEntry = remember(ref, chapterId) { c.nav.currentBackStackEntry }
+    key(ref, chapterId, book.revision) {
         val state by c.store.state.collectAsStateWithLifecycle()
-        val chapter = remember(book, chapterId) { book.sections.firstOrNull { it.id == chapterId } ?: book.sections.first() }
+        val fragment = remember { readerEntry?.savedStateHandle?.remove<String>(READER_EPUB_FRAGMENT) }
+        val chapter = remember(book, chapterId) {
+            val resumeId = if (fragment == null) readerEntry?.savedStateHandle?.get<String>("comicCurrentChapter") else null
+            book.sections.firstOrNull { it.id == (resumeId ?: chapterId) } ?: book.sections.first()
+        }
         val activity = LocalContext.current.activityOrNull()
         DisposableEffect(activity) {
             val bars = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -84,12 +118,12 @@ internal fun LocalComicReader(c: AppController, ref: BookRef, book: LocalComicVo
             bars?.isAppearanceLightStatusBars = false
             onDispose { if (light != null) bars.isAppearanceLightStatusBars = light }
         }
-        val saved = remember(ref, chapter.id) { state.positions[ref.key]?.takeIf { it.chapterId == chapter.id } }
         val interact = rememberReaderReadingTime(c, ref.key, book.title, state.readingStatistics.revision,
             eligible = state.readingStatistics.enabled && !state.historyPaused, automatic = false)
         val savedBook = state.books.firstOrNull { it.book.ref == ref }
         val preferences = savedBook?.comicPreferences ?: ComicPreferences()
         val mode = preferences.mode ?: state.comicReadingMode
+        val start = remember(ref, chapterId) { chapter.startPosition(state.positions[ref.key], fragment, mode, preferences.splitWide) }
         val series = remember(state.books, savedBook?.parentWenkuKey) { state.books.firstOrNull {
             it.book.ref.key == savedBook?.parentWenkuKey && it.book.ref.isLocalSeries && it.book.shelfMedium == BookMedium.Comic
         } }
@@ -121,18 +155,19 @@ internal fun LocalComicReader(c: AppController, ref: BookRef, book: LocalComicVo
             readerSettings = state.bookSettings[ref.key] ?: state.reader,
             defaultMode = state.comicReadingMode, onDefaultMode = { next -> c.store.update { it.copy(comicReadingMode = next) } },
             onDetails = { c.showBookDetails(ref) },
-            initialPage = chapter.first + ((saved?.index ?: 1) - 1).coerceIn(0, chapter.count - 1), initialOffset = saved?.offset ?: 0,
+            initialPage = start.page, initialOffset = start.offset, initialHalf = start.half,
+            directory = book.directory,
             onPreferences = { next -> c.store.update { library -> library.copy(books = library.books.map {
                 if (it.book.ref == ref) it.copy(comicPreferences = next) else it
             }) } },
-            onPosition = { page, sourceY, completed ->
+            onPosition = { (page, sourceY, half, completed) ->
                 val ordinal = book.sections.sectionIndexAt(page)
                 val section = book.sections[ordinal]
+                readerEntry?.savedStateHandle?.set("comicCurrentChapter", section.id)
                 val within = page - section.first + 1
                 c.store.savePosition(ref, Position(section.id, within, offset = sourceY, title = section.title,
                     chapterIndex = ordinal, chapterCount = book.sections.size, paragraphCount = section.count, sourceParagraph = within - 1,
-                    chapterCompleted = completed || (ordinal < book.sections.lastIndex && within == section.count &&
-                        mode != ComicReadingMode.Webtoon)), book.title)
+                    chapterCompleted = completed, comicHalf = half), book.title)
             }, onBack = c::back, modifier = readerInteractionModifier(interact),
             coverRef = ref.takeIf { book.hasChapterCovers }, onCover = { coverPage = it },
             previousVolume = volumes.getOrNull(volumeIndex - 1)?.let { volume -> { openVolume(volume.book.ref) } },
