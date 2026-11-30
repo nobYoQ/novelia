@@ -40,7 +40,7 @@ internal suspend fun runDocumentImportBatch(
             val result = import(item) { stage -> update(item.copy(status = ImportStatus.Running, detail = stage)) }
             update(item.copy(
                 status = if (result.imported) ImportStatus.Success else ImportStatus.Duplicate,
-                detail = if (result.imported) "已加入书架" else "书架中已有相同文件",
+                detail = result.detail ?: if (result.imported) "已加入书架" else "书架中已有相同文件",
                 bookKey = result.ref.key,
             ))
         } catch (cancelled: CancellationException) {

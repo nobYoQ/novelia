@@ -21,7 +21,9 @@ import kotlinx.serialization.Serializable
     val chapterCompleted: Boolean = false,
     // 跨设备使用原始段落编号；字符偏移仅在相同语言/译源投影下可复用。
     val sourceParagraph: Int? = null, val anchorSource: String? = null,
-    val anchorTextHash: String? = null)
+    val anchorTextHash: String? = null,
+    /** 漫画拆页的物理侧：左 0、右 1、整页 -1。null 为仍复用 offset 的旧记录。 */
+    val comicHalf: Int? = null)
 
 /**
  * 本地书架条目，不代表当前账号的云端收藏关系。parentWenkuKey 保留旧字段名，指向文库或本地总集，
