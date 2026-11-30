@@ -8,6 +8,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ComicReadingTest {
+    @Test fun spreadsRespectChapterBoundariesAndKeepBothHalvesOfWidePages() {
+        val portrait = cc.novelia.app.reader.ComicPage(java.io.File("p"), 200, 300)
+        val pages = List(8) { if (it == 6) portrait.copy(width = 500) else portrait }
+        val chapters = listOf(ComicSection("a", "甲", 0, 3), ComicSection("b", "乙", 3, 1),
+            ComicSection("c", "丙", 4, 1), ComicSection("d", "丁", 5, 3))
+        val layout = cc.novelia.app.ui.reader.comic.ComicFrames(pages, chapters, spread = true, split = true, rtl = true)
+        assertEquals(listOf(0, 2, 3, 5, 6, 6, 7), layout.frames.map { it.page })
+        assertEquals(listOf(1, 4), layout.frames.mapNotNull { it.partner })
+        assertEquals(layout.first[3], layout.frameFor(4, -1))
+        assertEquals(4, layout.frameFor(6, 1))
+        assertEquals(5, layout.lastFrame(6))
+    }
+
     private fun document(vararg paths: String) = LocalDocument("book", "作品", "cbz", emptyList(),
         archivePages = paths.map { ArchivePage(it, 200, 300) })
 

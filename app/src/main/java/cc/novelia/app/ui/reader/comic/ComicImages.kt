@@ -40,7 +40,7 @@ import java.io.IOException
 import kotlin.math.roundToInt
 
 @Composable internal fun ComicPagedImage(page: ComicPage, index: Int, preferences: cc.novelia.app.data.model.ComicPreferences,
-    half: Int, onTap: (Float) -> Unit) {
+    half: Int, onTap: (Float, Float, Boolean) -> Boolean) {
     var viewport by remember { mutableStateOf(Size.Zero) }
     var image by remember(page, half, preferences.cropBorders) {
         mutableStateOf(Size(page.width.toFloat() / if (half < 0) 1 else 2, page.height.toFloat()))
@@ -53,8 +53,10 @@ import kotlin.math.roundToInt
         }
     }
     var transform by remember(page, viewport, initial, half) { mutableStateOf(initial) }
+    val regionCapable = page.regionDecodable && maxOf(page.width, page.height) > 3072
     val gestures = rememberTransformableState { zoom, pan, _ ->
-        transform = transformIllustration(transform, viewport, image, zoom = zoom, pan = pan, maxScale = maxOf(5f, initial.scale))
+        val nativeScale = if (regionCapable && !viewport.isEmpty()) maxOf(image.width / viewport.width, image.height / viewport.height) else 1f
+        transform = transformIllustration(transform, viewport, image, zoom = zoom, pan = pan, maxScale = maxOf(5f, initial.scale, nativeScale))
     }
     val latestTap by rememberUpdatedState(onTap)
     Box(Modifier.fillMaxSize().clipToBounds()
@@ -67,12 +69,15 @@ import kotlin.math.roundToInt
                 else image.height * fit * transform.scale > viewport.height + 1f
         })
         .pointerInput(page, viewport) {
-            detectTapGestures(onTap = { latestTap(it.x / size.width.coerceAtLeast(1)) }, onDoubleTap = {
+            detectTapGestures(onTap = { latestTap(it.x / size.width.coerceAtLeast(1), it.y / size.height.coerceAtLeast(1), false) }, onDoubleTap = {
+                if (latestTap(it.x / size.width.coerceAtLeast(1), it.y / size.height.coerceAtLeast(1), true)) return@detectTapGestures
                 transform = if (transform.scale > 1f) IllustrationTransform()
                     else transformIllustration(transform, viewport, image, centroid = it, zoom = 2.5f)
             })
         }) {
-        ComicImage(page, index, Modifier.fillMaxSize().graphicsLayer {
+        if (regionCapable) {
+            ComicRegionImage(page, index, half, preferences.cropBorders, viewport, transform) { image = it }
+        } else ComicImage(page, index, Modifier.fillMaxSize().graphicsLayer {
             scaleX = transform.scale
             scaleY = transform.scale
             translationX = transform.offset.x

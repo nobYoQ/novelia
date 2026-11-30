@@ -114,28 +114,33 @@ private val pageIO = Dispatchers.IO.limitedParallelism(4)
 internal data class ComicPageTransform(val crop: Boolean, val half: Int) : Transformation {
     override val cacheKey = "comic-page-v1:" + crop + ":" + half
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
-        var left = if (half == 1) input.width / 2 else 0
-        var right = if (half == 0) maxOf(1, input.width / 2) else input.width
-        var top = 0
-        var bottom = input.height
-        if (crop) {
-            fun white(x: Int, y: Int): Boolean {
-                val color = input.getPixel(x, y)
-                return Pixel.alpha(color) < 16 || minOf(Pixel.red(color), Pixel.green(color), Pixel.blue(color)) >= 246
-            }
-            val dx = maxOf(1, (right - left) / 256)
-            val dy = maxOf(1, input.height / 256)
-            val maxX = (right - left) / 4
-            val maxY = input.height / 4
-            val origLeft = left
-            val origRight = right
-            while (left - origLeft < maxX && (0 until bottom step dy).all { white(left, it) }) left++
-            while (origRight - right < maxX && (0 until bottom step dy).all { white(right - 1, it) }) right--
-            while (top < maxY && (left until right step dx).all { white(it, top) }) top++
-            while (input.height - bottom < maxY && (left until right step dx).all { white(it, bottom - 1) }) bottom--
-            left = maxOf(origLeft, left - 2); right = minOf(origRight, right + 2)
-            top = maxOf(0, top - 2); bottom = minOf(input.height, bottom + 2)
-        }
-        return Bitmap.createBitmap(input, left, top, right - left, bottom - top)
+        val bounds = comicContentBounds(input, crop, half)
+        return Bitmap.createBitmap(input, bounds.left, bounds.top, bounds.width(), bounds.height())
     }
+}
+
+internal fun comicContentBounds(input: Bitmap, crop: Boolean, half: Int): android.graphics.Rect {
+    var left = if (half == 1) input.width / 2 else 0
+    var right = if (half == 0) maxOf(1, input.width / 2) else input.width
+    var top = 0
+    var bottom = input.height
+    if (crop) {
+        fun white(x: Int, y: Int): Boolean {
+            val color = input.getPixel(x, y)
+            return Pixel.alpha(color) < 16 || minOf(Pixel.red(color), Pixel.green(color), Pixel.blue(color)) >= 246
+        }
+        val dx = maxOf(1, (right - left) / 256)
+        val dy = maxOf(1, input.height / 256)
+        val maxX = (right - left) / 4
+        val maxY = input.height / 4
+        val origLeft = left
+        val origRight = right
+        while (left - origLeft < maxX && (0 until bottom step dy).all { white(left, it) }) left++
+        while (origRight - right < maxX && (0 until bottom step dy).all { white(right - 1, it) }) right--
+        while (top < maxY && (left until right step dx).all { white(it, top) }) top++
+        while (input.height - bottom < maxY && (left until right step dx).all { white(it, bottom - 1) }) bottom--
+        left = maxOf(origLeft, left - 2); right = minOf(origRight, right + 2)
+        top = maxOf(0, top - 2); bottom = minOf(input.height, bottom + 2)
+    }
+    return android.graphics.Rect(left, top, right, bottom)
 }
