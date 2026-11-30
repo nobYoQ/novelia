@@ -54,11 +54,11 @@ internal fun ComicReader(
     title: String, pages: List<ComicPage>, mode: ComicReadingMode, initialPage: Int, initialOffset: Int,
     preferences: ComicPreferences, sections: List<ComicSection>, defaultMode: ComicReadingMode,
     onDefaultMode: (ComicReadingMode) -> Unit, onPreferences: (ComicPreferences) -> Unit,
-    onPosition: (Int, Int, Boolean) -> Unit, onBack: () -> Unit, onDetails: () -> Unit,
+    onPosition: (ComicPosition) -> Unit, onBack: () -> Unit, onDetails: () -> Unit,
     modifier: Modifier = Modifier,
     coverRef: BookRef? = null, onCover: ((Int) -> Unit)? = null,
     previousVolume: (() -> Unit)? = null, nextVolume: (() -> Unit)? = null, onSeriesDetails: (() -> Unit)? = null,
-    readerSettings: ReaderSettings = ReaderSettings(),
+    readerSettings: ReaderSettings = ReaderSettings(), initialHalf: Int = -1, directory: List<ComicSection> = sections,
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
     var chapters by rememberSaveable { mutableStateOf(false) }
@@ -67,6 +67,7 @@ internal fun ComicReader(
     var stripZoom by rememberSaveable { mutableStateOf(false) }
     var anchorPage by rememberSaveable { mutableIntStateOf(initialPage) }
     var anchorOffset by rememberSaveable { mutableIntStateOf(initialOffset.coerceIn(0, pages[initialPage].height - 1)) }
+    var anchorHalf by rememberSaveable { mutableIntStateOf(initialHalf) }
     val latestPosition by rememberUpdatedState(onPosition)
     val webtoon = mode == ComicReadingMode.Webtoon
     val rtl = mode == ComicReadingMode.RightToLeft
@@ -91,7 +92,8 @@ internal fun ComicReader(
         val width = constraints.maxWidth.coerceAtLeast(1)
         key(mode, preferences.splitWide) {
             val start = firstFrame[anchorPage]
-            val pager = rememberPagerState(initialPage = start + if (frames[start].second >= 0 && anchorOffset == 1) 1 else 0) { frames.size }
+            val pager = rememberPagerState(initialPage = start + if (frames[start].second >= 0 &&
+                anchorHalf >= 0 && frames[start].second != anchorHalf) 1 else 0) { frames.size }
             val stripWidth = if (webtoon && stripZoom) width * 2 else width
             val first = layout.stripAt(anchorPage, anchorOffset)
             val list = rememberLazyListState(first,
@@ -105,20 +107,30 @@ internal fun ComicReader(
             // 扫图 EPUB 经常每个 spine 只有一页，这时滑杆仍能定位整册。
             val progressRange = if (chapter.count == 1) pages.indices else chapter.first until chapter.first + chapter.count
             fun position(): ComicPosition? {
+                val visibleChapter = sections[sections.sectionIndexAt(page)]
+                val nextChapter = visibleChapter.first + visibleChapter.count
                 if (webtoon) {
                     if (list.layoutInfo.visibleItemsInfo.isEmpty()) return null
                     val strip = layout[list.firstVisibleItemIndex]
                     val offset = (strip.top + list.firstVisibleItemScrollOffset * pages[strip.page].width.toDouble() / stripWidth)
                         .roundToInt().coerceIn(strip.top, strip.bottom - 1)
-                    return ComicPosition(strip.page, offset, !list.canScrollForward)
+                    val lastStrip = layout.firstStrip[nextChapter] - 1
+                    val lastVisible = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == lastStrip }
+                    val reachedEnd = !list.canScrollForward || (lastVisible != null &&
+                        lastVisible.offset + lastVisible.size <= list.layoutInfo.viewportEndOffset)
+                    return ComicPosition(strip.page, offset, if (strip.page == anchorPage) anchorHalf else -1, reachedEnd)
                 }
-                return ComicPosition(page, pager.currentPage - firstFrame[page], pager.currentPage == frames.lastIndex)
+                val frame = pager.currentPage
+                val endFrame = firstFrame.getOrNull(nextChapter) ?: frames.size
+                val half = frames[frame].second.takeIf { it >= 0 } ?: if (page == anchorPage) anchorHalf else -1
+                return ComicPosition(page, if (page == anchorPage) anchorOffset else 0, half, frame == endFrame - 1)
             }
             fun save(position: ComicPosition?) {
                 if (position == null) return
                 anchorPage = position.page
                 anchorOffset = position.offset
-                latestPosition(position.page, position.offset, position.completed)
+                anchorHalf = position.half
+                latestPosition(position)
             }
             // 只在停稳或主动离开时写入书架，拖动长图不会逐像素写盘。
             LaunchedEffect(stripWidth) {
@@ -238,8 +250,13 @@ internal fun ComicReader(
                     }
                 }
             }
-            if (chapters) ComicChapterSheet(sections, sectionIndex, { seek(sections[it].first); chapters = false }, { chapters = false },
-                coverRef, onSeriesDetails?.let { details -> { chapters = false; details() } })
+            if (chapters) {
+                val current = remember(directory, page) {
+                    directory.indices.filter { directory[it].first <= page }.maxByOrNull { directory[it].first } ?: 0
+                }
+                ComicChapterSheet(directory, current, { seek(directory[it].first); chapters = false }, { chapters = false },
+                    coverRef, onSeriesDetails?.let { details -> { chapters = false; details() } }, totalPages = pages.size)
+            }
             if (overview) ComicOverview(pages, sections, page, { target -> seek(target); overview = false }, { overview = false })
         }
     }
@@ -248,4 +265,4 @@ internal fun ComicReader(
 
 }
 
-private data class ComicPosition(val page: Int, val offset: Int, val completed: Boolean)
+internal data class ComicPosition(val page: Int, val offset: Int, val half: Int, val completed: Boolean)

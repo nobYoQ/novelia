@@ -40,7 +40,7 @@ class ComicReaderLayoutTest {
         compose.setContent {
             AppInteractionMode(false, false) { NoveliaTheme("light") {
                 ComicReader("河岸边的日常", pages, mode, 0, 0, ComicPreferences(), sections, mode,
-                    {}, {}, { _, _, _ -> }, {}, {})
+                    {}, {}, {}, {}, {})
             } }
         }
         val reader = compose.onNodeWithTag("comic-reader")
@@ -90,7 +90,7 @@ class ComicReaderLayoutTest {
         compose.setContent {
             AppInteractionMode(false, true) { NoveliaTheme(theme) {
                 ComicReader("河岸边的日常", pages, preferences.mode ?: default, 10, 0, preferences, sections, default,
-                    { default = it }, { preferences = it }, { index, _, _ -> page = index }, {}, {},
+                    { default = it }, { preferences = it }, { index -> page = index.page }, {}, {},
                     onCover = { coverPage = it }, readerSettings = appearance)
             } }
         }
@@ -135,6 +135,28 @@ class ComicReaderLayoutTest {
         compose.onNodeWithContentDescription("跳到第 12 页").performClick()
         compose.waitUntil { page == 11 }
         assertEquals(viewport, compose.onNodeWithTag("comic-reader").getUnclippedBoundsInRoot())
+    }
+
+    @Test fun splitChapterEndsOnlyAfterItsSecondHalfAndResumesOnThatSide() {
+        val pages = listOf(ComicPage(File(""), 800, 400), ComicPage(File(""), 300, 400))
+        val chapters = listOf(ComicSection("a", "一", 0, 1), ComicSection("b", "二", 1, 1))
+        val mode = ComicReadingMode.RightToLeft
+        var last: ComicPosition? = null
+        var generation by mutableIntStateOf(0)
+        compose.setContent {
+            key(generation) { NoveliaTheme("light") {
+                ComicReader("漫画", pages, mode, 0, 0, ComicPreferences(splitWide = true), chapters, mode,
+                    {}, {}, { last = it }, {}, {}, initialHalf = if (generation == 0) -1 else 0)
+            } }
+        }
+        compose.waitUntil { last?.half == 1 }
+        assertFalse(last!!.completed)
+        compose.onNodeWithContentDescription("第 1 页，共 2 页，显示阅读工具").performClick()
+        compose.onNodeWithContentDescription("下一页").performClick()
+        compose.waitUntil { last?.half == 0 && last?.completed == true }
+        compose.runOnIdle { generation++ }
+        compose.waitForIdle()
+        assertEquals(ComicPosition(0, 0, 0, true), last)
     }
 
     @Test fun bookDirectionAndGlobalDefaultStayIndependent() {

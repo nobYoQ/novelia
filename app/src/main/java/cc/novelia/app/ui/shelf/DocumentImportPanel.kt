@@ -25,6 +25,7 @@ import cc.novelia.app.data.model.shelfMedium
 import cc.novelia.app.data.storage.LocalStore
 import cc.novelia.app.files.*
 import cc.novelia.app.ui.components.documents.ImportResultsPanel
+import cc.novelia.app.ui.components.documents.ComicImportReview
 import cc.novelia.app.ui.components.base.friendlyMessage
 import cc.novelia.app.ui.components.base.AppScrollColumn
 import cc.novelia.app.ui.components.base.AppSheet
@@ -42,6 +43,7 @@ internal data class DocumentImportState(val items: List<ImportItem> = emptyList(
 
 /** ViewModel 保留批次和任务，屏幕旋转不会中断导入或丢失失败项。 */
 internal class DocumentImportViewModel(private val store: LocalStore) : ViewModel() {
+    val comicReview = ComicImportReview()
     private val mutable = MutableStateFlow(DocumentImportState())
     val state: StateFlow<DocumentImportState> = mutable
     private var task: Job? = null
@@ -111,8 +113,9 @@ internal class DocumentImportViewModel(private val store: LocalStore) : ViewMode
                             lastPublishedAt = now
                         }
                     }, errorMessage = { it.friendlyMessage() }) { item, progress ->
-                        if (series) cc.novelia.app.files.comic.importComicSeries(store, Uri.parse(item.source), progress = progress)
-                        else importDocumentUri(store, Uri.parse(item.source), onProgress = progress)
+                        if (series) cc.novelia.app.files.comic.importComicSeries(store, Uri.parse(item.source),
+                            confirmChanges = comicReview::seriesUpdate, progress = progress)
+                        else importDocumentUri(store, Uri.parse(item.source), chooseChapters = comicReview::chapterLayout, onProgress = progress)
                     }
                 }.also { mutable.value = DocumentImportState(it) }
             } catch(cancelled: CancellationException) { throw cancelled }
