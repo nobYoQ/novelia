@@ -12,6 +12,8 @@
 
 Jsoup 的 MIT 和 CommonMark 的 BSD 原文，以及其他库附带的 LICENSE/NOTICE，直接取自 Gradle 实际解析的 JAR/AAR。完整结果位于 `app/build/generated/openSourceAssets/open-source/NOTICE.txt`，打包为 APK 内 `assets/open-source/NOTICE.txt`。根目录 `LICENSE` 和 `NOTICE.md` 也会并入该文件。
 
+同目录的 `index.json` 记录每份文档的分类、标题、来源，以及原文在 UTF-8 报告中的起始字节和长度。应用通过该索引离线打开单份文档。ECH 组件按 `ECH-native.txt` 中的组件标题分别列出。
+
 手动更新依赖后运行 `:app:generateOpenSourceNotices`，检查版本、来源及完整许可是否匹配。任务直接使用已解析的依赖包，支持 Gradle 离线缓存，不额外下载许可证。生成的清单使用 Release 依赖图，包含传递依赖，不包含仅用于测试、调试或构建插件的依赖。R8 可能移除其中未使用的代码。
 
 构建脚本见 `gradle/open-source-notices.gradle.kts`。自动收集是材料整理步骤，不能替代引入新库时的许可审查。分发被修改的第三方组件时还需保留其改动说明及相应源码。
