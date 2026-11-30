@@ -167,10 +167,10 @@ import kotlinx.serialization.encodeToString
     var menu by rememberSaveable(ref.key) {
         mutableStateOf(readerEntry?.savedStateHandle?.remove<Boolean>("readerMenuVisible") ?: true)
     }
-    var preferences by remember { mutableStateOf(false) }; var toc by remember { mutableStateOf(false) }; var search by remember { mutableStateOf(false) }; var query by rememberSaveable { mutableStateOf("") }; var version by remember { mutableIntStateOf(0) }
+    var preferenceState by remember { mutableStateOf<ReaderPreferencesState?>(null) }
+    var toc by remember { mutableStateOf(false) }; var search by remember { mutableStateOf(false) }; var query by rememberSaveable { mutableStateOf("") }; var version by remember { mutableIntStateOf(0) }
     var speechSheet by remember { mutableStateOf(false) }
     var speechRequestPending by remember { mutableStateOf(false) }
-    var speechPreferencesRequested by remember { mutableStateOf(false) }
     var autoReadSheet by remember { mutableStateOf(false) }
     var replacementsSheet by rememberSaveable { mutableStateOf(false) }
     var replacementSelection by rememberSaveable { mutableStateOf<String?>(null) }
@@ -178,14 +178,6 @@ import kotlinx.serialization.encodeToString
         mutableStateOf(readerEntry?.savedStateHandle?.remove<Boolean>("readerAutoReading") ?: false)
     }
     var editingTapZones by remember { mutableStateOf(false) }
-    val preferenceState = rememberReaderPreferencesState(preferences)
-    LaunchedEffect(preferences) {
-        if(preferences && speechPreferencesRequested) {
-            preferenceState.tab.intValue = 3
-            preferenceState.expandedGroup.value = "speech"
-            speechPreferencesRequested = false
-        }
-    }
     var tocQuery by rememberSaveable(ref.key) { mutableStateOf(readerEntry?.savedStateHandle?.remove<String>("readerTocQuery").orEmpty()) }
     var tocReversed by rememberSaveable(ref.key) { mutableStateOf(readerEntry?.savedStateHandle?.remove<Boolean>("readerTocReversed") ?: false) }
     var tocLocated by rememberSaveable(ref.key) { mutableStateOf(readerEntry?.savedStateHandle?.remove<Boolean>("readerTocLocated") ?: false) }
@@ -271,7 +263,7 @@ import kotlinx.serialization.encodeToString
         if(settings.keepScreenOn || autoReading) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
-    BackHandler(preferences || (toc && !wideDirectory) || search || bookSearch) { preferences = false; toc = false; search = false; bookSearch = false }
+    BackHandler(preferenceState != null || (toc && !wideDirectory) || search || bookSearch) { preferenceState = null; toc = false; search = false; bookSearch = false }
     AsyncContent(listOf(ref, chapterId), load = { c.chapter(ref, chapterId, version > 0) }, refreshKey = version) { (chapter, cached), _ ->
         val shelfEntry = remember(local.books, ref) { local.books.firstOrNull { it.book.ref == ref } }
         val shelfBook = shelfEntry?.book
@@ -607,7 +599,7 @@ import kotlinx.serialization.encodeToString
             readingLifecycle.lifecycle.addObserver(observer)
             onDispose { readingLifecycle.lifecycle.removeObserver(observer) }
         }
-        val contentPanelsClosed = !preferences && !editingTapZones && !search && (!toc || wideDirectory) &&
+        val contentPanelsClosed = preferenceState == null && !editingTapZones && !search && (!toc || wideDirectory) &&
             !autoReadSheet && !replacementsSheet && !bookSearch && !nextVolumePrompt && !chapterTitleOpen &&
             selected == null && multiQuote == null && sharedQuote == null && note == null && illustration == null
         val panelsClosed = contentPanelsClosed && !speechSheet && epubNote == null
@@ -1090,7 +1082,7 @@ import kotlinx.serialization.encodeToString
                 onSeekFocusChanged = { seekFocused = it }, onPreviousChapter = { chapter.prevId?.let { openChapter(it) } },
                 onNextChapter = { if(chapter.nextId != null) openChapter(chapter.nextId) else promptNextVolume() },
                 onToc = { if(wideDirectory) { setWideToc(!settings.showWideToc); if(!settings.showWideToc) tocLocateRequest++ } else toc = true },
-                onBookmark = { paragraphs.getOrNull(firstParagraph)?.let { saveBookmark(it) } }, onPreferences = { preferences = true },
+                onBookmark = { paragraphs.getOrNull(firstParagraph)?.let { saveBookmark(it) } }, onPreferences = { preferenceState = ReaderPreferencesState() },
                 onSpeechHeightChanged = { speechControlsHeight = it },
                 onPageButtonsHeightChanged = { pageButtonsHeight = it },
                 speechControls = if(bookSpeech == null) null else { {
@@ -1182,7 +1174,7 @@ import kotlinx.serialization.encodeToString
         if(replacementsSheet) ReaderReplacementsSheet(storedSettings,
             sample = replacementSample,
             initialSource = replacementSelection,
-            onDismiss = { replacementsSheet = false; if(replacementSelection == null) preferences = true; replacementSelection = null }, onChange = { value ->
+            onDismiss = { replacementsSheet = false; if(replacementSelection == null) preferenceState = ReaderPreferencesState(); replacementSelection = null }, onChange = { value ->
                 pauseReadingAutomation()
                 ReadAloudService.pauseForAutomaticReading(context)
                 c.store.update { it.copy(bookSettings = it.bookSettings + (ref.key to value)) }
@@ -1204,7 +1196,7 @@ import kotlinx.serialization.encodeToString
                 }
             },
             onPause = { speechAction("pause") }, onResume = { speechAction("resume") }, onStop = { speechAction("stop") },
-            onSettings = { speechSheet = false; speechPreferencesRequested = true; preferences = true },
+            onSettings = { speechSheet = false; preferenceState = ReaderPreferencesState(openSpeech = true) },
             onEngineSettings = { speechSheet = false; c.go("tts-settings") },
             playback = bookSpeech, sample = paragraphs.getOrNull(firstParagraph)?.parts?.firstOrNull()?.text.orEmpty(),
             onPrevious = { stepSpeech("previous") }, onNext = { stepSpeech("next") },
@@ -1289,21 +1281,21 @@ import kotlinx.serialization.encodeToString
         } }
         }
     }
-    if(preferences) {
-        ReaderPreferencesSheet(onDismissRequest = { preferences = false }) { expanded, onExpandedChange ->
+    preferenceState?.let { panel ->
+        ReaderPreferencesSheet(onDismissRequest = { preferenceState = null }, initiallyExpanded = panel.openSpeech) { expanded, onExpandedChange ->
             ReaderPreferences(storedSettings, local.bookSettings.containsKey(ref.key), { perBook -> c.store.update { it.copy(bookSettings = if(perBook) it.bookSettings + (ref.key to storedSettings) else it.bookSettings - ref.key) } },
-                state = preferenceState, modifier = Modifier.fillMaxSize(), livePreview = true, defaultSettings = local.reader, readingWidth = readingWidth,
+                state = panel, modifier = Modifier.fillMaxSize(), livePreview = true, defaultSettings = local.reader, readingWidth = readingWidth,
                 epubTocIncludeUnlisted = epubTocIncludeUnlisted.takeIf { ref.isLocal && tocState.hasUnlistedEntries },
                 onEpubTocIncludeUnlisted = { visible -> c.store.update { state ->
                     state.copy(epubTocIncludeUnlisted = state.epubTocIncludeUnlisted + (ref.key to visible))
                 } },
-                onEditTapZones = { preferences = false; editingTapZones = true },
-                onTextReplacements = { preferences = false; replacementsSheet = true; pauseReadingAutomation() },
-                onShowTapTutorial = { preferences = false; c.store.update { it.copy(readerTapTutorialSeen = false) } }, headerActions = {
+                onEditTapZones = { preferenceState = null; editingTapZones = true },
+                onTextReplacements = { preferenceState = null; replacementsSheet = true; pauseReadingAutomation() },
+                onShowTapTutorial = { preferenceState = null; c.store.update { it.copy(readerTapTutorialSeen = false) } }, headerActions = {
                     AppIconButton(onClick = { onExpandedChange(!expanded) }) {
                         ReaderSheetExpandIcon(expanded)
                     }
-                    AppTextButton(onClick = { preferences = false }) { Text("关闭面板") }
+                    AppTextButton(onClick = { preferenceState = null }) { Text("关闭面板") }
                 }) { value ->
                     updateSpeechSettings(value)
                     if(bookSpeech != null && value.speechMinutes != settings.speechMinutes) {

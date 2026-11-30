@@ -95,6 +95,22 @@ class ReaderToolbarOverlayTest {
         compose.onNodeWithText("关闭面板").performClick()
     }
 
+    @Test fun speechShortcutShowsLanguageAndContinuation() = verifySpeechShortcut(ReaderSettings())
+
+    @Test fun speechShortcutShowsLanguageAndContinuationOnEInk() = verifySpeechShortcut(ReaderSettings().withEInkMode(true))
+
+    private fun verifySpeechShortcut(settings: ReaderSettings) = withReader(settings) { _, _ ->
+        compose.onNodeWithContentDescription("朗读本章").performClick()
+        compose.onNodeWithText("语言与连续听书").performScrollTo().performClick()
+        compose.onNodeWithText("更多").assertIsSelected()
+        compose.onNodeWithText("朗读语言").assertIsDisplayed()
+        compose.onNodeWithText("连续听书").assertIsDisplayed().performClick()
+        compose.onNodeWithText("EPUB 附加显示").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("关闭面板").performClick()
+        compose.onNodeWithContentDescription("阅读设置").performClick()
+        compose.onNodeWithText("常用").assertIsSelected()
+    }
+
     @Test fun scrollingStatusBarTracksProgressAndChapterWithMenusHidden() = withReader(
         ReaderSettings(showPageButtons = false),
         listOf(

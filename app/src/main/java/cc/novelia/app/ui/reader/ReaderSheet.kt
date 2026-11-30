@@ -43,9 +43,9 @@ import cc.novelia.app.ui.theme.monochromeBorder
 }
 
 /** 调整外观时保留大部分正文可见，其他阅读器弹层仍采用完整高度。 */
-@Composable internal fun ReaderPreferencesSheet(onDismissRequest: () -> Unit,
+@Composable internal fun ReaderPreferencesSheet(onDismissRequest: () -> Unit, initiallyExpanded: Boolean = false,
     content: @Composable ColumnScope.(expanded: Boolean, onExpandedChange: (Boolean) -> Unit) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
     val session = remember { Any() }
     val reducedMotion = appReducedMotion()
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
