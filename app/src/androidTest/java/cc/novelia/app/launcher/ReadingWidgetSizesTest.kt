@@ -3,6 +3,7 @@ package cc.novelia.app.launcher
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -91,6 +92,10 @@ class ReadingWidgetSizesTest {
                             // 桌面可以缓存上一次的占位，或只报一个横条尺寸。实际显示区域由宿主独立测量。
                             assertTrue(manager.bindAppWidgetIdIfAllowed(id, ComponentName(app, format.provider), options(300, 56)))
                             val info = manager.getAppWidgetInfo(id)
+                            if (format == ReadingWidgetFormat.Strip) {
+                                assertEquals(AppWidgetProviderInfo.RESIZE_BOTH, info.resizeMode)
+                                assertEquals(dp(40), info.minResizeHeight)
+                            }
                             if (Build.VERSION.SDK_INT >= 31) {
                                 assertEquals(if (format == ReadingWidgetFormat.Cover) 2 else 4, info.targetCellWidth)
                                 assertEquals(if (format == ReadingWidgetFormat.Strip) 1 else 2, info.targetCellHeight)
@@ -123,6 +128,16 @@ class ReadingWidgetSizesTest {
                 await("one-row cover should keep its proportions even in a two-row host") {
                     val art = strip.findViewById<View>(R.id.widget_cover)
                     strip.height == dp(144) && art.width > 0 && art.height in 1..(art.width * 3 / 2)
+                }
+                instrumentation.runOnMainSync { strip.layoutParams = strip.layoutParams.apply { height = dp(40) } }
+                await("the cover and both text lines should fit at the strip's minimum height") {
+                    val card = strip.findViewById<View>(R.id.widget_card)
+                    val bounds = Rect()
+                    strip.height == dp(40) && card.height in 1..strip.height &&
+                        listOf(R.id.widget_cover, R.id.widget_title, R.id.widget_chapter).all { id ->
+                            val child = strip.findViewById<View>(id)
+                            child.height > 0 && child.getLocalVisibleRect(bounds) && bounds.height() == child.height
+                        }
                 }
                 if (Build.VERSION.SDK_INT >= 31) {
                     instrumentation.runOnMainSync { detail.layoutParams = detail.layoutParams.apply { height = dp(104) } }
