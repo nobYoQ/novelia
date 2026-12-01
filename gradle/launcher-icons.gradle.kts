@@ -57,6 +57,9 @@ object LauncherIconCatalog {
 
 /** 给每个入口生成可由系统持久化的 Android 12 启动主题。 */
 abstract class LauncherSplashResourcesTask : DefaultTask() {
+    @get:Input abstract val shortcutPackage: Property<String>
+    @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val shortcutTemplate: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val catalog: RegularFileProperty
 
@@ -66,6 +69,11 @@ abstract class LauncherSplashResourcesTask : DefaultTask() {
     @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
 
     @TaskAction fun generate() {
+        // 系统解析静态快捷方式时需要包名字面量，独立测试安装包也要指向自己的入口。
+        val shortcuts = outputDirectory.file("xml/launcher_shortcuts.xml").get().asFile
+        shortcuts.parentFile.mkdirs()
+        shortcuts.writeText(shortcutTemplate.get().asFile.readText(Charsets.UTF_8)
+            .replace("__APPLICATION_ID__", shortcutPackage.get()), Charsets.UTF_8)
         val icons = LauncherIconCatalog.read(catalog.get().asFile, iconResources.get().asFile)
         val output = outputDirectory.file("values-v31/launcher_splash_themes.xml").get().asFile
         output.parentFile.mkdirs()
@@ -132,6 +140,7 @@ abstract class LauncherIconManifestTask : DefaultTask() {
                 child("action", mapOf("name" to "android.intent.action.MAIN"))
                 child("category", mapOf("name" to "android.intent.category.LAUNCHER"))
             }
+            alias.child("meta-data", mapOf("name" to "android.app.shortcuts", "resource" to "@xml/launcher_shortcuts"))
             // 前缀保证 true/false 等合法 ID 也以字符串保存，不被资源编译器解释成布尔值。
             alias.child("meta-data", mapOf("name" to "novelia.launcher.id", "value" to "icon:${icon.id}"))
             alias.child("meta-data", mapOf("name" to "novelia.launcher.title", "value" to "title:${icon.title}"))
@@ -153,6 +162,8 @@ abstract class LauncherIconManifestTask : DefaultTask() {
 extensions.getByType<ApplicationAndroidComponentsExtension>().onVariants { variant ->
     val variantName = variant.name.replaceFirstChar { it.uppercaseChar() }
     val splashResources = tasks.register<LauncherSplashResourcesTask>("generate${variantName}LauncherSplashResources") {
+        shortcutPackage.set(variant.applicationId)
+        shortcutTemplate.set(layout.projectDirectory.file("launcher-icons/shortcuts.xml"))
         catalog.set(layout.projectDirectory.file("launcher-icons/icons.json"))
         iconResources.set(layout.projectDirectory.dir("launcher-icons/res"))
         outputDirectory.set(layout.buildDirectory.dir("generated/launcherSplash/${variant.name}/res"))

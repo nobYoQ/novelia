@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutManager
 import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
@@ -89,6 +90,7 @@ class LauncherIconLifecycleTest {
                 scenario.moveToState(Lifecycle.State.CREATED)
                 await { !manager.state.value.pending }
                 assertEquals(setOf(alternative), launcherIds(app))
+                awaitShortcuts(app, alternative)
                 assertMainActivityStillWorks(app)
 
                 scenario.moveToState(Lifecycle.State.RESUMED)
@@ -97,6 +99,7 @@ class LauncherIconLifecycleTest {
                 assertEquals(setOf(alternative), launcherIds(app))
                 scenario.moveToState(Lifecycle.State.CREATED)
                 await { launcherIds(app) == setOf(DEFAULT_LAUNCHER_ICON) }
+                awaitShortcuts(app, DEFAULT_LAUNCHER_ICON)
                 assertMainActivityStillWorks(app)
             } finally {
                 scenario.moveToState(Lifecycle.State.RESUMED)
@@ -122,6 +125,12 @@ class LauncherIconLifecycleTest {
         assertEquals(MainActivity::class.java.name, pm.resolveActivity(link, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.name)
         val share = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(app.packageName)
         assertEquals(MainActivity::class.java.name, pm.resolveActivity(share, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.name)
+    }
+
+    private fun awaitShortcuts(app: NoveliaApplication, icon: String) = await {
+        val shortcuts = app.getSystemService(ShortcutManager::class.java).manifestShortcuts
+        shortcuts.map { it.id }.toSet() == setOf("continue_reading", "search_books") &&
+            shortcuts.all { it.activity?.className?.endsWith(".Icon_$icon") == true }
     }
 
     private fun await(condition: () -> Boolean) {

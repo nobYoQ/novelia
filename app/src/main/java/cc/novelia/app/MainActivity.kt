@@ -36,6 +36,13 @@ import cc.novelia.app.sharing.readCardLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import cc.novelia.app.launcher.observeLauncherSplashScreen
+import cc.novelia.app.launcher.DESKTOP_BOOK_KEY
+import cc.novelia.app.launcher.DESKTOP_CONTINUE
+import cc.novelia.app.launcher.DESKTOP_SEARCH
+import cc.novelia.app.launcher.DESKTOP_SHELF
+import cc.novelia.app.launcher.DesktopRequest
+import cc.novelia.app.launcher.FOCUS_DISCOVER_SEARCH
+import cc.novelia.app.launcher.openDesktopRequest
 import cc.novelia.app.ui.about.AboutScreen
 import cc.novelia.app.ui.about.OpenSourceLicensesScreen
 import cc.novelia.app.ui.account.LoginScreen
@@ -136,6 +143,7 @@ class MainActivity : ComponentActivity() {
     private val incomingImages = MutableStateFlow<SharedImages?>(null)
     private val incoming = MutableStateFlow<String?>(null)
     private val incomingDocuments = MutableStateFlow<List<Uri>>(emptyList())
+    private val incomingDesktop = MutableStateFlow<DesktopRequest?>(null)
     override fun onCreate(savedInstanceState: Bundle?) {
         val app = application as NoveliaApplication
         setTheme(app.startupAppearance.state.value.windowTheme)
@@ -146,6 +154,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) receive(intent)
         else {
             incoming.value = savedInstanceState.getString("novelia.pendingLink")
+            savedInstanceState.getString("novelia.desktopAction")?.let {
+                incomingDesktop.value = DesktopRequest(it, savedInstanceState.getString(DESKTOP_BOOK_KEY))
+            }
             savedInstanceState.getStringArrayList("novelia.pendingImages")?.let { images ->
                 incomingImages.value = SharedImages(images.map(Uri::parse), savedInstanceState.getString("novelia.imageCaption"))
             }
@@ -168,6 +179,7 @@ class MainActivity : ComponentActivity() {
             val appearance by remember(app) { app.store.state.map { it.appearance() }.distinctUntilChanged() }
                 .collectAsStateWithLifecycle(initialValue = remember(app) { app.store.state.value.appearance() })
             val link by incoming.collectAsStateWithLifecycle()
+            val desktop by incomingDesktop.collectAsStateWithLifecycle()
             val sharedImages by incomingImages.collectAsStateWithLifecycle()
             val sharedDocuments by incomingDocuments.collectAsStateWithLifecycle()
             val localStickers by remember(app) { app.stickerPacks.state.map { it.packs }.distinctUntilChanged() }
@@ -199,6 +211,12 @@ class MainActivity : ComponentActivity() {
                         Box(Modifier.fillMaxSize().padding(padding)) { LibraryBackupScreen(controller) }
                     }
                     return@CompositionLocalProvider
+                }
+                LaunchedEffect(desktop, sharedDocuments.isEmpty()) {
+                    val request = desktop ?: return@LaunchedEffect
+                    if (sharedDocuments.isNotEmpty()) return@LaunchedEffect
+                    nav.awaitResumedPage()
+                    if (incomingDesktop.compareAndSet(request, null)) controller.openDesktopRequest(request)
                 }
                 LaunchedEffect(link) { link?.let { nav.awaitResumedPage(); controller.openLink(it); incoming.value = null } }
                 LaunchedEffect(sharedImages) {
@@ -238,7 +256,7 @@ class MainActivity : ComponentActivity() {
                     appearance.bookOrientations[readingKey] ?: appearance.readerOrientation)
                 ObserveDownloadCelebrations(controller, route)
                 cc.novelia.app.ui.feedback.ObserveAppUpdates(controller, show = route?.startsWith("reader/") != true)
-                ObserveClipboardLinks(controller, externalLinkPending = link != null || sharedImages != null || sharedDocuments.isNotEmpty())
+                ObserveClipboardLinks(controller, externalLinkPending = desktop != null || link != null || sharedImages != null || sharedDocuments.isNotEmpty())
                 val roots = listOf("shelf", DISCOVER_ROUTE, COMMUNITY_ROUTE, "profile")
                 fun switchTab(target: String) { nav.switchRootTab(target) }
                 var navigationBarHeight by remember { mutableStateOf(0.dp) }
@@ -306,8 +324,11 @@ class MainActivity : ComponentActivity() {
                             }
                             composable(DISCOVER_ROUTE) { entry ->
                                 RootDestinationLayout {
+                                    val focusSearch by remember(entry) { entry.savedStateHandle.getStateFlow(FOCUS_DISCOVER_SEARCH, false) }
+                                        .collectAsStateWithLifecycle()
                                     DiscoverScreen(controller, entry.arguments?.getString("query").orEmpty(),
-                                        initialCategory = entry.arguments?.getString("category")?.toIntOrNull())
+                                        initialCategory = entry.arguments?.getString("category")?.toIntOrNull(),
+                                        focusSearch = focusSearch, onSearchFocused = { entry.savedStateHandle[FOCUS_DISCOVER_SEARCH] = false })
                                 }
                             }
                             composable("rank") { RankScreen(controller) }
@@ -386,6 +407,10 @@ class MainActivity : ComponentActivity() {
     override fun onStop() { super.onStop(); (application as NoveliaApplication).persistState() }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("novelia.pendingLink", incoming.value)
+        incomingDesktop.value?.let {
+            outState.putString("novelia.desktopAction", it.action)
+            outState.putString(DESKTOP_BOOK_KEY, it.bookKey)
+        }
         incomingImages.value?.let {
             outState.putStringArrayList("novelia.pendingImages", ArrayList(it.uris.map(Uri::toString)))
             outState.putString("novelia.imageCaption", it.caption)
@@ -395,6 +420,15 @@ class MainActivity : ComponentActivity() {
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); receive(intent) }
     private fun receive(intent: Intent) {
+        when (val action = intent.action) {
+            DESKTOP_CONTINUE, DESKTOP_SEARCH, DESKTOP_SHELF -> {
+                incoming.value = null
+                incomingImages.value = null
+                incomingDesktop.value = DesktopRequest(action, intent.getStringExtra(DESKTOP_BOOK_KEY))
+                return
+            }
+            Intent.ACTION_VIEW, Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> incomingDesktop.value = null
+        }
         val documents = intent.sharedDocumentUris()
         if (intent.type?.startsWith("image/", ignoreCase = true) == true &&
             (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE)) {

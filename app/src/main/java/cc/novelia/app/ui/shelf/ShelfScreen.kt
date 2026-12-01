@@ -44,6 +44,7 @@ import cc.novelia.app.data.library.withShelfBookMoved
 import cc.novelia.app.data.catalog.CharacterCountFilter
 import cc.novelia.app.ui.components.base.CharacterCountFilterSaver
 import cc.novelia.app.data.library.ShelfGroup
+import cc.novelia.app.data.library.continueReadingBook
 import cc.novelia.app.data.library.ShelfBookType
 import cc.novelia.app.data.library.readingStatuses
 import cc.novelia.app.data.library.shelfGroups
@@ -168,7 +169,7 @@ import kotlinx.coroutines.withContext
         if(!importing) importer.launch()
     }
     val recent = remember(state.books, state.positions) {
-        state.books.asSequence().filter { state.positions.containsKey(it.book.ref.key) }.maxByOrNull { state.positions.getValue(it.book.ref.key).updatedAt }
+        state.continueReadingBook()
     }
     val settledQuery = rememberDebouncedQuery(query)
     val filteringVolumes = settledQuery.isNotBlank() || readingStatus != "全部"

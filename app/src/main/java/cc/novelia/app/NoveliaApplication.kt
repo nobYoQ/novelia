@@ -37,6 +37,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import cc.novelia.app.data.updates.UpdateWorker
 import cc.novelia.app.launcher.LauncherIconManager
+import cc.novelia.app.launcher.ReadingWidgetUpdates
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -146,6 +147,7 @@ class NoveliaApplication : Application(), ImageLoaderFactory {
         keywords.flushObservations()
     }
     internal val launcherIcons by lazy { LauncherIconManager(this) }
+    internal val readingWidgets by lazy { ReadingWidgetUpdates(this, applicationScope) }
 
     private fun novelChanged(mutation: cc.novelia.app.data.network.MetadataMutation) {
         uiResults.novelChanged(mutation)
@@ -167,6 +169,7 @@ class NoveliaApplication : Application(), ImageLoaderFactory {
         startupAppearance
         launcherIcons
         initialization
+        readingWidgets.refreshHosts()
         applicationScope.launch { store.cacheGeneration.collect { uiResults.clear() } }
         applicationScope.launch {
             initialization.await()

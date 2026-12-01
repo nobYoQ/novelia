@@ -58,10 +58,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-@Composable fun DiscoverScreen(c: AppController, initialQuery: String, initialCategory: Int? = null) {
+@Composable fun DiscoverScreen(c: AppController, initialQuery: String, initialCategory: Int? = null,
+    focusSearch: Boolean = false, onSearchFocused: () -> Unit = {}) {
     var query by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
     var submitted by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
     var searchEditing by rememberSaveable(initialQuery) { mutableStateOf(false) }
+    LaunchedEffect(focusSearch) {
+        if (focusSearch) {
+            searchEditing = true
+            onSearchFocused()
+        }
+    }
     val pager = rememberPagerState(initialPage = initialCategory?.takeIf { it in 0..2 }
         ?: if(initialQuery.isNotBlank()) 1 else 0) { 3 }
     val category = pager.currentPage

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="continue_reading" android:shortcutShortLabel="@string/desktop_continue"
+        android:icon="@drawable/ic_desktop_book">
+        <intent android:action="cc.novelia.app.action.CONTINUE_READING" android:targetPackage="__APPLICATION_ID__"
+            android:targetClass="cc.novelia.app.launcher.LauncherEntryActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="search_books" android:shortcutShortLabel="@string/desktop_search"
+        android:icon="@drawable/ic_desktop_search">
+        <intent android:action="cc.novelia.app.action.SEARCH_BOOKS" android:targetPackage="__APPLICATION_ID__"
+            android:targetClass="cc.novelia.app.launcher.LauncherEntryActivity" />
+    </shortcut>
+</shortcuts>

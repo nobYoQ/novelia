@@ -1,0 +1,22 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_card" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_background" android:gravity="center_vertical"
+    android:orientation="horizontal" android:padding="12dp">
+    <ImageView android:id="@+id/widget_cover" android:layout_width="48dp" android:layout_height="68dp"
+        android:scaleType="centerInside" android:src="@drawable/ic_desktop_book" android:background="@color/widget_cover"
+        android:contentDescription="@null" />
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="12dp" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/desktop_continue" android:textColor="@color/widget_accent" android:textSize="12sp" />
+        <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/widget_empty_title" android:textColor="@color/widget_title" android:textSize="17sp"
+            android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/widget_chapter" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/widget_empty_detail" android:textColor="@color/widget_detail" android:textSize="13sp"
+            android:maxLines="1" android:ellipsize="end" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_progress" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="8dp" android:textColor="@color/widget_accent" android:textSize="12sp"
+        android:visibility="gone" />
+</LinearLayout>
