@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
-import android.os.Bundle
 import androidx.core.graphics.drawable.toBitmap
 import cc.novelia.app.MainActivity
 import cc.novelia.app.NoveliaApplication
@@ -43,7 +42,6 @@ import kotlinx.coroutines.sync.withLock
 // 保留原组件的类名，升级后已放置的实例沿用原来的 appWidgetId。
 open class ContinueReadingWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
-    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = refresh(context)
     override fun onDeleted(context: Context, ids: IntArray) = refresh(context)
     override fun onDisabled(context: Context) = refresh(context)
 
@@ -140,12 +138,10 @@ internal class ReadingWidgetUpdates(private val app: NoveliaApplication, private
         val dark = appearance.theme == "dark" || (appearance.theme == "system" && systemDark)
         val colors = appColorScheme(appearance.theme == MONOCHROME_APP_THEME, appearance.palette, dark, dark && appearance.amoledBlack)
         for ((format, ids) in hosts) {
-            for (id in ids) {
-                val views = readingWidgetViews(format, manager.getAppWidgetOptions(id)) { layout, height ->
-                    layout.render(app, card, image, colors, height).apply { setOnClickPendingIntent(R.id.widget_card, click) }
-                }
-                manager.updateAppWidget(id, views)
+            val views = readingWidgetViews(format, app.resources.configuration.fontScale) { layout, titleLines ->
+                layout.render(app, card, image, colors, titleLines).apply { setOnClickPendingIntent(R.id.widget_card, click) }
             }
+            manager.updateAppWidget(ids, views)
         }
     }
 }

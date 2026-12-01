@@ -60,7 +60,6 @@ class ReadingWidgetSizesTest {
     }
 
     @Test fun pickerSizesRenderLiveThemeAndReflowOnResize() {
-        assertEquals(ReadingWidgetFormat.Strip, ReadingWidgetFormat.forSize(300f, 100f))
         runBlocking { app.initialization.await() }
         val before = app.store.state.value
         val coverFile = File.createTempFile("widget-jacket-", ".png", app.cacheDir)
@@ -89,7 +88,8 @@ class ReadingWidgetSizesTest {
                         host.startListening()
                         for ((format, size) in sizes) {
                             val id = host.allocateAppWidgetId().also(ids::add)
-                            assertTrue(manager.bindAppWidgetIdIfAllowed(id, ComponentName(app, format.provider), options(size.first, size.second)))
+                            // 桌面可以缓存上一次的占位，或只报一个横条尺寸。实际显示区域由宿主独立测量。
+                            assertTrue(manager.bindAppWidgetIdIfAllowed(id, ComponentName(app, format.provider), options(300, 56)))
                             val info = manager.getAppWidgetInfo(id)
                             if (Build.VERSION.SDK_INT >= 31) {
                                 assertEquals(if (format == ReadingWidgetFormat.Cover) 2 else 4, info.targetCellWidth)
@@ -119,11 +119,21 @@ class ReadingWidgetSizesTest {
                     }
                 }
                 capture(views, "dark")
-                manager.updateAppWidgetOptions(detail.appWidgetId, options(300, 56))
-                instrumentation.runOnMainSync { detail.layoutParams = detail.layoutParams.apply { height = dp(56) } }
-                await("the old 4×2 provider should fit a single row after resizing") {
-                    detail.findViewById<View>(R.id.widget_meter) == null && detail.findViewById<View>(R.id.widget_next) != null &&
-                        detail.findViewById<TextView>(R.id.widget_title)?.text?.toString() == title
+                instrumentation.runOnMainSync { strip.layoutParams = strip.layoutParams.apply { height = dp(144) } }
+                await("one-row cover should keep its proportions even in a two-row host") {
+                    val art = strip.findViewById<View>(R.id.widget_cover)
+                    strip.height == dp(144) && art.width > 0 && art.height in 1..(art.width * 3 / 2)
+                }
+                if (Build.VERSION.SDK_INT >= 31) {
+                    instrumentation.runOnMainSync { detail.layoutParams = detail.layoutParams.apply { height = dp(104) } }
+                    await("the 4×2 provider should fit a single row even without an options broadcast") {
+                        detail.findViewById<View>(R.id.widget_meter) == null && detail.findViewById<View>(R.id.widget_next) != null &&
+                            detail.findViewById<TextView>(R.id.widget_title)?.text?.toString() == title
+                    }
+                    instrumentation.runOnMainSync { detail.layoutParams = detail.layoutParams.apply { height = dp(144) } }
+                    await("growing the same instance should restore the chapter and progress bar") {
+                        detail.findViewById<View>(R.id.widget_meter)?.isShown == true
+                    }
                 }
             }
         } finally {

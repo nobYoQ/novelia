@@ -1,0 +1,4 @@
+<resources>
+    <dimen name="widget_book_min_width">106dp</dimen>
+    <dimen name="widget_book_min_height">48dp</dimen>
+</resources>

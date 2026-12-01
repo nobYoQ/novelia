@@ -1,22 +1,24 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@id/widget_card" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_background" android:clipToOutline="true">
-    <LinearLayout android:id="@id/widget_panel" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingEnd="12dp"
-        android:paddingVertical="5dp" android:background="@color/widget_surface">
-        <FrameLayout android:layout_width="44dp" android:layout_height="match_parent"
-            android:background="@drawable/widget_cover_shape" android:clipToOutline="true">
-            <include layout="@layout/widget_book_art" />
-        </FrameLayout>
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:layout_marginHorizontal="10dp" android:orientation="vertical">
-            <TextView android:id="@id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/widget_preview_title" android:textSize="16sp" android:textStyle="bold"
-                android:textColor="@color/widget_title" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
-            <TextView android:id="@id/widget_chapter" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="2dp" android:text="@string/widget_preview_chapter" android:textSize="12sp"
-                android:textColor="@color/widget_detail" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <FrameLayout android:id="@id/widget_card" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical" android:background="@drawable/widget_background" android:clipToOutline="true">
+        <LinearLayout android:id="@id/widget_panel" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical" android:baselineAligned="false" android:paddingStart="6dp" android:paddingEnd="12dp"
+            android:paddingVertical="5dp" android:background="@color/widget_surface">
+            <FrameLayout android:layout_width="40dp" android:layout_height="44dp"
+                android:background="@drawable/widget_cover_shape" android:clipToOutline="true">
+                <include layout="@layout/widget_book_art" />
+            </FrameLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:layout_marginHorizontal="10dp" android:orientation="vertical">
+                <TextView android:id="@id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/widget_preview_title" android:textSize="16sp" android:textStyle="bold"
+                    android:textColor="@color/widget_title" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@id/widget_chapter" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:text="@string/widget_preview_chapter" android:textSize="12sp"
+                    android:textColor="@color/widget_detail" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+            <include layout="@layout/widget_arrow" />
         </LinearLayout>
-        <include layout="@layout/widget_arrow" />
-    </LinearLayout>
+    </FrameLayout>
 </FrameLayout>
