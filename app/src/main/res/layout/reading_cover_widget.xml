@@ -1,0 +1,16 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@id/widget_card" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_background" android:clipToOutline="true">
+    <include layout="@layout/widget_book_art" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY"
+        android:src="@drawable/widget_cover_scrim" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom"
+        android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingBottom="10dp">
+        <TextView android:id="@id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/widget_preview_title" android:textSize="16sp" android:textStyle="bold"
+            android:textColor="#FFFFFF" android:maxLines="2" android:ellipsize="end" android:includeFontPadding="false" />
+        <TextView android:id="@id/widget_progress" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/widget_preview_progress" android:textColor="#F1F4EC" android:textSize="12sp"
+            android:layout_marginTop="3dp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+    </LinearLayout>
+</FrameLayout>

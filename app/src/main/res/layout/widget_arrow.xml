@@ -1,0 +1,7 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="28dp" android:layout_height="28dp">
+    <ImageView android:id="@+id/widget_disc" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_disc" android:contentDescription="@null" />
+    <ImageView android:id="@+id/widget_next" android:layout_width="17dp" android:layout_height="17dp"
+        android:layout_gravity="center" android:src="@drawable/widget_next" android:contentDescription="@null" />
+</FrameLayout>

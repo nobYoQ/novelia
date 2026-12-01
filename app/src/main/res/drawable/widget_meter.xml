@@ -1,0 +1,6 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background"><shape><solid android:color="@color/widget_cover" /><corners android:radius="2dp" /></shape></item>
+    <item android:id="@android:id/progress"><scale android:scaleWidth="100%" android:scaleGravity="start">
+        <shape><solid android:color="@color/widget_accent" /><corners android:radius="2dp" /></shape>
+    </scale></item>
+</layer-list>

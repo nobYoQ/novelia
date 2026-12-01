@@ -62,11 +62,19 @@
             android:theme="@android:style/Theme.NoDisplay" android:taskAffinity=""
             android:excludeFromRecents="true" android:noHistory="true" />
         <receiver android:name=".launcher.ContinueReadingWidget" android:exported="false"
-            android:label="@string/desktop_continue">
+            android:label="@string/widget_name_detail">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/continue_reading_widget" />
+        </receiver>
+        <receiver android:name=".launcher.ReadingCoverWidget" android:exported="false" android:label="@string/widget_name_cover">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/reading_cover_widget" />
+        </receiver>
+        <receiver android:name=".launcher.ReadingStripWidget" android:exported="false" android:label="@string/widget_name_strip">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/reading_strip_widget" />
         </receiver>
         <service android:name=".reader.ReadAloudService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">

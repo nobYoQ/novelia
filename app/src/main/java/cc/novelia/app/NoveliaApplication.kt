@@ -164,6 +164,11 @@ class NoveliaApplication : Application(), ImageLoaderFactory {
         } catch(_: Exception) { metadataCache.invalidate(mutation.timestamp) }
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        readingWidgets.refreshHosts()
+    }
+
     override fun onCreate() {
         super.onCreate()
         startupAppearance

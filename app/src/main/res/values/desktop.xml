@@ -3,15 +3,21 @@
     <string name="desktop_continue">继续阅读</string>
     <string name="desktop_search">搜索作品</string>
     <string name="widget_description">从上次停下的地方继续阅读书架上的作品</string>
+    <string name="widget_name_detail">续读 · 书卡</string>
+    <string name="widget_name_cover">续读 · 封面</string>
+    <string name="widget_name_strip">续读 · 横条</string>
+    <string name="widget_preview_title">夜行列车</string>
+    <string name="widget_preview_chapter">第三章　穿过山谷</string>
+    <string name="widget_preview_progress">已读 36%</string>
     <string name="widget_empty_title">打开书架</string>
     <string name="widget_empty_detail">读过一本书后，在这里继续</string>
     <string name="widget_untitled">未命名作品</string>
     <string name="widget_known_position">已记录阅读位置</string>
     <string name="widget_chapter_number">第 %1$d 章</string>
     <string name="widget_progress">已读 %1$d%%</string>
-    <color name="widget_surface">#F0F6F2</color>
-    <color name="widget_title">#182C25</color>
-    <color name="widget_detail">#425B50</color>
-    <color name="widget_accent">#1A664D</color>
-    <color name="widget_cover">#D2E8DC</color>
+    <color name="widget_surface">#F1F4EC</color>
+    <color name="widget_title">#30372E</color>
+    <color name="widget_detail">#596352</color>
+    <color name="widget_accent">#3E6B3B</color>
+    <color name="widget_cover">#DCE8D4</color>
 </resources>

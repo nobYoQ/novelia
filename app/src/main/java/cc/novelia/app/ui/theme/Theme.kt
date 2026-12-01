@@ -136,6 +136,12 @@ internal fun baseAppColors(dark: Boolean, amoled: Boolean) = when {
     else -> DarkColors
 }
 
+internal fun appColorScheme(monochrome: Boolean, preset: ThemePreset?, dark: Boolean, amoled: Boolean) = when {
+    monochrome -> MonochromeColors
+    preset != null -> customColorScheme(preset, dark, amoled)
+    else -> baseAppColors(dark, amoled)
+}
+
 @Composable fun NoveliaTheme(theme: String, squareCorners: Boolean = false, amoledBlack: Boolean = false,
     preset: ThemePreset? = null, imageFile: File? = null, squareCornerTargets: Set<SquareCornerTarget> = SquareCornerTarget.defaults,
     eInk: Boolean = LocalEInkMode.current, reducedMotion: Boolean = LocalReducedMotion.current,
@@ -145,11 +151,7 @@ internal fun baseAppColors(dark: Boolean, amoled: Boolean) = when {
     val custom = if (monochrome || eInk) null else preset
     val black = dark && amoledBlack
     val colors = remember(monochrome, custom, dark, black) {
-        when {
-            monochrome -> MonochromeColors
-            custom != null -> customColorScheme(custom, dark, black)
-            else -> baseAppColors(dark, black)
-        }
+        appColorScheme(monochrome, custom, dark, black)
     }
     val wallpaper = rememberThemeWallpaper(custom.takeUnless { black }, imageFile)
     val lightBars = colors.onSurface.luminance() < colors.surface.luminance()

@@ -6,10 +6,9 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
-import android.view.View
-import android.widget.RemoteViews
 import androidx.core.graphics.drawable.toBitmap
 import cc.novelia.app.MainActivity
 import cc.novelia.app.NoveliaApplication
@@ -18,6 +17,9 @@ import cc.novelia.app.data.images.CustomBookCover
 import cc.novelia.app.data.library.continueReadingBook
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.LibraryState
+import cc.novelia.app.data.model.MONOCHROME_APP_THEME
+import cc.novelia.app.startup.StartupAppearance
+import cc.novelia.app.ui.theme.appColorScheme
 import cc.novelia.app.ui.components.book.bookRowStatus
 import coil.imageLoader
 import coil.request.CachePolicy
@@ -38,7 +40,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-class ContinueReadingWidget : AppWidgetProvider() {
+// 保留原组件的类名，升级后已放置的实例沿用原来的 appWidgetId。
+open class ContinueReadingWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = refresh(context)
     override fun onDeleted(context: Context, ids: IntArray) = refresh(context)
@@ -52,6 +55,9 @@ class ContinueReadingWidget : AppWidgetProvider() {
     }
 }
 
+class ReadingCoverWidget : ContinueReadingWidget()
+class ReadingStripWidget : ContinueReadingWidget()
+
 internal data class ReadingWidgetCard(
     val ref: BookRef, val title: String, val chapterTitle: String, val chapterNumber: Int?,
     val percent: Int?, val cover: String?,
@@ -62,9 +68,13 @@ internal fun LibraryState.readingWidgetCard(): ReadingWidgetCard? {
     val book = saved.book
     val position = positions.getValue(book.ref.key)
     val status = bookRowStatus(book, saved, position, bookUpdates[book.ref.key])
-    return ReadingWidgetCard(book.ref, book.title, position.title, position.chapterIndex?.takeIf { it >= 0 }?.plus(1),
+    val title = if (book.ref.isLocal && book.title.substringAfterLast('.', "").lowercase() in setOf("epub", "txt", "srt"))
+        book.title.substringBeforeLast('.').ifBlank { book.title } else book.title
+    return ReadingWidgetCard(book.ref, title, position.title, position.chapterIndex?.takeIf { it >= 0 }?.plus(1),
         status.progress?.let { (it * 100).toInt() }, book.cover)
 }
+
+private data class WidgetContent(val card: ReadingWidgetCard?, val cover: CustomBookCover?, val appearance: StartupAppearance)
 
 /** 桌面宿主可在应用进程退出后重建。重新绑定时从书库绘制第一帧，随后只观察卡面变化。 */
 internal class ReadingWidgetUpdates(private val app: NoveliaApplication, private val scope: CoroutineScope) {
@@ -78,21 +88,23 @@ internal class ReadingWidgetUpdates(private val app: NoveliaApplication, private
             try {
                 binding.withLock {
                     observer?.cancelAndJoin()
-                    val ids = manager.getAppWidgetIds(ComponentName(app, ContinueReadingWidget::class.java))
-                    if (ids.isEmpty()) return@withLock
+                    val hosts = ReadingWidgetFormat.entries.associateWith { format ->
+                        manager.getAppWidgetIds(ComponentName(app, format.provider))
+                    }.filterValues { it.isNotEmpty() }
+                    if (hosts.isEmpty()) return@withLock
                     val store = app.store
                     val contents = combine(store.state, store.recoveryIssue) { state, issue ->
                         if (issue == null) state.readingWidgetCard() else null
                     }.distinctUntilChanged().flatMapLatest { card ->
                         if (card == null) flowOf(null to null)
                         else store.bookCovers.observe(card.ref).map { cover -> card to cover }
-                    }
+                    }.combine(app.startupAppearance.state) { (card, cover), appearance -> WidgetContent(card, cover, appearance) }
                     var last = contents.first()
-                    render(ids, last.first, last.second)
+                    render(hosts, last)
                     observer = scope.launch {
                         contents.collect { next ->
                             if (next != last) {
-                                render(ids, next.first, next.second)
+                                render(hosts, next)
                                 last = next
                             }
                         }
@@ -104,9 +116,11 @@ internal class ReadingWidgetUpdates(private val app: NoveliaApplication, private
         }
     }
 
-    private suspend fun render(ids: IntArray, card: ReadingWidgetCard?, custom: CustomBookCover?) {
+    private suspend fun render(hosts: Map<ReadingWidgetFormat, IntArray>, content: WidgetContent) {
+        val (card, custom, appearance) = content
         val image = (custom?.file ?: card?.cover)?.let { source ->
-            val request = ImageRequest.Builder(app).data(source).size(144, 204).scale(Scale.FIT).precision(Precision.EXACT)
+            val pixels = (200 * app.resources.displayMetrics.density).toInt().coerceIn(200, 480)
+            val request = ImageRequest.Builder(app).data(source).size(pixels, pixels).scale(Scale.FIT).precision(Precision.EXACT)
                 .allowHardware(false).networkCachePolicy(CachePolicy.DISABLED).apply {
                     if (custom != null) memoryCacheKey("widget:${custom.file.absolutePath}:${custom.revision}")
                 }.build()
@@ -122,26 +136,16 @@ internal class ReadingWidgetUpdates(private val app: NoveliaApplication, private
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         val click = PendingIntent.getActivity(app, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val title = card?.title?.ifBlank { app.getString(R.string.widget_untitled) } ?: app.getString(R.string.widget_empty_title)
-        val chapter = when {
-            card == null -> app.getString(R.string.widget_empty_detail)
-            card.chapterTitle.isNotBlank() -> card.chapterTitle
-            card.chapterNumber != null -> app.getString(R.string.widget_chapter_number, card.chapterNumber)
-            else -> app.getString(R.string.widget_known_position)
-        }
-        for (id in ids) {
-            val wide = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) >= 250
-            val views = RemoteViews(app.packageName, R.layout.continue_reading_widget).apply {
-                setTextViewText(R.id.widget_title, title.take(200))
-                setTextViewText(R.id.widget_chapter, chapter.take(200))
-                if (image == null) setImageViewResource(R.id.widget_cover, R.drawable.ic_desktop_book)
-                else setImageViewBitmap(R.id.widget_cover, image)
-                val percent = card?.percent
-                setViewVisibility(R.id.widget_progress, if (wide && percent != null) View.VISIBLE else View.GONE)
-                if (percent != null) setTextViewText(R.id.widget_progress, app.getString(R.string.widget_progress, percent))
-                setOnClickPendingIntent(R.id.widget_card, click)
+        val systemDark = app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val dark = appearance.theme == "dark" || (appearance.theme == "system" && systemDark)
+        val colors = appColorScheme(appearance.theme == MONOCHROME_APP_THEME, appearance.palette, dark, dark && appearance.amoledBlack)
+        for ((format, ids) in hosts) {
+            for (id in ids) {
+                val views = readingWidgetViews(format, manager.getAppWidgetOptions(id)) { layout, height ->
+                    layout.render(app, card, image, colors, height).apply { setOnClickPendingIntent(R.id.widget_card, click) }
+                }
+                manager.updateAppWidget(id, views)
             }
-            manager.updateAppWidget(id, views)
         }
     }
 }
