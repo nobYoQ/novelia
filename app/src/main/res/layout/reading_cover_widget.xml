@@ -10,7 +10,7 @@
             android:text="@string/widget_preview_title" android:textSize="16sp" android:textStyle="bold"
             android:textColor="#FFFFFF" android:maxLines="2" android:ellipsize="end" android:includeFontPadding="false" />
         <TextView android:id="@id/widget_progress" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/widget_preview_progress" android:textColor="#F1F4EC" android:textSize="12sp"
+            android:text="@string/desktop_continue" android:textColor="#F1F4EC" android:textSize="12sp"
             android:layout_marginTop="3dp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
     </LinearLayout>
 </FrameLayout>

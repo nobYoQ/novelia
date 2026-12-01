@@ -63,6 +63,7 @@ internal fun ReadingWidgetFormat.render(context: Context, card: ReadingWidgetCar
         }
         if (this@render == ReadingWidgetFormat.Detail) {
             setInt(R.id.widget_title, "setMaxLines", titleLines)
+            setTextViewText(R.id.widget_heading, context.getString(R.string.desktop_continue))
             setTextColor(R.id.widget_heading, colors.primary.toArgb())
             setViewVisibility(R.id.widget_meter_row, if (progress == null) View.GONE else View.VISIBLE)
             card?.percent?.let { percent ->

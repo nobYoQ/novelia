@@ -15,7 +15,7 @@
                     android:text="@string/widget_preview_title" android:textSize="16sp" android:textStyle="bold"
                     android:textColor="@color/widget_title" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
                 <TextView android:id="@id/widget_chapter" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp" android:text="@string/widget_preview_chapter" android:textSize="12sp"
+                    android:layout_marginTop="2dp" android:text="@string/desktop_continue" android:textSize="12sp"
                     android:textColor="@color/widget_detail" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
             </LinearLayout>
             <include layout="@layout/widget_arrow" />

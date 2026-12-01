@@ -1,27 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 组件选择器中的示例书封。实装后由用户的书封或书架阅读贴纸替换。 -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt" android:width="160dp" android:height="208dp"
-    android:viewportWidth="160" android:viewportHeight="208">
-    <path android:pathData="M0,0h160v208H0z">
-        <aapt:attr name="android:fillColor"><gradient android:startX="35" android:startY="0" android:endX="100"
-            android:endY="148" android:startColor="#203B55" android:centerColor="#638A96" android:endColor="#F2C18D" /></aapt:attr>
-    </path>
-    <path android:fillColor="#F8DBA4" android:pathData="M124,23a13,13 0,1 0,0.01,0z" />
-    <path android:fillColor="#FFE7BC" android:pathData="M23,27l0.8,2.4 2.4,0.8 -2.4,0.8 -0.8,2.4 -0.8,-2.4 -2.4,-0.8 2.4,-0.8zM81,17l0.5,1.5 1.5,0.5 -1.5,0.5 -0.5,1.5 -0.5,-1.5 -1.5,-0.5 1.5,-0.5zM50,18h1v1h-1zM17,54h1v1h-1zM63,39h1.2v1.2h-1.2zM144,18h1v1h-1zM95,52h1.2v1.2h-1.2z" />
-    <path android:fillColor="#D7CAC0" android:pathData="M0,78L20,70 32,73 56,60 72,67 95,54 125,66 149,59 160,63V119H0z" />
-    <path android:fillColor="#8EA7A3" android:pathData="M0,77L15,72 45,88 74,75 89,78 110,67 124,69 146,61 160,66V130H0z" />
-    <path android:fillColor="#5B8587" android:pathData="M0,82L21,77 57,95 78,98 97,94 113,83 129,80 151,70 160,75V143H0z" />
-    <path android:fillColor="#477572" android:pathData="M0,82Q30,83 55,100T101,112Q128,110 160,89V147H0z" />
-    <path android:fillColor="#A6B5A5" android:pathData="M62,107Q85,114 107,110Q101,117 77,122T41,134L21,134Q25,126 60,119T62,107z" />
-    <path android:fillColor="#315D5C" android:pathData="M0,91Q27,101 65,118T160,123V208H0z" />
-    <path android:fillColor="#28494C" android:fillType="evenOdd" android:pathData="M-3,119L164,97V107L-3,146zM8,147V138Q12,129 17,134V145zM27,143V132Q32,123 37,129V142zM49,138V128Q54,119 59,125V136zM72,131V123Q77,116 82,120V130zM95,126V118Q100,111 105,116V124zM119,119V113Q124,107 129,110V118zM143,114V108Q148,102 154,105V113z" />
-    <path android:fillColor="#E7BC84" android:pathData="M-2,117L162,95.6v1.6L-2,119z" />
-    <group android:pivotX="94" android:pivotY="106" android:rotation="-7.5">
-        <path android:fillColor="#243F49" android:pathData="M46,99.5h17v5.8H45v-4.6zM65,99.5h18v5.8H65zM85,99.5h20q3,0 5.5,3.6l0.2,2.2H85z" />
-        <path android:fillColor="#FFD18C" android:pathData="M48,101h3v2h-3zM53,101h3v2h-3zM58,101h3v2h-3zM67,101h3v2h-3zM72,101h3v2h-3zM77,101h3v2h-3zM87,101h3v2h-3zM92,101h3v2h-3zM97,101h3v2h-3zM103,101h2.5l1.5,2h-4z" />
-    </group>
-    <path android:fillColor="#214949" android:pathData="M0,128L22,119 40,130 61,129 84,142 107,138 132,124 160,122V208H0z" />
-    <path android:fillColor="#153B40" android:pathData="M0,150L12,137l-4,1 8,-11 -3,1 7,-13 4,12 -2,-1 6,9 -3,-1 9,11 22,7 23,10 39,-16 18,-16 -3,0 6,-10 -2,1 6,-12 5,12 -2,-1 6,10 -2,-1 10,12 5,-1v69H0z" />
-    <path android:fillColor="#102E34" android:pathData="M0,168q22,-14 47,1t48,-1 65,-9v49H0z" />
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/widget_cover_paper" />
+    <item>
+        <bitmap android:src="@drawable/launcher_xingchuan_green_artwork"
+            android:gravity="fill" android:filter="true" android:mipMap="true" />
+    </item>
+</layer-list>

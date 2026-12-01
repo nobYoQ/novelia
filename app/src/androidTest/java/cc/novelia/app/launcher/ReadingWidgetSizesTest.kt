@@ -64,7 +64,7 @@ class ReadingWidgetSizesTest {
         runBlocking { app.initialization.await() }
         val before = app.store.state.value
         val coverFile = File.createTempFile("widget-jacket-", ".png", app.cacheDir)
-        val title = app.getString(R.string.widget_preview_title)
+        val title = "续读测试作品"
         val ref = BookRef("local", "widget-size-fixture")
         val manager = app.getSystemService(AppWidgetManager::class.java)
         val host = AppWidgetHost(app, 0x4E57)
@@ -77,7 +77,7 @@ class ReadingWidgetSizesTest {
                 .compress(Bitmap.CompressFormat.PNG, 100, it) }
             app.store.update { it.copy(theme = "light", amoledBlack = false, themePresets = ThemePresets(),
                 books = listOf(SavedBook(BookCard(ref, "$title.epub", cover = coverFile.absolutePath))),
-                positions = mapOf(ref.key to Position("three", title = app.getString(R.string.widget_preview_chapter),
+                positions = mapOf(ref.key to Position("three", title = "测试章节",
                     chapterIndex = 8, chapterCount = 25))) }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 instrumentation.uiAutomation.adoptShellPermissionIdentity(android.Manifest.permission.BIND_APPWIDGET)
