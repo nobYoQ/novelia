@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.SavedStateHandle
 import cc.novelia.app.data.community.Article
+import cc.novelia.app.data.community.ForumHistoryEntry
+import cc.novelia.app.data.community.withForumVisit
 import cc.novelia.app.data.community.ForumRules
 import cc.novelia.app.data.auth.SessionChangedException
 import cc.novelia.app.data.storage.appJson
@@ -48,6 +50,7 @@ import kotlinx.coroutines.CancellationException
         pendingFavoriteText?.let { runCatching { appJson.decodeFromString<ForumFavoriteRequest>(it) }.getOrNull() }
     }
     var tab by rememberSaveable(id) { mutableIntStateOf(0) }; var deletion by remember(id) { mutableStateOf<Article?>(null) }
+    var visitRecorded by rememberSaveable(id) { mutableStateOf(false) }
     val tabState = rememberSaveableStateHolder()
     val detailKey = listOf(id, binding, profile?.userId, profile?.role, cacheGeneration)
     var shareCard by remember(detailKey) { mutableStateOf<ShareCard?>(null) }
@@ -55,6 +58,13 @@ import kotlinx.coroutines.CancellationException
         CachedAsyncContent(c.uiResults.articles, detailKey,
             load = { c.article(id) }, modifier = Modifier.padding(padding), revealContent = true,
             observeInvalidation = false, validate = { session.ensureCurrent(binding) }) { article, _ ->
+            LaunchedEffect(article.id) {
+                if (!visitRecorded) {
+                    val visit = ForumHistoryEntry(forumId, article.title, article.user.username, article.category, System.currentTimeMillis())
+                    c.store.update { it.withForumVisit(visit) }
+                    visitRecorded = true
+                }
+            }
             DisposableEffect(detailKey, article) {
                 shareCard = ShareCard(CardKind.Post, article.title, article.content,
                     listOf(article.user.username, displayDate(article.createAt)).filter(String::isNotBlank).joinToString(" · "),

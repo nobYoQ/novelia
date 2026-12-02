@@ -5,6 +5,7 @@ import cc.novelia.app.data.community.ForumLinks
 
 import cc.novelia.app.ui.community.ForumStrikesScreen
 import cc.novelia.app.ui.community.ForumBlacklistScreen
+import cc.novelia.app.ui.community.ForumHistoryScreen
 import cc.novelia.app.ui.community.ForumRulesScreen
 import android.content.Intent
 import android.os.Bundle
@@ -354,6 +355,7 @@ class MainActivity : ComponentActivity() {
                             composable("forum-login") { LoginScreen(controller, forum = true) }
                             composable("forum-strikes") { ForumStrikesScreen(controller) }
                             composable("forum-blacklist") { ForumBlacklistScreen(controller) }
+                            composable("forum-history") { ForumHistoryScreen(controller) }
                             composable("forum-rules") { ForumRulesScreen(controller) }
                             composable("settings?section={section}") { entry -> SettingsScreen(controller, entry.arguments?.getString("section")) }
                             composable("sticker-packs") { cc.novelia.app.ui.settings.StickerPackScreen(controller) }

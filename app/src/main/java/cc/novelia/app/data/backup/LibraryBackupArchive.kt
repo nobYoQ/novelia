@@ -230,7 +230,8 @@ internal fun localDocumentIds(state: LibraryState): Set<String> = (
         state.downloadLinks.map { it.localBook.key } + state.readingStatistics.days.values.flatMap { it.keys }
 ).filter { it.startsWith("local/") }.map { it.removePrefix("local/") }.toSet()
 
-internal fun LibraryState.forBackup(): LibraryState = copy(pending = emptyList(), downloads = emptyList(), syncStatus = emptyMap(), syncReplica = SyncReplica(deviceId = ""))
+internal fun LibraryState.forBackup(): LibraryState = copy(pending = emptyList(), downloads = emptyList(), syncStatus = emptyMap(),
+    syncReplica = SyncReplica(deviceId = ""), forumHistory = emptyList())
 
 /**
  * 合并而非覆盖：已有书目、偏好和草稿优先，阅读进度按 updatedAt 取较新值，笔记按 ID 去重。
@@ -243,6 +244,7 @@ internal fun mergeLibraryBackup(current: LibraryState, incoming: LibraryState): 
     val books = current.books + imported.books.filter { item -> current.books.none { it.book.ref == item.book.ref } }
     val booksByKey = books.associateBy { it.book.ref.key }
     val merged = base.copy(
+        forumHistory = current.forumHistory,
         readerThemePresets = imported.readerThemePresets + current.readerThemePresets,
         books = books.map { book -> book.copy(volumeOrder = (book.volumeOrder + imported.books.firstOrNull { it.book.ref == book.book.ref }?.volumeOrder.orEmpty()).distinct().filter { booksByKey[it]?.parentWenkuKey == book.book.ref.key }) },
         folders = (current.folders + imported.folders).distinct(),

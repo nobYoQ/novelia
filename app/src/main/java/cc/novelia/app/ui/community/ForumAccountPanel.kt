@@ -42,7 +42,7 @@ import androidx.compose.ui.window.PopupProperties
 import cc.novelia.app.data.community.ForumSort
 import cc.novelia.app.data.model.Profile
 
-internal enum class ForumAccountAction { LOGIN, POSTS, FAVORITES, BLACKLIST, STRIKES, RULES, LOGOUT }
+internal enum class ForumAccountAction { LOGIN, POSTS, FAVORITES, HISTORY, BLACKLIST, STRIKES, RULES, LOGOUT }
 
 @Composable internal fun ForumAccountMenu(profile: Profile?, onAction: (ForumAccountAction) -> Unit) =
     ForumAccountMenu(profile, false, {}, onAction)
@@ -83,7 +83,7 @@ internal enum class ForumAccountAction { LOGIN, POSTS, FAVORITES, BLACKLIST, STR
                                 }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(profile?.username ?: "我的论坛", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(profile?.role?.let { forumRoleLabel(it) } ?: "登录后查看个人记录", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(profile?.role?.let { forumRoleLabel(it) } ?: "登录后可查看我的帖子和云端收藏", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 AppIconButton(onClick = { expanded = false }) { Icon(Icons.Outlined.Close, "收起我的论坛", Modifier.size(20.dp)) }
                             }
@@ -91,6 +91,7 @@ internal enum class ForumAccountAction { LOGIN, POSTS, FAVORITES, BLACKLIST, STR
                             if(profile == null) AppFilledTonalButton(onClick = { select(ForumAccountAction.LOGIN) }, enabled = expanded, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { Text("登录论坛") }
                             ForumPanelItem("我的帖子", Icons.Outlined.Description, expanded) { select(ForumAccountAction.POSTS) }
                             ForumPanelItem("云端收藏", Icons.Outlined.BookmarkBorder, expanded) { select(ForumAccountAction.FAVORITES) }
+                            ForumPanelItem("浏览记录", Icons.Outlined.History, expanded) { select(ForumAccountAction.HISTORY) }
                             ForumPanelItem("账号黑名单", Icons.Outlined.PersonOff, expanded) { select(ForumAccountAction.BLACKLIST) }
                             ForumPanelItem("处罚记录", Icons.Outlined.Gavel, expanded, unread = profile != null && hasUnreadStrikes) { select(ForumAccountAction.STRIKES) }
                             HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
