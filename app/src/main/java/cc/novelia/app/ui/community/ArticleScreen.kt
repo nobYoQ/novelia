@@ -14,7 +14,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.SavedStateHandle
 import cc.novelia.app.data.community.Article
-import cc.novelia.app.data.community.ForumHistoryEntry
+import cc.novelia.app.data.community.historyEntry
+import cc.novelia.app.data.community.refreshForumVisit
 import cc.novelia.app.data.community.withForumVisit
 import cc.novelia.app.data.community.ForumRules
 import cc.novelia.app.data.auth.SessionChangedException
@@ -50,7 +51,7 @@ import kotlinx.coroutines.CancellationException
         pendingFavoriteText?.let { runCatching { appJson.decodeFromString<ForumFavoriteRequest>(it) }.getOrNull() }
     }
     var tab by rememberSaveable(id) { mutableIntStateOf(0) }; var deletion by remember(id) { mutableStateOf<Article?>(null) }
-    var visitRecorded by rememberSaveable(id) { mutableStateOf(false) }
+    var recordedAt by rememberSaveable(id) { mutableStateOf<Long?>(null) }
     val tabState = rememberSaveableStateHolder()
     val detailKey = listOf(id, binding, profile?.userId, profile?.role, cacheGeneration)
     var shareCard by remember(detailKey) { mutableStateOf<ShareCard?>(null) }
@@ -58,12 +59,11 @@ import kotlinx.coroutines.CancellationException
         CachedAsyncContent(c.uiResults.articles, detailKey,
             load = { c.article(id) }, modifier = Modifier.padding(padding), revealContent = true,
             observeInvalidation = false, validate = { session.ensureCurrent(binding) }) { article, _ ->
-            LaunchedEffect(article.id) {
-                if (!visitRecorded) {
-                    val visit = ForumHistoryEntry(forumId, article.title, article.user.username, article.category, System.currentTimeMillis())
-                    c.store.update { it.withForumVisit(visit) }
-                    visitRecorded = true
-                }
+            LaunchedEffect(article) {
+                val previous = recordedAt
+                val visit = article.historyEntry(forumId, previous ?: System.currentTimeMillis())
+                c.store.update { if (previous == null) it.withForumVisit(visit) else it.refreshForumVisit(visit) }
+                recordedAt = visit.visitedAt
             }
             DisposableEffect(detailKey, article) {
                 shareCard = ShareCard(CardKind.Post, article.title, article.content,

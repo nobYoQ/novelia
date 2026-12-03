@@ -27,6 +27,36 @@ class ForumHistoryTest {
         assertEquals((FORUM_HISTORY_LIMIT + 1L downTo 2L).toList(), state.forumHistory.map { it.postId })
     }
 
+    @Test fun oldVisitsKeepUnknownCountsAndNewVisitsSaveTagColorsAndStatus() {
+        val legacy = appJson.decodeFromString<ForumHistoryEntry>(
+            """{"postId":1,"title":"旧标题","author":"作者","category":"小说讨论","visitedAt":1}""")
+        assertEquals(visit(1).copy(title = "旧标题"), legacy)
+        assertNull(legacy.numComments)
+        assertNull(legacy.numViews)
+        val tags = listOf(ForumTag(7, "书单", color = 3))
+        val article = Article(title = "新标题", content = "不保存的正文", forumTags = tags, locked = true,
+            pinned = true, hidden = true, createAt = 10, updateAt = 12, numComments = 0, numViews = 21)
+        val entry = article.historyEntry(1, 23)
+        val encoded = appJson.encodeToString(ForumHistoryEntry.serializer(), entry)
+        assertFalse(encoded.contains(article.content))
+        assertEquals(entry, appJson.decodeFromString<ForumHistoryEntry>(encoded))
+        assertEquals(tags, entry.forumTags)
+        assertTrue(entry.pinned && entry.locked && entry.hidden)
+        assertEquals(12L, entry.updateAt)
+        assertEquals(0, entry.numComments)
+        assertEquals(21, entry.numViews)
+    }
+
+    @Test fun refreshOnlyUpdatesTheMatchingVisitInPlace() {
+        val visit = visit(1)
+        val other = visit(2)
+        val history = LibraryState().withForumVisit(visit).withForumVisit(other)
+        val refreshed = visit.copy(forumTags = listOf(ForumTag(3, "教程")))
+        assertEquals(listOf(other, refreshed), history.refreshForumVisit(refreshed).forumHistory)
+        assertEquals(history, history.refreshForumVisit(refreshed.copy(visitedAt = 5)))
+        assertTrue(LibraryState().refreshForumVisit(refreshed).forumHistory.isEmpty())
+    }
+
     @Test fun deviceHistoryStaysLocalAcrossSyncAndBackupRestore() {
         val empty = LibraryState()
         val local = empty.withForumVisit(visit(1))

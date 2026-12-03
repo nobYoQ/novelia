@@ -15,10 +15,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -35,13 +33,11 @@ import cc.novelia.app.ui.components.base.EmptyState
 import cc.novelia.app.ui.components.base.FilterPanelVisibility
 import cc.novelia.app.ui.components.base.PageControls
 import cc.novelia.app.ui.components.base.Screen
-import cc.novelia.app.ui.components.base.displayDate
 import cc.novelia.app.ui.components.base.rememberDebouncedQuery
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.navigation.ObserveForumLogin
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.appReducedMotion
-import cc.novelia.app.ui.theme.motionClickable
 
 @Composable fun CommunityScreen(c: AppController, initialCategory: String? = null, initialQuery: String = "") {
     ObserveForumLogin(c.session, c.forumSession)
@@ -189,18 +185,9 @@ import cc.novelia.app.ui.theme.motionClickable
     AppLazyColumn(state = scroll, modifier = Modifier.fillMaxSize(), listModifier = Modifier.testTag("forum-article-list")) {
         if(result.items.isEmpty()) item { EmptyState("这里暂时没有文章", "试试其他分类，或调整搜索词。", Icons.Outlined.Forum) }
         items(result.items, key = { it.id }, contentType = { "article" }) { article ->
-            Column(if(reducedMotion) Modifier else Modifier.animateItem(fadeInSpec = tween(AppMotion.Quick), placementSpec = tween(AppMotion.Standard), fadeOutSpec = tween(AppMotion.Exit))) {
-                Column(Modifier.fillMaxWidth().motionClickable { c.go("article/${article.id}") }.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { if(article.pinned) Icon(Icons.Outlined.PushPin, "置顶", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary); Text(article.category, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium); if(article.locked) Icon(Icons.Outlined.Lock, "已锁定", Modifier.size(14.dp)); if(article.hidden) Text("已隐藏", style = MaterialTheme.typography.labelMedium) }
-                    Text(article.title, style = MaterialTheme.typography.titleMedium)
-                    ForumTagBadges(article.forumTags)
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("${article.user.username} · ${displayDate(article.updateAt.takeIf { it > 0 } ?: article.createAt)}${if(article.updateAt > article.createAt) " 更新" else ""}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${article.numComments} 评论 · ${article.numViews} 查看", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            }
+            ForumPostRow(article, onOpen = { c.go("article/${article.id}") },
+                modifier = if(reducedMotion) Modifier else Modifier.animateItem(fadeInSpec = tween(AppMotion.Quick),
+                    placementSpec = tween(AppMotion.Standard), fadeOutSpec = tween(AppMotion.Exit)))
         }
         item { PageControls(page, result.pageNumber, changePage) }
         item { AppTextButton(onClick = refresh, Modifier.fillMaxWidth()) { Text("刷新帖子") } }
