@@ -696,4 +696,5 @@ private fun documentWeight(document: LocalDocument): Long = 128 + textWeight(doc
         localContentWeight(it.readingContent) + 24L * it.illustrationParagraphs.orEmpty().size } +
     document.chapterFiles.entries.sumOf { 64 + textWeight(it.key) + textWeight(it.value) } +
     document.epubNavigationIds.sumOf { textWeight(it) } +
+    document.epubContinuations.entries.sumOf { 64 + textWeight(it.key) + textWeight(it.value) } +
     document.epubNavigation.sumOf { 64 + textWeight(it.title) + textWeight(it.target?.chapterId) + textWeight(it.target?.fragment) }

@@ -5,6 +5,12 @@ import cc.novelia.app.data.model.EpubNavigationEntry
 import cc.novelia.app.data.model.LocalReadingContent
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.data.model.toReaderChapter
+import cc.novelia.app.data.model.readingChapter
+import cc.novelia.app.data.model.Position
+import cc.novelia.app.reader.ReaderChapterCoordinates
+import cc.novelia.app.reader.PageLine
+import cc.novelia.app.reader.paginateLines
+import cc.novelia.app.files.epub.readEpubDirectory
 import cc.novelia.app.data.model.navigationToc
 import cc.novelia.app.data.model.navigationWithUnlisted
 import cc.novelia.app.data.model.readingOrderToc
@@ -48,6 +54,59 @@ class DocumentToolsTest {
     @Test fun rejectsArchiveTraversal() {
         val bytes = archive(mapOf("../../escape" to "unexpected"))
         assertThrows(IllegalArgumentException::class.java) { DocumentTools.unzip(bytes) }
+    }
+
+    @Test fun splitIllustrationsAndTextSharePaginationAndKeepTheirFileCoordinates() {
+        val ids = listOf("front", "one", "text", "plate", "continued", "two", "extra")
+        val files = mutableMapOf(
+            "META-INF/container.xml" to "<container><rootfile full-path='book.opf'/></container>",
+            "book.opf" to """<package><metadata><title>卷名</title></metadata><manifest>
+                ${ids.joinToString("") { "<item id='$it' href='$it.xhtml'/>" }}
+                <item id='toc' href='toc.ncx'/></manifest><spine toc='toc'>
+                ${ids.joinToString("") { "<itemref idref='$it'/>" }}</spine></package>""",
+            "toc.ncx" to """<ncx><navMap><navPoint><navLabel><text>第一章</text></navLabel><content src="one.xhtml#top"/></navPoint>
+                <navPoint><navLabel><text>第二章</text></navLabel><content src="two.xhtml"/></navPoint></navMap></ncx>""",
+            "image.jpg" to "image",
+        )
+        val linked = "<p id='ref'><a href='#ref'>链接</a></p>"
+        val bodies = listOf("<p>卷首</p>", "<img id='top' src='image.jpg'/>", linked,
+            "<img src='image.jpg'/>", "<p lang='zh'>译文</p><p lang='ja'>原文</p>$linked", "<p>第二章正文</p>", "<h1>附录</h1>")
+        ids.zip(bodies).forEach { (id, body) ->
+            files["$id.xhtml"] = "<html><head><title>卷名</title></head><body>$body</body></html>"
+        }
+        val bytes = archive(files)
+        val file = folder.newFile("split.epub").apply { writeBytes(bytes) }
+        val book = DocumentTools.parseFile(file.name, file, { _, _ -> }, downloadMode = "zh-jp")
+        assertEquals(mapOf("text" to "one", "plate" to "one", "continued" to "one"), book.epubContinuations)
+        assertEquals(book.epubContinuations, DocumentTools.parse(file.name, bytes).epubContinuations)
+        assertEquals(book.epubContinuations, readEpubDirectory(file, ids.toSet()).continuations)
+        val byId = book.chapters.associateBy { it.id }
+        val section = book.readingChapter("continued", byId::getValue)
+        assertEquals("第一章", section.title)
+        assertEquals("front", section.prevId)
+        assertEquals("two", section.nextId)
+        assertEquals("one", book.readingChapter("two", byId::getValue).prevId)
+        val view = projectParagraphs(section, ReaderSettings(mode = "zh-jp"))
+        assertNull(chapterHeading(section.title, view))
+        assertEquals(listOf(0, 2), view.indices.filter { view[it].localImageId != null })
+        assertEquals(listOf("译文", "原文"), view[3].parts.map { it.text })
+        val pages = paginateLines(view.mapIndexed { i, p -> PageLine(i, 0, 1, 1, image = p.localImageId != null) }, 10, 0)
+        assertEquals(listOf(listOf(0), listOf(1), listOf(2), listOf(3, 4)), pages.map { page -> page.lines.map { it.paragraph } })
+
+        val positions = ReaderChapterCoordinates(section, "continued", view)
+        val saved = Position("continued", index = 2, sourceParagraph = 2, textOffset = 1)
+        val restored = positions.localToReading(saved)
+        assertEquals(5, restored.index)
+        assertEquals(5, restored.sourceParagraph)
+        val stored = positions.toLocal(restored, view[restored.index - 1].index)
+        assertEquals(saved, stored.copy(chapterIndex = null, paragraphCount = null))
+        assertEquals(4, positions.localToReading(Position("continued")).index)
+        assertEquals(2, positions.count("continued"))
+        assertEquals(2, positions.part("continued").anchors["ref"])
+        for ((index, id) in listOf(1 to "text", 4 to "continued")) {
+            val href = view[index].parts.single().inline.single().value
+            assertEquals(EpubLinkTarget(id, "ref"), section.localContent!!.links[href])
+        }
     }
     @Test fun epubUsesNavAndNcxLabelsAndFallsBackToTheBodyHeading() {
         val bytes = archive(mapOf(

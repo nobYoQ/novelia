@@ -34,7 +34,7 @@ import cc.novelia.app.data.model.Chapter
 import cc.novelia.app.data.model.navigationToc
 import cc.novelia.app.data.model.navigationWithUnlisted
 import cc.novelia.app.data.model.readingOrderToc
-import cc.novelia.app.data.model.toReaderChapter
+import cc.novelia.app.data.model.readingChapter
 import cc.novelia.app.data.model.PendingAction
 import cc.novelia.app.data.model.WebDetail
 import cc.novelia.app.data.model.WenkuDetail
@@ -62,6 +62,7 @@ import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -383,9 +384,9 @@ class AppController(val app: NoveliaApplication, val nav: NavHostController, val
         if(!forceNetwork && handoff != null && handoff.binding == session.capture() && handoff.generation == store.chapterGeneration(ref))
             return@withContext handoff.value
         if(ref.isLocal) {
-            val doc = store.documentIndex(ref.id); val index = doc.chapters.indexOfFirst { it.id == id }.coerceAtLeast(0)
-            val c = store.documentChapter(ref.id, doc.chapters.getOrNull(index)?.id ?: error("这本小说没有可阅读的章节"))
-            c.toReaderChapter(doc.name, doc.chapters.getOrNull(index - 1)?.id, doc.chapters.getOrNull(index + 1)?.id) to true
+            val doc = store.documentIndex(ref.id)
+            val target = doc.chapters.firstOrNull { it.id == id } ?: doc.chapters.firstOrNull() ?: error("这本小说没有可阅读的章节")
+            doc.readingChapter(target.id) { ensureActive(); store.documentChapter(ref.id, it) } to true
         } else {
             val binding = session.capture()
             val generation = store.chapterGeneration(ref)

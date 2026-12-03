@@ -15,9 +15,11 @@ internal data class EpubContents(
     val cover: String?,
     val navigation: List<EpubNavigationEntry> = emptyList(),
     val authors: List<String> = emptyList(),
+    val continuations: Map<String, String> = emptyMap(),
 )
 
-internal data class EpubDirectory(val titles: Map<String, String>, val navigation: List<EpubNavigationEntry>)
+internal data class EpubDirectory(val titles: Map<String, String>, val navigation: List<EpubNavigationEntry>,
+    val continuations: Map<String, String>)
 
 internal fun List<EpubNavigationEntry>.chapterIds() = mapNotNull { it.target?.chapterId }.distinct()
 
@@ -59,12 +61,14 @@ internal fun readEpubContents(
 ): EpubContents {
     val cover = if (chapterId == null) image(book.coverPath) else null
     var textCharacters = 0L
+    val sections = book.ReadingSections()
     val chapters = book.spine.mapNotNull { item ->
         checkCancelled()
         if (chapterId != null && item.id != chapterId) return@mapNotNull null
         val path = item.contentPath
         val html = path?.let(text)
         if (path == null || html == null) {
+            sections.accept(item, null)
             return@mapNotNull LocalChapter(item.id, book.tocTitle(item) ?: UNAVAILABLE_CHAPTER,
                 listOf(UNAVAILABLE_EPUB_CHAPTER_TEXT),
                 epubContentVersion = EPUB_CONTENT_VERSION, downloadMode = downloadMode)
@@ -76,10 +80,12 @@ internal fun readEpubContents(
                 textCharacters += paragraph.length
                 require(textCharacters <= 16 * 1024 * 1024) { "EPUB 正文过长，请先拆分" }
             }, note = { href, explicit -> notes.resolve(path, href, explicit) },
-            chapterTitle = { book.chapterTitle(item, it) }, link = { book.linkTarget(path, it, item.sourcePath ?: path) },
-            preserveLegacyBody = preserveLegacyBody)
+            chapterTitle = { doc -> sections.accept(item, doc); book.chapterTitle(item, doc) },
+            link = { book.linkTarget(path, it, item.sourcePath ?: path) }, preserveLegacyBody = preserveLegacyBody)
+            .also { if (it == null) sections.accept(item, null) }
     }
-    return EpubContents(chapters, cover, book.navigation(chapters.mapTo(hashSetOf()) { it.id }), book.authors)
+    val ids = chapters.mapTo(hashSetOf()) { it.id }
+    return EpubContents(chapters, cover, book.navigation(ids), book.authors, sections.continuations.filterKeys { it in ids })
 }
 
 /** 补回旧导入的作者时只读容器和 OPF。 */
@@ -97,16 +103,16 @@ internal fun readEpubDirectory(file: File, chapterIds: Set<String>): EpubDirecto
     return ZipFile(file).use { zip ->
         val archive = EpubArchive(zip) {}
         val book = readEpubPackage(archive::text, archive::navigationText, archive::contains)
+        val sections = book.ReadingSections()
         val titles = buildMap {
             for (item in book.spine) {
-                if (item.id !in chapterIds) continue
-                val title = book.tocTitle(item) ?: item.contentPath?.let(archive::text)?.let {
-                    book.chapterTitle(item, epubChapterDocument(it))
-                }
-                put(item.id, title ?: UNAVAILABLE_CHAPTER)
+                if (item.id !in chapterIds) { sections.accept(item, null); continue }
+                val doc = item.contentPath?.let(archive::text)?.let { epubChapterDocument(it) }
+                sections.accept(item, doc)
+                put(item.id, doc?.let { book.chapterTitle(item, it) } ?: book.tocTitle(item) ?: UNAVAILABLE_CHAPTER)
             }
         }
-        EpubDirectory(titles, book.navigation(titles.keys))
+        EpubDirectory(titles, book.navigation(titles.keys), sections.continuations)
     }
 }
 

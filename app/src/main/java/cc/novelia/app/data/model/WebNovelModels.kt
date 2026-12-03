@@ -71,7 +71,8 @@ import java.net.URI
     val titleJp: String = "", val titleZh: String? = null, val novelTitleJp: String? = null, val novelTitleZh: String? = null,
     val prevId: String? = null, val nextId: String? = null, val paragraphs: List<String> = emptyList(),
     val youdaoParagraphs: List<String>? = null, val gptParagraphs: List<String>? = null, val sakuraParagraphs: List<String>? = null,
-    val localContent: LocalReadingContent? = null
+    val localContent: LocalReadingContent? = null,
+    @kotlinx.serialization.Transient val epubParts: List<EpubReadingPart> = emptyList(),
 ) { val title get() = titleZh?.takeIf { it.isNotBlank() } ?: titleJp }
 
 internal const val WEB_ILLUSTRATION_PREFIX = "<图片>"

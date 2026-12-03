@@ -546,6 +546,36 @@ class ReaderAdaptiveUiTest {
         compose.onNodeWithTag("reader-toc-chapter-second").assertIsDisplayed()
     }
 
+    @Test fun splitEpubRestoresContinuationAndPagesBackAcrossPlateWithOneCounter() {
+        val image = "novelia-image:" + "a".repeat(64)
+        val book = LocalDocument("split-epub-ui", "测试读本", "epub", listOf(
+            LocalChapter("first", "第一章", listOf("开头正文。")),
+            LocalChapter("plate", "卷名", listOf(image)),
+            LocalChapter("resume", "章节", listOf("插图后的正文。")),
+            LocalChapter("second", "第二章", listOf("下一章正文。")),
+        ), epubContinuations = mapOf("plate" to "first", "resume" to "first"))
+        val settings = ReaderSettings(paginationMode = "auto", tapPageTurn = false, showPageButtons = true,
+            showReadingStatusBar = true, readingStatusItems = listOf("chapter", "pages"))
+        withReader(390.dp, initialChapter = "resume", document = book, initialSettings = settings) { app, ref, _ ->
+            compose.onAllNodesWithText("章节").assertCountEquals(0)
+            fun awaitPage(counter: String, id: String) {
+                compose.waitUntil(15_000) {
+                    compose.onAllNodes(hasTestTag("reader-page-counter") and hasText(counter)).fetchSemanticsNodes().isNotEmpty() &&
+                        app.store.state.value.positions[ref.key]?.chapterId == id
+                }
+                compose.onNodeWithTag("reader-status-chapter-title").assertTextEquals("第一章")
+            }
+            awaitPage("3 / 3", "resume")
+            fun tapPage(index: Int) = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag("reader-page-buttons")))[index].performClick()
+            tapPage(0)
+            awaitPage("2 / 3", "plate")
+            tapPage(0)
+            awaitPage("1 / 3", "first")
+            tapPage(1)
+            awaitPage("2 / 3", "plate")
+        }
+    }
+
     @Test fun epubDirectoryJumpsToDistinctAnchorsInTheReaderAndBookDetails() {
         fun body(id: String, title: String, anchors: Map<String, Int>) = LocalChapter(id, title,
             List(32) { index -> "$title 正文第 ${index + 1} 段。".repeat(18) },
@@ -633,7 +663,8 @@ class ReaderAdaptiveUiTest {
         .config[SemanticsProperties.VerticalScrollAxisRange].value()
 
     private fun withReader(initialWidth: Dp, eInk: Boolean = false, initialChapter: String = "first", onController: (AppController) -> Unit = {},
-        document: LocalDocument? = null, block: (NoveliaApplication, BookRef, (Dp) -> Unit) -> Unit) {
+        document: LocalDocument? = null, initialSettings: ReaderSettings? = null,
+        block: (NoveliaApplication, BookRef, (Dp) -> Unit) -> Unit) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
         runBlocking { app.initialization.await() }
         val previous = app.store.state.value
@@ -645,7 +676,7 @@ class ReaderAdaptiveUiTest {
                 LocalChapter("first", "第一章 林间", List(12) { paragraph -> "第${paragraph + 1}段，沿着森林小路走向远处的小镇。".repeat(80) }),
                 LocalChapter("second", "第二章 归途", listOf("恢复后的下一章正文。"))
             ) + (3..100).map { LocalChapter("extra-$it", "续章 $it", listOf("续章正文 $it")) }))
-            app.store.update { it.copy(reader = ReaderSettings(paginationMode = "scroll", width = 900f, eInkMode = eInk, showPageButtons = false, prefetchChapters = 0),
+            app.store.update { it.copy(reader = initialSettings ?: ReaderSettings(paginationMode = "scroll", width = 900f, eInkMode = eInk, showPageButtons = false, prefetchChapters = 0),
                 reducedMotion = true, historyPaused = false, notes = it.notes.filterNot { note -> note.key == ref.key }, positions = it.positions - ref.key, bookSettings = it.bookSettings - ref.key) }
             compose.setContent {
                 NoveliaTheme("light") {

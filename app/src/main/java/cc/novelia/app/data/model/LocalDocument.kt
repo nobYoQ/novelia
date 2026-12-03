@@ -58,7 +58,9 @@ fun LocalChapter.toReaderChapter(novelTitle: String? = null, prevId: String? = n
     val epubNavigationIds: List<String> = emptyList(),
     val epubNavigation: List<EpubNavigationEntry> = emptyList(),
     /** null 表示旧索引尚未读取作者元数据。 */
-    val authors: List<String>? = null)
+    val authors: List<String>? = null,
+    /** 续文和插图仍使用自己的文件 ID，阅读时归入此处指定的目录章。 */
+    val epubContinuations: Map<String, String> = emptyMap())
 
 internal fun LocalDocument.readingOrderToc(): List<TocItem> = chapters.mapIndexed { index, chapter ->
     TocItem(chapter.title.ifBlank { "第 ${index + 1} 节" }, chapterId = chapter.id,

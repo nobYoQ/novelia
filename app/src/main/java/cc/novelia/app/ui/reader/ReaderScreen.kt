@@ -298,6 +298,8 @@ import kotlinx.serialization.encodeToString
             }
             return@AsyncContent
         }
+        val coordinates = remember(chapter, chapterId, paragraphs) { ReaderChapterCoordinates(chapter, chapterId, paragraphs) }
+        val entryPart = if (coordinates.contains(chapterId)) coordinates.part(chapterId) else coordinates.first
         var illustration by rememberSaveable(ref.key, chapterId) { mutableStateOf<Int?>(null) }
         val imageOf: (ReadingParagraph) -> Any? = { c.store.readerImage(ref, it) }
         val paragraphTextHashes = remember(paragraphs) { mutableMapOf<Int, String>() }
@@ -316,17 +318,25 @@ import kotlinx.serialization.encodeToString
         LaunchedEffect(ref, chapterId, chapter, version) { cachedWrittenAt = withContext(Dispatchers.IO) { chapterFreshness(c.store, ref, chapterId) } }
         val translationUpdate = local.bookUpdates[ref.key]?.takeIf { update -> cached && !ref.isLocal && cachedWrittenAt < update.latestTranslationAt(settings.engines) }
         key(ref, chapterId, chapter) {
-        val chapterNotes = remember(local.notes, ref, chapterId) { local.notes.filter { it.key == ref.key && it.chapterId == chapterId } }
+        val chapterNotes = remember(local.notes, ref, coordinates) {
+            local.notes.filter { it.key == ref.key && coordinates.contains(it.chapterId) }
+        }
+        val notesBySource = remember(chapterNotes, coordinates) {
+            chapterNotes.groupBy { coordinates.part(it.chapterId).start + it.paragraph }
+        }
         val noteArrival = remember { readerEntry?.savedStateHandle?.remove<String>("readerNoteId")?.let { id -> chapterNotes.firstOrNull { it.id == id } } }
-        val noteArrivalMatch = remember { noteArrival?.let { note -> paragraphs.withIndex().firstNotNullOfOrNull { (index, paragraph) -> noteMatch(note, paragraph, index) } } }
-        val annotations = remember(chapterNotes, paragraphs) {
-            val bySource = chapterNotes.groupBy { it.paragraph }
-            paragraphs.withIndex().flatMap { (index, paragraph) -> bySource[paragraph.index].orEmpty().mapNotNull { noteMatch(it, paragraph, index) } }
+        val noteArrivalMatch = remember { noteArrival?.let { note ->
+            val mapped = note.copy(paragraph = coordinates.part(note.chapterId).start + note.paragraph)
+            paragraphs.withIndex().firstNotNullOfOrNull { (index, paragraph) -> noteMatch(mapped, paragraph, index) }
+        } }
+        val annotations = remember(notesBySource, paragraphs) {
+            paragraphs.withIndex().flatMap { (index, paragraph) -> notesBySource[paragraph.index].orEmpty()
+                .mapNotNull { noteMatch(it.copy(paragraph = paragraph.index), paragraph, index) } }
         }
         val spokenMatch = remember(speechPlayback, paragraphs, ref, chapterId) {
-            speechPlayback?.takeIf { it.bookKey == ref.key && it.chapterId == chapterId }?.segment?.match(paragraphs)
+            speechPlayback?.takeIf { it.bookKey == ref.key && it.chapterId == coordinates.first.id }?.segment?.match(paragraphs)
         }
-        val searchArrival = remember(ref, chapterId) { readerEntry?.savedStateHandle?.remove<Int>("readerSearchParagraph") }
+        val searchArrival = remember(ref, chapterId) { readerEntry?.savedStateHandle?.remove<Int>("readerSearchParagraph")?.plus(coordinates.displayStart(entryPart.id)) }
         val arrivalMatch = remember(ref, chapterId) {
             val state = readerEntry?.savedStateHandle
             val part = state?.remove<Int>("readerSearchPart") ?: 0
@@ -346,15 +356,16 @@ import kotlinx.serialization.encodeToString
         }
         val position = remember(ref, chapterId) {
             val anchor = refreshAnchor
+            val savedFile = readerEntry?.savedStateHandle?.get<String>("readerEpubPositionFile") ?: entryPart.id
             val epubFragment = readerEntry?.savedStateHandle?.remove<String>(READER_EPUB_FRAGMENT)
             val noteSource = readerEntry?.savedStateHandle?.remove<Int>("readerNoteSourceIndex")
-            val noteAnchor = noteSource?.let { readingSourceAnchor(chapter, it) }
+            val noteAnchor = noteSource?.let { readingSourceAnchor(chapter, entryPart.start + it) }
             val returned = readerEntry?.savedStateHandle?.remove<String>("readerRestorePosition")
                 ?.let { runCatching { appJson.decodeFromString<ReadingReturnPoint>(it).resolvedPosition(paragraphs, settings) }.getOrNull() }
-            if(epubFragment != null) Position(chapterId, index = chapter.localContent?.anchors?.get(epubFragment)?.let { index ->
+            if(epubFragment != null) Position(chapterId, index = entryPart.anchors[epubFragment]?.plus(entryPart.start)?.let { index ->
                 val source = readingSourceAnchor(chapter, index)
                 paragraphs.indexOfFirst { it.index >= source }.takeIf { it >= 0 }?.plus(1) ?: paragraphs.size
-            } ?: 0)
+            } ?: coordinates.localToReading(Position(entryPart.id)).index)
             else if(noteArrivalMatch != null) Position(chapterId, noteArrivalMatch.paragraph + 1,
                 textOffset = noteArrivalMatch.textOffset(paragraphs[noteArrivalMatch.paragraph], settings))
             else if(noteAnchor != null) Position(chapterId,
@@ -367,7 +378,10 @@ import kotlinx.serialization.encodeToString
                 textOffset = anchor.textOffset, sourceParagraph = anchor.sourceIndex, anchorSource = anchor.anchorSource,
                 anchorTextHash = anchor.anchorTextHash).resolvedReadingPosition(paragraphs, settings)
             else if(readerEntry?.savedStateHandle?.remove<Boolean>("readerStartAtEnd") == true) Position(chapterId, Int.MAX_VALUE)
-            else local.positions[ref.key]?.takeIf { it.chapterId == chapterId }?.resolvedReadingPosition(paragraphs, settings)
+            else local.positions[ref.key]?.takeIf { it.chapterId == savedFile && coordinates.contains(it.chapterId) }
+                ?.let(coordinates::localToReading)
+                ?.resolvedReadingPosition(paragraphs, settings)
+                ?: coordinates.localToReading(Position(entryPart.id)).takeIf { entryPart != coordinates.first }
         }
         val scroll = rememberLazyListState(position?.index ?: 0, position?.offset ?: 0); val scope = rememberCoroutineScope(); val focus = remember { FocusRequester() }
         val eInkInteraction = LocalEInkMode.current
@@ -383,6 +397,7 @@ import kotlinx.serialization.encodeToString
         val firstParagraph by remember(settings.staticPagination, eInk, scroll) { derivedStateOf {
             if(settings.staticPagination) eInk.paragraph.coerceAtLeast(0) else (scroll.firstVisibleItemIndex - 1).coerceAtLeast(0)
         } }
+        val currentPart = coordinates.at(paragraphs.getOrNull(firstParagraph.coerceAtMost(paragraphs.lastIndex))?.index)
         val seekIndex = remember(paragraphs, settings.resolvedIndentSize, settings.parallel) { ChapterSeekIndex(paragraphs, settings) }
         var seekJob by remember { mutableStateOf<Job?>(null) }
         var seekGeneration by remember { mutableIntStateOf(0) }
@@ -429,23 +444,26 @@ import kotlinx.serialization.encodeToString
         }
         val versions = remember(allVersions, selected) { selected?.let { allVersions?.let { list -> list.versionsAt(chapter, it.index) ?: it } } }
         fun previewExcerpt(text: String) {
-            sharedQuote = paragraphCard(ref, shelfEntry?.parentWenkuKey, chapterId, bookTitle, chapter.title, text)
+            sharedQuote = paragraphCard(ref, shelfEntry?.parentWenkuKey, coordinates.at(selected?.index ?: paragraphs.getOrNull(firstParagraph)?.index).id,
+                bookTitle, chapter.title, text)
             selected = null
             multiQuote = null
         }
         var note by remember { mutableStateOf<Note?>(null) }
         var bookmarkFeedback by remember { mutableStateOf<Job?>(null) }
         fun saveBookmark(paragraph: ReadingParagraph, edit: Boolean = false) {
-            val candidate = Note(UUID.randomUUID().toString(), ref.key, chapterId, paragraph.index,
+            val part = coordinates.at(paragraph.index)
+            val candidate = Note(UUID.randomUUID().toString(), ref.key, part.id, paragraph.index - part.start,
                 paragraph.parts.firstOrNull()?.text.orEmpty(), "",
                 bookTitle = c.store.state.value.books.firstOrNull { it.book.ref == ref }?.book?.title
                     ?: chapter.novelTitleZh?.takeIf(String::isNotBlank) ?: chapter.novelTitleJp.orEmpty(), chapterTitle = chapter.title)
+            fun matches(note: Note) = note.key == candidate.key && note.chapterId == part.id && note.paragraph == candidate.paragraph && note.selection == null
             c.store.update { state ->
-                if(state.notes.any { it.key == ref.key && it.chapterId == chapterId && it.paragraph == paragraph.index && it.selection == null })
-                    if(edit) state else state.copy(notes = state.notes.map { if(it.key == ref.key && it.chapterId == chapterId && it.paragraph == paragraph.index && it.selection == null) it.copy(bookmarked = true) else it })
+                if(state.notes.any(::matches))
+                    if(edit) state else state.copy(notes = state.notes.map { if(matches(it)) it.copy(bookmarked = true) else it })
                 else state.copy(notes = state.notes + candidate)
             }
-            val saved = c.store.state.value.notes.firstOrNull { it.key == ref.key && it.chapterId == chapterId && it.paragraph == paragraph.index && it.selection == null } ?: return
+            val saved = c.store.state.value.notes.firstOrNull(::matches) ?: return
             bookmarkFeedback?.cancel()
             if(edit) note = saved
             else bookmarkFeedback = scope.launch {
@@ -520,14 +538,15 @@ import kotlinx.serialization.encodeToString
                     val textOffset = positionLayout.scrollTextOffset(paragraph?.index)
                     Position(chapterId, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset, chapter.title, textOffset = textOffset)
                 }
-            val saved = c.store.state.value.positions[ref.key]?.takeIf { it.chapterId == chapterId }
+            val source = paragraphs.getOrNull(visible.index - 1)?.index
+            val physical = coordinates.toLocal(visible, source, atEnd = visible.index > paragraphs.size)
+            val saved = c.store.state.value.positions[ref.key]?.takeIf { it.chapterId == physical.chapterId }
             // 末页可能从最后一段中间开始；应保留精确恢复锚点，
             // 另行记录读完状态，回看后再次到末页也遵循此规则。
             val chapterCompleted = saved?.chapterCompleted == true || atChapterBodyEnd()
-            val next = visible.copy(chapterIndex = chapterProgress?.first ?: saved?.chapterIndex,
+            val next = physical.copy(chapterIndex = physical.chapterIndex ?: chapterProgress?.first ?: saved?.chapterIndex,
                 chapterCount = chapterProgress?.second ?: saved?.chapterCount,
-                paragraphCount = paragraphs.size, chapterCompleted = chapterCompleted,
-                sourceParagraph = paragraphs.getOrNull(visible.index - 1)?.index,
+                chapterCompleted = chapterCompleted,
                 anchorSource = WebDavProjection.anchorSource(settings),
                 anchorTextHash = paragraphHash(paragraphs.getOrNull(visible.index - 1)))
             val previous = lastSavedPosition
@@ -535,6 +554,7 @@ import kotlinx.serialization.encodeToString
                 previous.chapterIndex != next.chapterIndex || previous.chapterCount != next.chapterCount || previous.paragraphCount != next.paragraphCount || previous.chapterCompleted != next.chapterCompleted ||
                 previous.sourceParagraph != next.sourceParagraph || previous.anchorSource != next.anchorSource || previous.anchorTextHash != next.anchorTextHash) {
                 c.store.savePosition(ref, next, bookTitle = chapter.novelTitleZh?.takeIf(String::isNotBlank) ?: chapter.novelTitleJp.orEmpty())
+                if (chapter.epubParts.isNotEmpty()) readerEntry?.savedStateHandle?.set("readerEpubPositionFile", next.chapterId)
                 lastSavedPosition = next
             }
         }
@@ -542,7 +562,7 @@ import kotlinx.serialization.encodeToString
             if(leaving || positionState.restoringAnchor || !positionState.initialAnchorRestored || (settings.staticPagination && !eInk.ready)) return null
             val paragraph = if(settings.staticPagination) eInk.anchor.paragraph else (scroll.firstVisibleItemIndex - 1).coerceAtLeast(0)
             val source = if(!settings.staticPagination && scroll.firstVisibleItemIndex == 0) null else paragraphs.getOrNull(paragraph)?.index
-            return ReadingReturnPoint(Position(chapterId,
+            return ReadingReturnPoint(Position(coordinates.first.id,
                 index = if(settings.staticPagination) paragraph + 1 else scroll.firstVisibleItemIndex,
                 offset = if(settings.staticPagination) 0 else scroll.firstVisibleItemScrollOffset,
                 title = chapter.title, textOffset = if(settings.staticPagination) eInk.anchor.textOffset else positionLayout.scrollTextOffset(source),
@@ -618,11 +638,13 @@ import kotlinx.serialization.encodeToString
             (if(settings.staticPagination) eInk.ready && eInk.pages.isNotEmpty() else hasScrollItems) && c.nav.currentBackStackEntry == readerEntry
         val completeStatusCatalog = chapterProgress != null && !tocState.loading && tocState.error == null &&
             chapterProgress.second >= knownChapterCount
-        val readingStatusPosition = remember(chapterId, chapterProgress, paragraphs.size) {
-            Position(chapterId, chapterIndex = chapterProgress?.first, chapterCount = chapterProgress?.second,
-                paragraphCount = paragraphs.size)
+        // 读完判定使用整章末端的 spine 序号，精确续读位置仍指向屏顶所在的源文件。
+        val statusPart = chapter.epubParts.lastOrNull() ?: currentPart
+        val readingStatusPosition = remember(statusPart, coordinates, chapterProgress) {
+            Position(statusPart.id, chapterIndex = statusPart.spineIndex.takeIf { it >= 0 } ?: chapterProgress?.first,
+                chapterCount = chapterProgress?.second, paragraphCount = paragraphs.size)
         }
-        val recordReadingStatus = rememberReaderReadingStatus(c, ref, chapterId, local.readingStatusToken(ref),
+        val recordReadingStatus = rememberReaderReadingStatus(c, ref, currentPart.id, local.readingStatusToken(ref),
             readingActivityEligible, completeStatusCatalog,
             position = readingStatusPosition, atChapterEnd = { chapter.nextId == null && atChapterBodyEnd() })
         val recordReadingTimeInteraction = rememberReaderReadingTime(c, ref.key, bookTitle,
@@ -656,12 +678,14 @@ import kotlinx.serialization.encodeToString
             if(!ref.isLocal || leaving || chapterLoad.loading || positionState.restoringAnchor) return
             if(tocState.toc?.none { it.chapterId == target.chapterId } == true) return
             rememberReadingPlace()
-            if(target.chapterId != chapterId) {
+            if(!coordinates.contains(target.chapterId)) {
                 openChapter(target.chapterId, epubFragment = target.fragment.orEmpty())
                 return
             }
             pauseReadingAutomation()
-            val source = chapter.localContent?.anchors?.get(target.fragment)?.let { readingSourceAnchor(chapter, it) }
+            val part = coordinates.part(target.chapterId)
+            val source = part.anchors[target.fragment]?.let { readingSourceAnchor(chapter, part.start + it) }
+                ?: part.start.takeIf { part != coordinates.first }
             val index = source?.let { anchor -> paragraphs.indexOfFirst { it.index >= anchor }.takeIf { it >= 0 } }
             scope.launch {
                 if(settings.staticPagination) eInk.find(index ?: 0, 0, source)
@@ -675,19 +699,19 @@ import kotlinx.serialization.encodeToString
         fun openTocEntry(item: TocItem) {
             val id = item.chapterId ?: return
             val fragment = item.epubFragment
-            if(fragment != null) openEpubTarget(EpubLinkTarget(id, fragment))
+            if(fragment != null || (chapter.epubParts.isNotEmpty() && coordinates.contains(id))) openEpubTarget(EpubLinkTarget(id, fragment))
             else if(id != chapterId) {
                 rememberReadingPlace()
                 openChapter(id)
             }
         }
-        val tocSourceParagraph = if(ref.isLocal) paragraphs.getOrNull(firstParagraph)?.index else null
+        val tocSourceParagraph = if(ref.isLocal) paragraphs.getOrNull(firstParagraph)?.index?.minus(currentPart.start) else null
         fun returnToReadingPlace(target: ReadingReturnPoint?, fromSeek: Boolean = false) {
             if(target == null) return
             pauseReadingAutomation()
             searchGeneration++; searchJob?.cancel(); finding = false; activeMatch = null
             search = false; bookSearch = false; toc = false; focusManager.clearFocus()
-            if(target.position.chapterId != chapterId) {
+            if(target.position.chapterId != coordinates.first.id) {
                 openChapter(target.position.chapterId, restore = target)
                 return
             }
@@ -810,7 +834,7 @@ import kotlinx.serialization.encodeToString
             if(!current.canFollow(ref.key, lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
                     !contentPanelsClosed || showTapTutorial || leaving || chapterLoad.loading || chapterLoad.error != null || seekTarget != null) || c.nav.currentBackStackEntry != readerEntry) return@LaunchedEffect
             snapshotFlow { positionState.initialAnchorRestored && !positionState.restoringAnchor && (!settings.staticPagination || eInk.ready) }.first { it }
-            if(current.chapterId != chapterId) openChapter(requireNotNull(current.chapterId), followingSpeech = true)
+            if(current.chapterId != coordinates.first.id) openChapter(requireNotNull(current.chapterId), followingSpeech = true)
             else spokenMatch?.let { revealMatch(it, markSearch = false) }
         }
         LaunchedEffect(autoReading, menu, panelsClosed, showTapTutorial, chapterLoad.error) {
@@ -911,8 +935,8 @@ import kotlinx.serialization.encodeToString
                 contentColor = MaterialTheme.colorScheme.onSurface) {
                 Column {
                 AppTextButton(onClick = { setWideToc(false) }, modifier = Modifier.align(Alignment.End).testTag("reader-hide-wide-toc")) { Text("收起目录") }
-                ReaderTocPane(c, ref, tocState, { scope.launch { tocState.ensureLoaded(chapterId, knownChapterCount, refresh = true) } }, chapterId, tocScroll, tocQuery, { tocQuery = it }, tocReversed, { tocReversed = it }, tocLocateRequest, { tocLocateRequest = 0; tocLocated = true }, ::openTocEntry,
-                    includeUnlisted = epubTocIncludeUnlisted, sourceParagraph = tocSourceParagraph, anchors = chapter.localContent?.anchors.orEmpty())
+                ReaderTocPane(c, ref, tocState, { scope.launch { tocState.ensureLoaded(chapterId, knownChapterCount, refresh = true) } }, currentPart.id, tocScroll, tocQuery, { tocQuery = it }, tocReversed, { tocReversed = it }, tocLocateRequest, { tocLocateRequest = 0; tocLocated = true }, ::openTocEntry,
+                    includeUnlisted = epubTocIncludeUnlisted, sourceParagraph = tocSourceParagraph, anchors = currentPart.anchors)
                 }
             }
             VerticalDivider(Modifier.fillMaxHeight())
@@ -946,7 +970,7 @@ import kotlinx.serialization.encodeToString
                     if(settings.showScrollPageButtons) {
                         if(chapter.nextId != null) AppButton(onClick = { openChapter(chapter.nextId, inline = true) }, modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving && !chapterLoad.loading) { Text("阅读下一章") }
                         else if(nextVolume != null) { Text("下一分卷：${nextVolume.book.title}", color = foreground, modifier = Modifier.padding(bottom = 12.dp)); AppButton(onClick = ::promptNextVolume, modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving) { Text("阅读下一分卷") } }
-                        else AppOutlinedButton(onClick = { leaveReader { c.returnToBookContents(ref, chapterId) } },
+                        else AppOutlinedButton(onClick = { leaveReader { c.returnToBookContents(ref, currentPart.id) } },
                             modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving) { Text("返回目录") }
                     }
                     // 章末留白让同一提示句位于控件上方，不改变正文视口或分页。
@@ -1069,7 +1093,7 @@ import kotlinx.serialization.encodeToString
                     nextChapterEnabled = (chapter.nextId != null || nextVolume != null) && !leaving && !chapterLoad.loading,
                     nextIsVolume = chapter.nextId == null && nextVolume != null,
                     bookmarkEnabled = paragraphs.isNotEmpty(),
-                    bookmarked = local.notes.any { it.bookmarked && it.key == ref.key && it.chapterId == chapterId && it.paragraph == paragraphs.getOrNull(firstParagraph)?.index },
+                    bookmarked = notesBySource[paragraphs.getOrNull(firstParagraph)?.index].orEmpty().any { it.bookmarked },
                     reading = barState, wide = wideDirectory, cached = cached,
                 ),
                 settings = settings, menu = menu, reducedMotion = reducedMotion, toolbarBackground = toolbarBackground,
@@ -1145,10 +1169,10 @@ import kotlinx.serialization.encodeToString
             BookSearchPanel(c, ref, chapterId, chapter, settings) { match ->
                 rememberReadingPlace()
                 bookSearch = false; search = false; focusManager.clearFocus()
-                if(match.chapterId == chapterId) {
+                if(coordinates.contains(match.chapterId)) {
                     searchGeneration++; searchJob?.cancel(); finding = false
                     searchJob = scope.launch {
-                        revealMatch(match.readingMatch)
+                        revealMatch(match.readingMatch.copy(paragraph = coordinates.displayStart(match.chapterId) + match.readingMatch.paragraph))
                     }
                 } else {
                     openChapter(match.chapterId, match = match.readingMatch)
@@ -1156,9 +1180,9 @@ import kotlinx.serialization.encodeToString
             }
         }
         if(toc && !wideDirectory) ReaderSheet(onDismissRequest = { toc = false }) {
-            ReaderTocPane(c, ref, tocState, { scope.launch { tocState.ensureLoaded(chapterId, knownChapterCount, refresh = true) } }, chapterId, tocScroll, tocQuery, { tocQuery = it }, tocReversed, { tocReversed = it }, tocLocateRequest, { tocLocateRequest = 0; tocLocated = true },
+            ReaderTocPane(c, ref, tocState, { scope.launch { tocState.ensureLoaded(chapterId, knownChapterCount, refresh = true) } }, currentPart.id, tocScroll, tocQuery, { tocQuery = it }, tocReversed, { tocReversed = it }, tocLocateRequest, { tocLocateRequest = 0; tocLocated = true },
                 { item -> toc = false; openTocEntry(item) }, Modifier.fillMaxHeight(if (reducedMotion) 1f else .8f),
-                includeUnlisted = epubTocIncludeUnlisted, sourceParagraph = tocSourceParagraph, anchors = chapter.localContent?.anchors.orEmpty())
+                includeUnlisted = epubTocIncludeUnlisted, sourceParagraph = tocSourceParagraph, anchors = currentPart.anchors)
         }
         if(autoReadSheet) ReaderAutoReadSheet(storedSettings, settings.staticPagination || eInkInteraction,
             onDismiss = { autoReadSheet = false }, onSettings = { value ->
@@ -1187,7 +1211,7 @@ import kotlinx.serialization.encodeToString
                 scope.launch {
                     try {
                         val jobContext = currentCoroutineContext()
-                        ReadAloudService.start(context, chapter.title, settings, ref, chapterId, chapter.nextId,
+                        ReadAloudService.start(context, chapter.title, settings, ref, coordinates.first.id, chapter.nextId,
                             statusChapterIds = if(completeStatusCatalog) tocState.toc.orEmpty().mapNotNull { it.chapterId } else emptyList()) {
                             speechSegments(chapter, settings, originalIndex) { jobContext.ensureActive() }
                         }
@@ -1225,7 +1249,7 @@ import kotlinx.serialization.encodeToString
             }
             ReaderShareParagraphs(choices, start.index, onDismiss = { multiQuote = null }, onPreview = ::previewExcerpt)
         }
-        selected?.let { paragraph -> ReaderParagraphSheet(paragraph, versions, chapterNotes.filter { it.paragraph == paragraph.index }, onDismiss = { selected = null },
+        selected?.let { paragraph -> ReaderParagraphSheet(paragraph, versions, notesBySource[paragraph.index].orEmpty(), onDismiss = { selected = null },
             onCopy = { text -> context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("选文", text)); c.message("选文已复制") },
             onShare = c::share, onLookup = { lookupReaderText(context, it, c::message) },
             onShareCard = ::previewExcerpt,
@@ -1240,7 +1264,7 @@ import kotlinx.serialization.encodeToString
                 scope.launch {
                     try {
                         val job = currentCoroutineContext()
-                        ReadAloudService.start(context, "选文朗读 · ${chapter.title}", settings.copy(speechContinueChapters = false, speechLanguage = if(japanese) "jp" else "zh"), ref, chapterId) {
+                        ReadAloudService.start(context, "选文朗读 · ${chapter.title}", settings.copy(speechContinueChapters = false, speechLanguage = if(japanese) "jp" else "zh"), ref, coordinates.first.id) {
                             speechSelection(quote, paragraph.index, selection.source, selection.occurrence, selection.start) { job.ensureActive() }
                         }
                     } catch(e: CancellationException) { throw e }
@@ -1252,8 +1276,9 @@ import kotlinx.serialization.encodeToString
             },
             onBookmark = { saveBookmark(paragraph); selected = null },
             onAnnotate = { quote, selection, edit ->
-                val existing = chapterNotes.firstOrNull { it.paragraph == paragraph.index && it.selection == selection && it.quote == quote }
-                val candidate = existing ?: Note(UUID.randomUUID().toString(), ref.key, chapterId, paragraph.index, quote, "",
+                val existing = notesBySource[paragraph.index].orEmpty().firstOrNull { it.selection == selection && it.quote == quote }
+                val part = coordinates.at(paragraph.index)
+                val candidate = existing ?: Note(UUID.randomUUID().toString(), ref.key, part.id, paragraph.index - part.start, quote, "",
                     bookTitle = local.books.firstOrNull { it.book.ref == ref }?.book?.title
                         ?: chapter.novelTitleZh?.takeIf(String::isNotBlank) ?: chapter.novelTitleJp.orEmpty(),
                     chapterTitle = chapter.title, bookmarked = false, selection = selection)

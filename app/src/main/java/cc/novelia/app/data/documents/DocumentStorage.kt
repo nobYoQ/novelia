@@ -97,7 +97,8 @@ internal class DocumentStorage(
         val directory = readEpubDirectory(source, index.chapterFiles.keys)
         if (directory.titles.keys != index.chapterFiles.keys) return index
         val next = index.copy(chapters = index.chapters.map { it.copy(title = directory.titles.getValue(it.id)) },
-            epubTitleVersion = EPUB_TITLE_VERSION, epubNavigationIds = directory.navigation.chapterIds(), epubNavigation = directory.navigation)
+            epubTitleVersion = EPUB_TITLE_VERSION, epubNavigationIds = directory.navigation.chapterIds(), epubNavigation = directory.navigation,
+            epubContinuations = directory.continuations)
         write(manifest(index.id), appJson.encodeToString(next))
         return next
     }

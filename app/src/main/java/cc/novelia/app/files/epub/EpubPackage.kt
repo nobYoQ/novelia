@@ -6,9 +6,10 @@ import java.net.URLDecoder
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Parser
 
-internal const val EPUB_TITLE_VERSION = 3
+internal const val EPUB_TITLE_VERSION = 4
 internal const val MAX_EPUB_XML_BYTES = 8 * 1024 * 1024
 private const val OCF_NS = "urn:oasis:names:tc:opendocument:xmlns:container"
 private const val OPF_NS = "http://www.idpf.org/2007/opf"
@@ -16,6 +17,9 @@ private const val NCX_NS = "http://www.daisy.org/z3986/2005/ncx/"
 private const val XHTML_NS = "http://www.w3.org/1999/xhtml"
 private const val DC_NS = "http://purl.org/dc/elements/1.1/"
 private val propertySeparator = Regex("\\s+")
+private val auxiliaryTypes = setOf("cover", "titlepage", "toc", "colophon", "copyright-page", "index",
+    "landmarks", "glossary", "bibliography", "endnotes")
+private val sectionTypes = setOf("chapter", "part", "appendix", "prologue", "epilogue")
 
 internal data class EpubSpineItem(
     val id: String,
@@ -33,6 +37,7 @@ internal class EpubPackage(
     ncxPath: String?,
     navigationText: (String) -> String?,
     checkCancelled: () -> Unit,
+    private val auxiliaryPaths: Set<String>,
 ) {
     // 重复的 spine 条目各自可阅读和标记；超链接进入同一资源的第一个线性条目。
     private val idsByPath = buildMap {
@@ -40,8 +45,11 @@ internal class EpubPackage(
         for (item in linearFirst) item.sourcePath?.let { putIfAbsent(it, item.id) }
         for (item in linearFirst) item.contentPath?.let { putIfAbsent(it, item.id) }
     }
+    private val auxiliaryIds = mutableSetOf<String>()
     private val nav = navPath?.let { source -> navigationText(source)?.let { readNav(source, it, checkCancelled) } }.orEmpty()
     private val ncx = ncxPath?.let { source -> navigationText(source)?.let { readNcx(source, it, checkCancelled) } }.orEmpty()
+    private val readingStarts = (nav.takeIf { entries -> entries.any { it.target != null } } ?: ncx)
+        .mapNotNullTo(hashSetOf()) { it.target?.chapterId }
     private val titles = buildMap {
         for (entry in nav.asSequence() + ncx.asSequence()) entry.target?.let { putIfAbsent(it.chapterId, entry.title) }
     }
@@ -62,15 +70,52 @@ internal class EpubPackage(
     fun chapterTitle(item: EpubSpineItem, doc: Document): String =
         tocTitle(item) ?: epubChapterTitle(doc, bookTitle, item.contentPath?.substringAfterLast('/')?.substringBeforeLast('.'))
 
+    /** spine 确定文件顺序，目录和正文结构确定章界。XHTML 的 head/title 只描述该资源。 */
+    inner class ReadingSections {
+        private var owner: String? = null
+        val continuations = mutableMapOf<String, String>()
+
+        fun accept(item: EpubSpineItem, doc: Document?) {
+            if (doc == null || !item.linear || item.id in auxiliaryIds || item.contentPath in auxiliaryPaths ||
+                doc.body().epubTypes().any { it in auxiliaryTypes } || doc.selectFirst("nav") != null) {
+                owner = null
+                return
+            }
+            val preceding = owner
+            when {
+                item.id in readingStarts -> owner = item.id
+                preceding == null -> return
+                doc.body().select("body,section,article,div").any { element ->
+                    element.epubTypes().any { it in sectionTypes || it in auxiliaryTypes }
+                } -> owner = null
+                startsWithHeading(doc.body()) -> owner = null
+                else -> continuations[item.id] = preceding
+            }
+        }
+
+        private fun startsWithHeading(body: Element): Boolean {
+            val first = body.nodeStream().filter { node ->
+                (node is TextNode && !node.isBlank) || (node is Element && node.normalName() in setOf("img", "image"))
+            }.findFirst().orElse(null) ?: return false
+            return generateSequence(first.parent() as? Element, Element::parent)
+                .any { it.normalName() in setOf("h1", "h2", "h3", "h4", "h5", "h6") }
+        }
+    }
+
     fun navigation(readableIds: Set<String>): List<EpubNavigationEntry> {
         fun available(entries: List<EpubNavigationEntry>) = entries.filter { it.target == null || it.target.chapterId in readableIds }
         return available(nav).takeIf { entries -> entries.any { it.target != null } } ?: available(ncx)
     }
 
     private fun readNav(source: String, html: String, checkCancelled: () -> Unit): List<EpubNavigationEntry> {
-        val nav = Jsoup.parse(html, "", Parser.xmlParser()).getAllElements().firstOrNull {
-            it.isEpubElement("nav", XHTML_NS) && "toc" in it.epubTypes()
-        } ?: return emptyList()
+        val navs = Jsoup.parse(html, "", Parser.xmlParser()).getAllElements().filter { it.isEpubElement("nav", XHTML_NS) }
+        for (landmarks in navs.filter { "landmarks" in it.epubTypes() }) {
+            for (entry in landmarks.getAllElements()) {
+                if (entry.isEpubElement("a", XHTML_NS) && entry.epubTypes().any { it in auxiliaryTypes })
+                    linkTarget(source, entry.attr("href"))?.let { auxiliaryIds.add(it.chapterId) }
+            }
+        }
+        val nav = navs.firstOrNull { "toc" in it.epubTypes() } ?: return emptyList()
         fun Element.items() = epubChild("ol", XHTML_NS)?.epubChildren("li", XHTML_NS).orEmpty()
         return readNavigation(nav.items(), checkCancelled, { it.items() }) { item, depth, hasChildren ->
             val label = item.children().firstOrNull { it.isEpubElement("a", XHTML_NS) || it.isEpubElement("span", XHTML_NS) }
@@ -185,7 +230,10 @@ internal fun readEpubPackage(
     val bookTitle = metadata?.epubChild("title", DC_NS)?.epubTitle()
     val coverId = manifest.firstOrNull { it.hasEpubProperty("cover-image") }?.attr("id")
         ?: metadata?.epubChildren("meta", OPF_NS)?.firstOrNull { it.attr("name") == "cover" }?.attr("content")
-    return EpubPackage(items, resources[coverId]?.path, bookTitle, metadata.epubAuthors(), navPath, ncxPath, navigationText, checkCancelled)
+    val auxiliaryPaths = opf.epubChild("guide", OPF_NS)?.epubChildren("reference", OPF_NS).orEmpty()
+        .filter { it.attr("type") in auxiliaryTypes }.mapNotNull { resolveEpubResource(directory, it.attr("href")) }.toSet()
+    return EpubPackage(items, resources[coverId]?.path, bookTitle, metadata.epubAuthors(), navPath, ncxPath,
+        navigationText, checkCancelled, auxiliaryPaths)
 }
 
 internal fun readEpubOpf(text: (String) -> String?): Pair<String, Element> {
