@@ -161,6 +161,7 @@ private enum class SettingsSection(val title: String, val summary: String) {
         item { cc.novelia.app.ui.reader.InterfaceFontPreference(state.interfaceFonts) { fonts ->
             c.store.update { it.copy(interfaceFonts = fonts) }
         } }
+        item { cc.novelia.app.ui.reader.RecommendedFontPreference(c.app, state.interfaceFonts) }
         item { ProfileSectionTitle("主题与配色") }
         item { ProfileChoiceRow("应用主题", APP_THEME_MODES.values.toList(), APP_THEME_MODES.keys.indexOf(state.theme)) { index ->
             c.store.update { it.copy(theme = APP_THEME_MODES.keys.elementAt(index)) }

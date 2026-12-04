@@ -63,13 +63,14 @@ import cc.novelia.app.ui.theme.monochromeBorder
     }
 }
 
-@Composable internal fun FontFamilyOptions(context: Context, reader: Boolean, choice: FontChoice?,
+@Composable internal fun FontFamilyOptions(context: Context, language: FontLanguage, reader: Boolean, choice: FontChoice?,
     default: FontChoice?, enabled: Boolean, choose: (FontChoice?) -> Unit) {
     Column(Modifier.selectableGroup()) {
         if (reader) FontOptionRow("inherit", choice == null, enabled, { choose(null) }) {
             Text("跟随界面字体", style = MaterialTheme.typography.bodyLarge)
         }
         READER_FONT_FAMILIES.dropLast(1).forEachIndexed { index, family ->
+            if (family == "nunito" && language != FontLanguage.English && choice?.family != family) return@forEachIndexed
             val candidate = FontChoice(family)
             val selected = choice?.family == family || (!reader && choice == null && family == "system")
             FontOptionRow(family, selected, enabled, { choose(candidate) }) {

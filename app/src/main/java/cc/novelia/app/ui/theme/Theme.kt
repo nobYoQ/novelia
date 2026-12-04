@@ -1,6 +1,7 @@
 package cc.novelia.app.ui.theme
 
 import cc.novelia.app.data.model.LanguageFonts
+import cc.novelia.app.data.model.withInterfaceDefaults
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -161,8 +162,9 @@ internal fun appColorScheme(monochrome: Boolean, preset: ThemePreset?, dark: Boo
     val activity = LocalContext.current.activityOrNull()
     SideEffect { activity?.let { WindowCompat.getInsetsController(it.window, view).apply { isAppearanceLightStatusBars = lightBars; isAppearanceLightNavigationBars = lightBars } } }
     val activeCorners = if(squareCorners) squareCornerTargets else emptySet()
-    val faces = rememberLanguageFaces(interfaceFonts)
-    CompositionLocalProvider(LocalInterfaceFonts provides interfaceFonts, LocalInterfaceFaces provides faces,
+    val effectiveFonts = remember(interfaceFonts) { interfaceFonts.withInterfaceDefaults() }
+    val faces = rememberLanguageFaces(effectiveFonts)
+    CompositionLocalProvider(LocalInterfaceFonts provides effectiveFonts, LocalInterfaceFaces provides faces,
         LocalSquareCornerTargets provides activeCorners, LocalAmoledBlack provides black,
         LocalAppDark provides dark, LocalThemePreset provides custom, LocalThemeWallpaper provides wallpaper) {
         val typography = remember(faces.chinese.family) {

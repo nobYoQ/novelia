@@ -38,24 +38,34 @@ internal object ReaderFontStore {
         resolver.openInputStream(uri)?.use { importStream(context, name, it) } ?: error("无法读取字体文件")
     }
 
-    internal suspend fun importStream(context: Context, name: String, input: InputStream): ReaderCustomFont = withContext(Dispatchers.IO) {
-        val directory = directory(context).apply { check(isDirectory || mkdirs()) { "无法创建字体目录" } }
+    internal suspend fun importStream(context: Context, name: String, input: InputStream): ReaderCustomFont =
+        install(context, name) { copy -> copy(input) }
+
+    internal suspend fun install(context: Context, name: String, expectedId: String? = null, onBytes: ((Long) -> Unit)? = null,
+        read: suspend ((InputStream) -> Unit) -> Unit): ReaderCustomFont = withContext(Dispatchers.IO) {
+        val directory = directory(context).apply { check(mkdirs() || isDirectory) { "无法创建字体目录" } }
         val temporary = File.createTempFile("import-", ".tmp", directory)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
-            temporary.outputStream().use { output ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                var total = 0L
-                while(true) {
-                    currentCoroutineContext().ensureActive()
-                    val count = input.read(buffer)
-                    if(count < 0) break
-                    total += count
-                    require(total <= MAX_FONT_BYTES) { "字体文件不能超过 64 MB" }
-                    digest.update(buffer, 0, count)
-                    output.write(buffer, 0, count)
+            val task = currentCoroutineContext()
+            read { input ->
+                temporary.outputStream().use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var total = 0L
+                    while(true) {
+                        task.ensureActive()
+                        val count = input.read(buffer)
+                        if(count < 0) break
+                        total += count
+                        require(total <= MAX_FONT_BYTES) { "字体文件不能超过 64 MB" }
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                        onBytes?.invoke(total)
+                    }
                 }
             }
+            val id = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            require(expectedId == null || id == expectedId) { "下载的字体文件校验失败，请重试" }
             require(temporary.length() >= 12) { "请选择有效的 TTF、OTF 或 TTC 字体文件" }
             val signature = ByteArray(4)
             DataInputStream(temporary.inputStream()).use { it.readFully(signature) }
@@ -63,7 +73,6 @@ internal object ReaderFontStore {
                 signature.toString(Charsets.US_ASCII) in listOf("OTTO", "ttcf", "true")) { "请选择有效的 TTF、OTF 或 TTC 字体文件" }
             val typeface = try { LoadedReaderFont.fromFile(temporary) }
                 catch(e: RuntimeException) { throw IllegalArgumentException("无法加载此字体，请选择有效的 TTF、OTF 或 TTC 文件", e) }
-            val id = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             val font = ReaderCustomFont(id, name)
             require(font.valid) { "字体名称无效" }
             val target = file(context, font)
@@ -107,6 +116,13 @@ internal object ReaderFontStore {
     }
 
     fun cached(context: Context, choice: FontChoice): LoadedReaderFont? = when (choice.family) {
+        "nunito" -> synchronized(lock) {
+            cache.get("bundled:nunito") ?: run {
+                fun weight(value: Int) = requireNotNull(Typeface.Builder(context.assets, "fonts/nunito.ttf")
+                    .setFontVariationSettings("'wght' " + value).setWeight(value).build())
+                LoadedReaderFont(weight(400), weight(700)).also { cache.put("bundled:nunito", it) }
+            }
+        }
         "serif" -> LoadedReaderFont(Typeface.SERIF)
         "monospace" -> LoadedReaderFont(Typeface.MONOSPACE)
         "sans-serif" -> LoadedReaderFont(Typeface.SANS_SERIF)
@@ -137,6 +153,8 @@ internal object ReaderFontStore {
     }
 
     private fun directory(context: Context) = File(context.filesDir, "reader-fonts")
+    fun installedSize(context: Context, font: ReaderCustomFont) = file(context, font).length()
+
     private fun file(context: Context, font: ReaderCustomFont): File {
         require(font.valid)
         return File(directory(context), "${font.id}.font")

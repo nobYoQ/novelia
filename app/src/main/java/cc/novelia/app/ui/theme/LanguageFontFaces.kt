@@ -16,6 +16,7 @@ import androidx.compose.ui.text.intl.LocaleList
 import cc.novelia.app.data.model.*
 import cc.novelia.app.reader.ReaderFontStore
 import cc.novelia.app.reader.containsKana
+import cc.novelia.app.reader.containsKanaOrEnglish
 import cc.novelia.app.reader.fontRuns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,7 +62,11 @@ internal data class LanguageFontFaces(val chinese: FontFace, val japanese: FontF
 
     fun runs(text: CharSequence, hint: FontLanguage?) = fontRuns(text, hint, cjkDisplayLanguage)
 
-    fun needsInterfaceStyles(text: CharSequence, hint: FontLanguage? = null) = !systemOnly || hint != null || containsKana(text)
+    fun needsInterfaceStyles(text: CharSequence, hint: FontLanguage? = null) = when {
+        hint != null || !chinese.isSystemDefault || !japanese.isSystemDefault -> true
+        english.isSystemDefault -> containsKana(text)
+        else -> containsKanaOrEnglish(text)
+    }
 
     fun interfaceText(text: String, hint: FontLanguage? = null): AnnotatedString {
         val value = AnnotatedString(text)

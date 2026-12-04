@@ -13,6 +13,27 @@ class LanguageFontsTest {
     private val en = FontChoice("monospace")
     private val fonts = LanguageFonts(zh, ja, en)
 
+    @Test fun interfaceDefaultsAndRecommendationKeepIndependentLanguageStyles() {
+        val defaults = appJson.decodeFromString<LanguageFonts>("{}").withInterfaceDefaults()
+        assertEquals(FontChoice("nunito"), defaults.english)
+        assertEquals(FontAppearance.Bold, defaults.styles?.english)
+        assertNull(defaults.chinese)
+        assertNull(defaults.japanese)
+        assertEquals(fonts, fonts.withInterfaceDefaults())
+        val system = LanguageFonts(english = FontChoice())
+        assertEquals(system, system.withInterfaceDefaults())
+        val regular = LanguageFonts().withStyle(FontLanguage.English, FontAppearance.Regular).withInterfaceDefaults()
+        assertEquals(defaults.english, regular.english)
+        assertEquals(FontAppearance.Regular, regular.styles?.english)
+        val recommended = RecommendedFonts.fonts
+        assertEquals(LanguageFontStyles(FontAppearance.Regular, FontAppearance.Regular, FontAppearance.Bold), recommended.styles)
+        assertEquals(recommended, appJson.decodeFromString<LanguageFonts>(appJson.encodeToString(recommended)))
+        assertTrue(recommended.valid)
+        assertEquals("源泉圆体 TW", recommended.chinese?.shortLabel)
+        assertEquals("源柔黑体", recommended.japanese?.shortLabel)
+        assertEquals("Nunito", recommended.english?.shortLabel)
+    }
+
     @Test fun oldBoldMigratesWithoutFreezingFontFamiliesAndCanBeDisabledPerLanguage() {
         val old = appJson.decodeFromString<ReaderSettings>("""{"weight":true,"languageFonts":{"japanese":{"family":"serif"}}}""")
         val migrated = old.readingFonts

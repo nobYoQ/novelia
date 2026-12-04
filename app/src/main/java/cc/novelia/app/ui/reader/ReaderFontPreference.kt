@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
 
 @Composable internal fun InterfaceFontPreference(fonts: LanguageFonts, onChange: (LanguageFonts) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    ProfileMenuRow("界面字体", fonts.summary("系统默认"), Icons.Outlined.TextFields, { open = true },
+    ProfileMenuRow("界面字体", { InterfaceFontSummary(fonts) }, Icons.Outlined.TextFields, { open = true },
         modifier = Modifier.testTag("interface-font-settings"))
     if (open) FontDialog("界面字体", fonts, null, false, { open = false }, onChange, null)
 }
@@ -133,7 +133,8 @@ import kotlinx.coroutines.launch
         catch(_: Exception) { feedback = "字体列表读取失败，请重新打开面板" }
         finally { loadingLibrary = false }
     }
-    val faces = rememberLanguageFaces(fonts, if (reader) LocalInterfaceFaces.current else null, context)
+    val displayedFonts = if (reader) fonts else fonts.withInterfaceDefaults()
+    val faces = rememberLanguageFaces(displayedFonts, if (reader) LocalInterfaceFaces.current else null, context)
     val font = faces[language]
     val picker = rememberOpenMultipleDocumentsPicker(DocumentPickerTypes.Fonts) { uris ->
         if(uris.isNotEmpty()) scope.launch {
@@ -165,13 +166,13 @@ import kotlinx.coroutines.launch
     FontLanguageTabs(language, enabled, select)
     key(language) {
         AppScrollColumn(Modifier.weight(1f), contentModifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
-            val label = choice?.label ?: if (reader) "跟随界面 · ${LocalInterfaceFonts.current[language]?.label ?: "系统默认"}" else "系统默认"
+            val label = displayedFonts[language]?.label ?: if (reader) "跟随界面 · ${LocalInterfaceFonts.current[language]?.label ?: "系统默认"}" else "系统默认"
             FontSpecimen(language, font, label)
             if (!font.available) Text("字体在本机不可用，暂用系统字体。请重新导入。", style = MaterialTheme.typography.bodySmall,
                 color = colors.error, modifier = Modifier.padding(top = 8.dp))
             val styles = if (reader) listOf(null) + FontAppearance.entries else FontAppearance.entries
             PanelChoiceRow("字形", styles.map { it?.label ?: "跟随界面" },
-                styles.indexOf(appearance ?: if (reader) null else FontAppearance.Regular),
+                styles.indexOf(if (reader) appearance else font.appearance),
                 modifier = Modifier.testTag("font-appearance"), enabled = enabled) { index ->
                 feedback = null
                 onChange(fonts.withStyle(language, styles[index]))
@@ -186,7 +187,7 @@ import kotlinx.coroutines.launch
                     Text("恢复本语言默认")
                 }
             }
-            FontFamilyOptions(context, reader, choice, default, enabled, ::choose)
+            FontFamilyOptions(context, language, reader, displayedFonts[language], default, enabled, ::choose)
             if (loadingLibrary || library.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 16.dp), color = colors.outlineVariant)
                 FontSectionTitle("本机字体")

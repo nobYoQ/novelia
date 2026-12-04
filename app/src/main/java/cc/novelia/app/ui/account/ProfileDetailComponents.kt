@@ -61,6 +61,15 @@ import cc.novelia.app.ui.components.base.Screen
     title: String, description: String, icon: ImageVector, onClick: () -> Unit,
     modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null,
+) = ProfileMenuRow(title, {
+    if(description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+}, icon, onClick, modifier, trailing)
+
+@Composable internal fun ProfileMenuRow(
+    title: String, description: @Composable () -> Unit, icon: ImageVector, onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
 ) {
     Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = appRoundedCornerShape(24.dp),
         color = wallpaperCardColor(MaterialTheme.colorScheme.surfaceContainerLow), contentColor = MaterialTheme.colorScheme.onSurface,
@@ -70,8 +79,7 @@ import cc.novelia.app.ui.components.base.Screen
             Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                if(description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                description()
             }
             if(trailing != null) trailing()
             else Icon(Icons.Outlined.ChevronRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

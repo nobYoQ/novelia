@@ -8,8 +8,8 @@ import kotlinx.serialization.Serializable
         name.length <= 160 && name.none(Char::isISOControl)
 }
 
-val READER_FONT_FAMILIES = listOf("system", "sans-serif", "serif", "monospace", "custom")
-val READER_FONT_LABELS = listOf("系统默认", "无衬线", "衬线", "等宽", "自定义")
+val READER_FONT_FAMILIES = listOf("system", "sans-serif", "serif", "monospace", "nunito", "custom")
+val READER_FONT_LABELS = listOf("系统默认", "无衬线", "衬线", "等宽", "Nunito", "自定义")
 
 val ReaderSettings.validFont: Boolean
     get() = (languageFonts?.valid != false) && fontFamily in READER_FONT_FAMILIES && (customFont == null || customFont.valid) &&
@@ -67,6 +67,13 @@ enum class FontAppearance(val label: String) {
     }
     fun withStyle(language: FontLanguage, style: FontAppearance?) =
         copy(styles = (styles ?: LanguageFontStyles()).with(language, style).takeUnless { it == LanguageFontStyles() })
+}
+
+/** 界面未选英文字体时使用内置 Nunito。已有字体或明确选过的字形分别保留。 */
+internal fun LanguageFonts.withInterfaceDefaults(): LanguageFonts {
+    val resolved = if (english == null) copy(english = FontChoice("nunito")) else this
+    return if (resolved.english?.family == "nunito" && styles?.english == null)
+        resolved.withStyle(FontLanguage.English, FontAppearance.Bold) else resolved
 }
 
 val ReaderSettings.readingFonts: LanguageFonts get() {

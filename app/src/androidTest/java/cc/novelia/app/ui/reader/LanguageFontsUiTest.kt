@@ -114,7 +114,7 @@ class LanguageFontsUiTest {
             assertEquals(Typeface.BOLD_ITALIC, styleAt(0, FontWeight.Bold))
             assertEquals(expectedEnglish, styleAt(3, FontWeight.Normal))
         }
-        checkCompose(compose.onNodeWithTag("styled-interface"), Typeface.NORMAL)
+        checkCompose(compose.onNodeWithTag("styled-interface"), Typeface.BOLD)
         checkCompose(compose.onNode(hasText(content) and !hasTestTag("styled-interface"), useUnmergedTree = true), Typeface.BOLD_ITALIC)
         val text = page!!.layouts.getValue(0).text as Spanned
         for ((i, expected) in listOf(0 to Typeface.BOLD_ITALIC, 1 to Typeface.ITALIC, 3 to Typeface.BOLD_ITALIC)) {

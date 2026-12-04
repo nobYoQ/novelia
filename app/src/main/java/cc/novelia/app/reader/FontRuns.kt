@@ -84,11 +84,13 @@ private inline fun pairedAsciiBrackets(text: CharSequence,
 
 private val combiningTypes = setOf(Character.NON_SPACING_MARK.toInt(), Character.COMBINING_SPACING_MARK.toInt(), Character.ENCLOSING_MARK.toInt())
 private val kana = UnicodeSet("[[:Hiragana:][:Katakana:]ーｰﾞﾟ]").freeze()
+private val kanaOrEnglish = UnicodeSet("[[:Latin:]0-9]").addAll(kana).freeze()
 private val han = UnicodeSet("[:Han:]").freeze()
 private val kanaAndMarks = UnicodeSet("[:M:]").addAll(kana).freeze()
 private val cjkLettersAndMarks = UnicodeSet(kanaAndMarks).addAll(han).freeze()
 
 internal fun containsKana(text: CharSequence) = kana.containsSome(text)
+internal fun containsKanaOrEnglish(text: CharSequence) = kanaOrEnglish.containsSome(text)
 
 /** 仅对含汉字和假名的连续片段分词，标点、空格、拉丁文字都是边界。 */
 private fun japaneseWordOffsets(text: CharSequence): BitSet {
