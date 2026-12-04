@@ -39,11 +39,12 @@ import kotlin.math.ln
     val weight: Boolean = false,
     val fontFamily: String? = null,
     val customFont: ReaderCustomFont? = null,
+    val languageFonts: LanguageFonts? = null,
     val secondaryAlpha: Float = .85f,
     val toolbarTransparency: Float = 0f,
     val typographyDp: ReaderNightTypographyDp? = null
 ) {
-    val valid get() = theme in ReaderSettings.THEMES && customColors.valid &&
+    val valid get() = languageFonts?.valid != false && theme in ReaderSettings.THEMES && customColors.valid &&
         (fontSize == null || fontSize in ReaderSettings.FONT_SIZE_RANGE) && (lineHeight == null || lineHeight in ReaderSettings.MIN_LINE_HEIGHT..4f) &&
         (paragraphSpacing == null || paragraphSpacing in ReaderSettings.PARAGRAPH_SPACING_RANGE) && letterSpacing in 0f..0.15f &&
         (fontFamily == null || fontFamily in READER_FONT_FAMILIES) && (customFont == null || customFont.valid) &&
@@ -69,6 +70,7 @@ fun ReaderSettings.readingAppearance(): ReaderSettings {
     return copy(theme = preset.theme, monochrome = false, customColors = preset.customColors,
         fontSize = preset.fontSize ?: fontSize, lineHeight = preset.lineHeight ?: (lineHeight + .1f).coerceAtMost(4f),
         paragraphSpacing = preset.paragraphSpacing ?: paragraphSpacing, letterSpacing = preset.letterSpacing,
+        languageFonts = if (preset.fontFamily != null || preset.languageFonts != null) preset.languageFonts else languageFonts,
         weight = preset.weight, fontFamily = preset.fontFamily ?: fontFamily,
         customFont = if (preset.fontFamily == null) customFont else preset.customFont,
         secondaryAlpha = preset.secondaryAlpha, toolbarTransparency = preset.toolbarTransparency,
@@ -87,19 +89,21 @@ fun ReaderSettings.withReadingAppearance(edited: ReaderSettings): ReaderSettings
             lineSpacing = if(editedTypography.lineSpacing != shownTypography.lineSpacing) editedTypography.lineSpacing else nightPreset.typographyDp?.lineSpacing,
             letterSpacing = editedTypography.letterSpacing)
     } else nightPreset.typographyDp
+    val fontChanged = edited.languageFonts != shown.languageFonts || edited.fontFamily != shown.fontFamily || edited.customFont != shown.customFont
     val preset = nightPreset.copy(
+        languageFonts = if (fontChanged) edited.languageFonts else nightPreset.languageFonts,
         theme = if (edited.theme != shown.theme) edited.theme else nightPreset.theme,
         customColors = if (edited.customColors != shown.customColors) edited.customColors else nightPreset.customColors,
         fontSize = if (edited.fontSize != shown.fontSize) edited.fontSize else nightPreset.fontSize,
         lineHeight = if (edited.lineHeight != shown.lineHeight) edited.lineHeight else nightPreset.lineHeight,
         paragraphSpacing = if (edited.paragraphSpacing != shown.paragraphSpacing) edited.paragraphSpacing else nightPreset.paragraphSpacing,
         letterSpacing = edited.letterSpacing, weight = edited.weight,
-        fontFamily = if (edited.fontFamily != shown.fontFamily || edited.customFont != shown.customFont) edited.fontFamily else nightPreset.fontFamily,
-        customFont = if (edited.fontFamily != shown.fontFamily || edited.customFont != shown.customFont) edited.customFont else nightPreset.customFont,
+        fontFamily = if (fontChanged) edited.fontFamily else nightPreset.fontFamily,
+        customFont = if (fontChanged) edited.customFont else nightPreset.customFont,
         secondaryAlpha = edited.secondaryAlpha, toolbarTransparency = edited.toolbarTransparency, typographyDp = nightTypography)
     return edited.copy(theme = theme, monochrome = monochrome, customColors = customColors, fontSize = fontSize,
         lineHeight = lineHeight, paragraphSpacing = paragraphSpacing, letterSpacing = letterSpacing, weight = weight,
-        fontFamily = fontFamily, customFont = customFont, secondaryAlpha = secondaryAlpha,
+        fontFamily = fontFamily, customFont = customFont, languageFonts = languageFonts, secondaryAlpha = secondaryAlpha,
         toolbarTransparency = toolbarTransparency, nightPreset = preset, typographyDp = typographyDp)
 }
 

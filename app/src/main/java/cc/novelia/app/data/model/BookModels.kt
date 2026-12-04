@@ -53,4 +53,13 @@ import kotlinx.serialization.Transient
     val localChapterCount: Int? = null,
     // 只展示本次从目录确认的最新章，不把它随书架备份长期保存。
     @Transient val latestChapter: TocItem? = null,
+    val titleLanguage: FontLanguage? = null,
 )
+
+internal fun translatedTitleLanguage(chinese: String?) = if (chinese.isNullOrBlank()) FontLanguage.Japanese else FontLanguage.Chinese
+
+internal val BookCard.displayLanguage get() = titleLanguage ?: when {
+    !ref.isOnline || originalTitle.isBlank() -> null
+    title == originalTitle -> FontLanguage.Japanese
+    else -> FontLanguage.Chinese
+}

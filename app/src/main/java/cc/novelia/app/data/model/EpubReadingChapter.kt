@@ -24,6 +24,7 @@ internal fun LocalDocument.readingChapter(id: String, read: (String) -> LocalCha
     val inline = mutableMapOf<Int, List<InlineContent>>()
     val links = mutableMapOf<String, EpubLinkTarget>()
     val notes = mutableMapOf<String, String>()
+    val languages = mutableMapOf<Int, FontLanguage>()
     val descriptions = mutableMapOf<Int, String>()
     for (i in first until end) {
         val chapter = read(chapters[i].id)
@@ -40,9 +41,10 @@ internal fun LocalDocument.readingChapter(id: String, read: (String) -> LocalCha
         for ((index, marks) in content.inline) inline[start + index] = marks.map {
             if (it.kind == InlineKind.Link || it.kind == InlineKind.Note) it.copy(value = "$i/${it.value}") else it
         }
+        for ((index, lang) in content.languages) languages[start + index] = lang
         for ((index, text) in content.imageDescriptions) descriptions[start + index] = text
     }
     return Chapter(titleJp = chapters[first].title, titleZh = chapters[first].title, novelTitleJp = name, novelTitleZh = name,
         prevId = previous, nextId = next, paragraphs = paragraphs, epubParts = parts,
-        localContent = LocalReadingContent(groups, secondary, inline, notes, links, parts.first().anchors, descriptions))
+        localContent = LocalReadingContent(groups, secondary, inline, notes, links, parts.first().anchors, descriptions, languages))
 }

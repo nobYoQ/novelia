@@ -20,6 +20,7 @@ internal const val UNAVAILABLE_EPUB_CHAPTER_TEXT = "此章节使用当前阅读�
     val links: Map<String, EpubLinkTarget> = emptyMap(),
     val anchors: Map<String, Int> = emptyMap(),
     val imageDescriptions: Map<Int, String> = emptyMap(),
+    val languages: Map<Int, FontLanguage> = emptyMap(),
 )
 
 @Serializable data class LocalChapter(val id: String, val title: String, val paragraphs: List<String>,

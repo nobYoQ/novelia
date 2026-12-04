@@ -27,7 +27,7 @@ internal object WebDavSchema {
         "showEpubRuby", "epubFootnotePopup", "showEpubStyles", "rowShowPartialLines", "letterSpacing", "nightPreset", "typographyDp",
         "showTopReadingStatusBar", "topReadingStatusItems")
     val optionalReaderFields = setOf("customColors", "showReadingStatusBar", "horizontalMargin", "verticalMargin", "autoReadSpeed", "autoReadIntervalSeconds", "textReplacements", "textReplacementsEnabled", "readingStatusItems", "showEpubRuby", "epubFootnotePopup", "showEpubStyles", "indentSize", "rowShowPartialLines", "letterSpacing", "nightPreset", "typographyDp", "pullToNextChapter", "showTopReadingStatusBar", "topReadingStatusItems")
-    // fontFamily/customFont 依赖本机字体文件，两种同步模式均保留接收端的字体选择。
+    // 字体与各语言的字体选择依赖本机字体库，两种同步模式均保留接收端的字体选择。
     val deviceReaderFields = setOf("keepScreenOn", "volumeKeys", "paged", "eInkMode", "monochrome", "scrollPageTurn",
         "horizontalPageTurn", "brightness", "paginationMode", "showPageButtons", "beforeEInk", "eInkPreferences", "prefetchChapters",
         "prefetchWifiOnly", "speechNetworkContinuation", "showEInkScreenButtons", "hideStatusBar", "tapPageTurn", "tapZoneMap", "showWideToc", "orientation",

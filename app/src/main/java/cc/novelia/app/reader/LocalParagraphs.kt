@@ -52,7 +52,7 @@ internal fun projectLocalParagraphs(chapter: Chapter, settings: ReaderSettings, 
             offset += text.length + 1
             mapped
         }
-        return TextPart(indices.joinToString("\n") { chapter.paragraphs[it] }, source, secondary, marks)
+        return TextPart(indices.joinToString("\n") { chapter.paragraphs[it] }, source, secondary, marks, chapter.localContent.languages[indices.first()].takeIf { source == "原文" || source == "本地正文" })
     }
     return buildList {
         for (paragraph in original) {

@@ -9,7 +9,7 @@ import java.net.URI
     val extra: String? = null, val favored: String? = null, val lastReadAt: Long? = null,
     val total: Int = 0, val jp: Int = 0, val youdao: Int = 0, val gpt: Int = 0, val sakura: Int = 0, val updateAt: Long? = null
 ) {
-    fun card() = BookCard(BookRef(providerId, novelId), titleZh?.takeIf { it.isNotBlank() } ?: titleJp, titleJp, subtitle = "$type · $total 章", tags = keywords, translated = maxOf(gpt, sakura, youdao), total = total, favored = favored, updateAt = updateAt, translations = mapOf("gpt" to gpt, "sakura" to sakura, "youdao" to youdao), novelType = type, attentions = attentions)
+    fun card() = BookCard(BookRef(providerId, novelId), titleZh?.takeIf { it.isNotBlank() } ?: titleJp, titleJp, subtitle = "$type · $total 章", tags = keywords, translated = maxOf(gpt, sakura, youdao), total = total, favored = favored, updateAt = updateAt, translations = mapOf("gpt" to gpt, "sakura" to sakura, "youdao" to youdao), titleLanguage = translatedTitleLanguage(titleZh), novelType = type, attentions = attentions)
     // 收藏响应不提供阅读历史，即使账号读过该书；缺失表示未知，不能当作未读。
     fun card(account: String?) = card().copy(cloudReading = account?.takeIf { (lastReadAt ?: 0) > 0 }
         ?.let { CloudReadingProgress(it, lastReadAt = lastReadAt) })
@@ -55,7 +55,7 @@ import java.net.URI
         return latest.copy(titleZh = "第 $number 章")
     }
 
-    fun card(ref: BookRef) = BookCard(ref, title, titleJp, subtitle = authors.joinToString { it.name }, tags = keywords, total = toc.count { it.chapterId != null }, translated = maxOf(gpt, sakura, youdao), favored = favored, updateAt = lastUpdatedAt, translations = mapOf("gpt" to gpt, "sakura" to sakura, "youdao" to youdao), authors = authors.map { it.name }, novelType = type, attentions = attentions, totalCharacters = totalCharacters?.takeIf { it >= 0 })
+    fun card(ref: BookRef) = BookCard(ref, title, titleJp, subtitle = authors.joinToString { it.name }, tags = keywords, total = toc.count { it.chapterId != null }, translated = maxOf(gpt, sakura, youdao), favored = favored, updateAt = lastUpdatedAt, translations = mapOf("gpt" to gpt, "sakura" to sakura, "youdao" to youdao), authors = authors.map { it.name }, titleLanguage = translatedTitleLanguage(titleZh), novelType = type, attentions = attentions, totalCharacters = totalCharacters?.takeIf { it >= 0 })
     fun card(ref: BookRef, account: String?): BookCard {
         val chapters = toc.filter { it.chapterId != null }
         return card(ref).copy(cloudReading = account?.let {
@@ -86,3 +86,9 @@ internal fun String.webIllustrationUrl(): String? {
 
 internal val Chapter.hasWebIllustration: Boolean
     get() = paragraphs.any { it.webIllustrationUrl() != null }
+
+internal val Chapter.headingLanguage get() = when {
+    localContent != null -> null
+    titleZh.isNullOrBlank() -> FontLanguage.Japanese
+    else -> FontLanguage.Chinese
+}

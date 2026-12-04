@@ -1,7 +1,8 @@
 package cc.novelia.app.reader
 
 import cc.novelia.app.data.model.ReaderSettings
-import cc.novelia.app.data.model.fontLabel
+import cc.novelia.app.data.model.readingFonts
+import cc.novelia.app.data.model.summary
 import cc.novelia.app.data.model.activeBrightness
 
 internal data class ReaderSettingDifference(val label: String, val book: String, val default: String)
@@ -11,7 +12,7 @@ internal fun readerSettingsDifferences(book: ReaderSettings, defaults: ReaderSet
     fun ReaderSettings.values(): Map<String, String> = linkedMapOf(
         "显示语言" to when(mode) { "jp" -> "日文"; "zh-jp" -> "中日"; "jp-zh" -> "日中"; else -> "中文" },
         "译文优先顺序" to engines.joinToString(" → "), "并列展示译文" to parallel.label(),
-        "阅读字体" to fontLabel,
+        "阅读字体" to readingFonts.summary("跟随界面"),
         "字号" to (typographyDp?.let { "${it.fontSize} dp" } ?: "$fontSize sp"),
         "行距" to (typographyDp?.let { "${it.lineSpacing} dp" } ?: "$lineHeight 倍"),
         "字距" to (typographyDp?.let { "${it.letterSpacing} dp" } ?: "$letterSpacing em"), "段距" to "$resolvedParagraphSpacing dp",

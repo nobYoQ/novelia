@@ -141,7 +141,7 @@ object WebDavProjection {
 
     private fun withoutNightFonts(value: JsonObject): JsonObject = JsonObject(value.filterNot { (field, child) -> field == "typographyDp" && child == JsonNull }.mapValues { (field, child) ->
         when {
-            field == "nightPreset" && child is JsonObject -> JsonObject(child.filter { (key, item) -> key !in setOf("fontFamily", "customFont") && !(key == "typographyDp" && item == JsonNull) })
+            field == "nightPreset" && child is JsonObject -> JsonObject(child.filter { (key, item) -> key !in setOf("fontFamily", "customFont", "languageFonts") && !(key == "typographyDp" && item == JsonNull) })
             field in setOf("beforeEInk", "eInkPreferences") && child is JsonObject -> withoutNightFonts(child)
             else -> child
         }
@@ -152,7 +152,7 @@ object WebDavProjection {
         return JsonObject(compatible.mapValues { (field, child) ->
         when {
             field == "nightPreset" && child is JsonObject -> JsonObject(withLocalNightFonts(local[field] as? JsonObject ?: JsonObject(emptyMap()), child) +
-                (local[field] as? JsonObject).orEmpty().filterKeys { it in setOf("fontFamily", "customFont") })
+                (local[field] as? JsonObject).orEmpty().filterKeys { it in setOf("fontFamily", "customFont", "languageFonts") })
             field in setOf("beforeEInk", "eInkPreferences") && child is JsonObject ->
                 withLocalNightFonts(local[field] as? JsonObject ?: local, child)
             else -> child
@@ -307,7 +307,7 @@ object WebDavProjection {
                 if(field in setOf("beforeEInk", "eInkPreferences") && value is JsonObject) {
                     val previous = (encodedLocal[field] as? JsonObject).orEmpty()
                     val fontSource = previous.takeIf { it["fontFamily"] != null && it["fontFamily"] != JsonNull } ?: encodedLocal
-                    val localFont = fontSource.filterKeys { it == "fontFamily" || it == "customFont" }
+                    val localFont = fontSource.filterKeys { it in setOf("fontFamily", "customFont", "languageFonts") }
                     JsonObject(previous + value.filterKeys { it in WebDavSchema.readerModeFields } + localFont)
                 } else value
             }

@@ -1,5 +1,6 @@
 package cc.novelia.app.files.epub
 
+import cc.novelia.app.data.model.FontLanguage
 import cc.novelia.app.data.model.LocalBilingualGroup
 import cc.novelia.app.data.model.EpubLinkTarget
 import cc.novelia.app.data.model.LocalChapter
@@ -12,7 +13,7 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import org.jsoup.select.NodeVisitor
 
-internal const val EPUB_CONTENT_VERSION = 6
+internal const val EPUB_CONTENT_VERSION = 7
 private val epubBlocks = setOf("h1", "h2", "h3", "h4", "p", "li", "blockquote", "pre", "div", "section", "br")
 private val epubBlocksWithTableCells = epubBlocks + setOf("td", "th")
 private val opacityStyle = Regex("(?:^|;)\\s*opacity\\s*:\\s*(0?\\.\\d+|1(?:\\.0+)?)\\s*(?:!important\\s*)?(?:;|$)", RegexOption.IGNORE_CASE)
@@ -35,6 +36,8 @@ internal fun parseEpubChapter(
     val notes = linkedMapOf<String, String>()
     val links = linkedMapOf<String, EpubLinkTarget>()
     val anchors = linkedMapOf<String, Int>()
+    val languages = mutableMapOf<Int, FontLanguage>()
+    var language: FontLanguage? = null
     val imageDescriptions = linkedMapOf<Int, String>()
     val pendingAnchors = linkedSetOf<String>()
     var noteCharacters = 0
@@ -57,6 +60,7 @@ internal fun parseEpubChapter(
             placeAnchors(paragraphs.size)
             onText(text)
             if (marks.isNotEmpty()) inline[paragraphs.size] = marks
+            language?.let { languages[paragraphs.size] = it }
             paragraphs += text
             owners += owner
         }
@@ -64,12 +68,18 @@ internal fun parseEpubChapter(
         completed.clear()
         active.replaceAll { _, marks -> marks.map { it.copy(start = 0) } }
         owner = null
+        language = null
     }
     doc.body().traverse(object : NodeVisitor {
         override fun head(node: Node, depth: Int) {
             checkCancelled()
             when (node) {
                 is TextNode -> if (!node.isBlank || buffer.isNotEmpty()) {
+                    if (buffer.isBlank() && !node.isBlank) {
+                        language = generateSequence(node.parent() as? Element) { it.parent() }
+                            .map { it.attr("lang").ifBlank { it.attr("xml:lang") } }.firstOrNull { it.isNotBlank() }
+                            ?.substringBefore('-')?.let { code -> FontLanguage.entries.find { it.tag.equals(code, true) } }
+                    }
                     if (buffer.isEmpty()) owner = current
                     buffer.append(node.wholeText)
                 }
@@ -160,6 +170,6 @@ internal fun parseEpubChapter(
         used += all
     }
     val secondary = indices.filterKeys { it.opacity()?.let { opacity -> opacity < 1f } == true }.values.flatten()
-    return LocalChapter(id, title, paragraphs, LocalReadingContent(groups, secondary, inline, notes, links, anchors, imageDescriptions),
+    return LocalChapter(id, title, paragraphs, LocalReadingContent(groups, secondary, inline, notes, links, anchors, imageDescriptions, languages),
         EPUB_CONTENT_VERSION, downloadMode)
 }

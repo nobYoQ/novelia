@@ -141,6 +141,7 @@ fun legacyFolderId(name: String): String = if(name == DEFAULT_FOLDER) DEFAULT_FO
     // 三个书架分区共用本机的工具栏展开状态。
     val shelfControlsExpanded: Boolean = true,
     val squareCornerTargets: Set<SquareCornerTarget> = SquareCornerTarget.defaults,
+    val interfaceFonts: LanguageFonts = LanguageFonts(),
     val downloadConcurrency: Int = DEFAULT_DOWNLOAD_CONCURRENCY,
     val forumHistory: List<ForumHistoryEntry> = emptyList(),
 )

@@ -1,5 +1,6 @@
 package cc.novelia.app.reader
 
+import cc.novelia.app.data.model.FontLanguage
 import cc.novelia.app.data.model.InlineContent
 import cc.novelia.app.data.model.InlineKind
 import cc.novelia.app.data.model.ReaderSettings
@@ -38,7 +39,7 @@ internal fun prepareInlinePart(part: TextPart, settings: ReaderSettings, replace
     var marks = part.inline.filter { it.validFor(part.text) }.mapNotNull {
         it.copy(start = (it.start - leading).coerceIn(0, text.length), end = (it.end - leading).coerceIn(0, text.length)).takeIf { m -> m.validFor(text) }
     }
-    val prepared = if (settings.traditional && part.source != "日文" && !part.source.startsWith("原文")) {
+    val prepared = if (settings.traditional && part.language != FontLanguage.Japanese && part.language != FontLanguage.English && part.source != "日文" && !part.source.startsWith("原文")) {
         val result = StringBuilder()
         val convertedMarks = mutableListOf<InlineContent>()
         var start = 0
