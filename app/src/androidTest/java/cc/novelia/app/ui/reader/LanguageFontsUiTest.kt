@@ -5,6 +5,7 @@ import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +31,39 @@ import org.junit.Test
 
 class LanguageFontsUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun articleVersionBracketsUseTheSameEnglishFaceInTheTitleAndReader() {
+        val title = "[v0.4.4] Novelia-面向绿站的原生安卓app"
+        val fonts = LanguageFonts(chinese = FontChoice("serif"), english = FontChoice("monospace"))
+            .withStyle(FontLanguage.Chinese, FontAppearance.Bold)
+        val settings = ReaderSettings(mode = "zh", indent = false).withFonts(fonts)
+        var paged: Spanned? = null
+        compose.setContent {
+            NoveliaTheme("dark", interfaceFonts = fonts) {
+                AppText(title, Modifier.testTag("article-title"), style = MaterialTheme.typography.headlineMedium)
+                val faces = rememberReaderFont(settings)
+                val page = remember(faces) {
+                    val paragraph = ReadingParagraph(0, listOf(TextPart(title, "gpt")))
+                    measureEInkChapter(listOf(paragraph), settings, 600, 1000, Density(1f), faces = faces)
+                }
+                SideEffect { paged = page.layouts.getValue(0).text as Spanned }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("article-title").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val input = layouts.single().layoutInput
+        val text = requireNotNull(paged)
+        for (char in listOf('[', 'v', ']', '面')) {
+            val index = title.indexOf(char)
+            val expected = if (char == '面') Typeface.create(Typeface.SERIF, Typeface.BOLD) else Typeface.MONOSPACE
+            val span = input.text.spanStyles.last { index in it.start until it.end }.item
+            val actual = input.fontFamilyResolver.resolve(span.fontFamily, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value
+            assertEquals(char.toString(), expected, actual)
+            val paint = TextPaint()
+            text.getSpans(index, index + 1, MetricAffectingSpan::class.java).forEach { it.updateMeasureState(paint) }
+            assertEquals(char.toString(), expected, paint.typeface)
+        }
+    }
 
     @Test fun fontPanelStylesReachComposeAndNativeTextAndPreserveInlineEmphasis() {
         var ui by mutableStateOf(LanguageFonts())

@@ -44,6 +44,29 @@ class LanguageFontsTest {
         assertEquals(FontLanguage.Chinese, fontRuns("京都", FontLanguage.Chinese).single().language)
     }
 
+    @Test fun pairedBracketsFollowTheirContentsAcrossLanguageBoundaries() {
+        val title = "[v0.4.4] Novelia-面向绿站的原生安卓app"
+        assertEquals(listOf("[v0.4.4] Novelia-" to FontLanguage.English, "面向绿站的原生安卓" to FontLanguage.Chinese,
+            "app" to FontLanguage.English), fontRuns(title).map { title.substring(it.start, it.end) to it.language })
+
+        fun check(text: String, expected: List<FontLanguage>, display: FontLanguage? = null) {
+            val runs = fontRuns(text, cjkDisplayLanguage = display)
+            val delimiters = text.indices.filter { text[it] in "()[]{}（）" }
+            assertEquals(text, expected, delimiters.map { i -> runs.single { i in it.start until it.end }.language })
+        }
+        val en = FontLanguage.English
+        val zh = FontLanguage.Chinese
+        val ja = FontLanguage.Japanese
+        check("A(𠮷[42]文)", listOf(zh, en, en, zh))
+        check("中文[ ({42}) ]", List(6) { en })
+        check("中文[ かな ]", listOf(ja, ja))
+        check("中文[ かな ]", listOf(zh, zh), display = zh)
+        check("A（ABC）", listOf(zh, zh))
+        check("A[] 字[！]", listOf(en, en, zh, zh))
+        check("中文[v0\n]", listOf(zh, zh))
+        check("中[v0)}", listOf(zh, en, en))
+    }
+
     @Test fun chineseReviewsOnlyUseJapaneseForRecognizableJapaneseWords() {
         val before = "死也永远是好朋友（物理）：超时空辉夜姬同人，"
         val after = "，最新章感觉总算要开始重力展开了（？）"

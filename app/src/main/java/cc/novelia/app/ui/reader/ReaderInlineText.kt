@@ -2,7 +2,6 @@
 package cc.novelia.app.ui.reader
 
 import cc.novelia.app.ui.theme.LanguageFontFaces
-import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -69,12 +68,12 @@ import kotlin.math.roundToInt
         val indent = settings.indentText
         val layout = remember(part, typography, indent, font, constraints.maxWidth, density.density) {
             val text = SpannableStringBuilder(indent + part.text)
-            font.applyTo(text, hint = part.fontLanguage, emphasis = Typeface.NORMAL)
             text.addReaderInline(part, indent.length, constraints.maxWidth, font)
+            font.applyTo(text, hint = part.fontLanguage)
             val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 textSize = with(density) { typography.partFontSize(part.secondary).dp.toPx() }
                 letterSpacing = typography.letterSpacing / typography.partFontSize(part.secondary)
-                typeface = font.chinese.typeface
+                typeface = font.baseTypeface
             }
             readerNativeLayout(text, paint, constraints.maxWidth, with(density) { typography.lineSpacing.dp.toPx() })
         }

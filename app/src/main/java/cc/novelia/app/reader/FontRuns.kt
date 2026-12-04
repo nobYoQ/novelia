@@ -15,19 +15,27 @@ internal data class FontRun(val start: Int, val end: Int, val language: FontLang
 internal fun fontRuns(text: CharSequence, hint: FontLanguage? = null, cjkDisplayLanguage: FontLanguage? = null): List<FontRun> = buildList {
     val base = cjkDisplayLanguage ?: hint ?: Chinese
     val japaneseWords = if (cjkDisplayLanguage == null && base == Chinese) japaneseWordOffsets(text) else null
+    fun letterLanguage(cp: Int, index: Int): FontLanguage? = when {
+        kana.contains(cp) -> cjkDisplayLanguage ?: Japanese
+        japaneseWords?.get(index) == true -> Japanese
+        cp in 48..57 || Character.UnicodeScript.of(cp) == Character.UnicodeScript.LATIN -> English
+        Character.isLetterOrDigit(cp) -> base
+        else -> null
+    }
+    val brackets = pairedAsciiBrackets(text, ::letterLanguage)
     var start = 0
     var current = base
     var index = 0
     while (index < text.length) {
         val cp = Character.codePointAt(text, index)
-        val language = when {
-            kana.contains(cp) -> cjkDisplayLanguage ?: Japanese
-            japaneseWords?.get(index) == true -> Japanese
-            cp in 48..57 || Character.UnicodeScript.of(cp) == Character.UnicodeScript.LATIN -> English
+        val bracket = brackets[index]
+        val language = bracket?.contentLanguage ?: letterLanguage(cp, index) ?: when {
             Character.getType(cp) in combiningTypes || cp == 0x200d -> current
             cp in 32..126 && current == English -> English
             else -> base
         }
+        // 空括号或只含标点时，右括号沿用左括号在正文中的字体。
+        if (bracket != null && bracket.contentLanguage == null) bracket.contentLanguage = language
         if (language != current) {
             if (index > start) add(FontRun(start, index, current))
             start = index
@@ -36,6 +44,42 @@ internal fun fontRuns(text: CharSequence, hint: FontLanguage? = null, cjkDisplay
         index += Character.charCount(cp)
     }
     if (start < index) add(FontRun(start, index, current))
+}
+
+private data class OpenBracket(val index: Int, val close: Char, var contentLanguage: FontLanguage? = null)
+private val asciiOpeners = charArrayOf('(', '[', '{')
+
+/** 一对半角括号共用内部首个字母或数字的语言；全角标点沿用段落语言。 */
+private inline fun pairedAsciiBrackets(text: CharSequence,
+    languageAt: (Int, Int) -> FontLanguage?): Map<Int, OpenBracket> {
+    var i = text.indexOfAny(asciiOpeners)
+    if (i < 0) return emptyMap()
+    val open = ArrayDeque<OpenBracket>()
+    val result = mutableMapOf<Int, OpenBracket>()
+    while (i < text.length) {
+        val cp = Character.codePointAt(text, i)
+        when (text[i]) {
+            '(' -> open.addLast(OpenBracket(i, ')'))
+            '[' -> open.addLast(OpenBracket(i, ']'))
+            '{' -> open.addLast(OpenBracket(i, '}'))
+            ')', ']', '}' -> {
+                val bracket = open.removeLastOrNull()
+                if (bracket?.close == text[i]) {
+                    result[bracket.index] = bracket
+                    result[i] = bracket
+                    val parent = open.lastOrNull()
+                    if (parent != null && parent.contentLanguage == null) parent.contentLanguage = bracket.contentLanguage
+                } else open.clear()
+            }
+            '\r', '\n' -> open.clear()
+            else -> {
+                val bracket = open.lastOrNull()
+                if (bracket != null && bracket.contentLanguage == null) bracket.contentLanguage = languageAt(cp, i)
+            }
+        }
+        i += Character.charCount(cp)
+    }
+    return result
 }
 
 private val combiningTypes = setOf(Character.NON_SPACING_MARK.toInt(), Character.COMBINING_SPACING_MARK.toInt(), Character.ENCLOSING_MARK.toInt())

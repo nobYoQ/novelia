@@ -133,7 +133,7 @@ import kotlinx.coroutines.launch
         catch(_: Exception) { feedback = "字体列表读取失败，请重新打开面板" }
         finally { loadingLibrary = false }
     }
-    val faces = rememberLanguageFaces(fonts, if (reader) LocalInterfaceFaces.current else null)
+    val faces = rememberLanguageFaces(fonts, if (reader) LocalInterfaceFaces.current else null, context)
     val font = faces[language]
     val picker = rememberOpenMultipleDocumentsPicker(DocumentPickerTypes.Fonts) { uris ->
         if(uris.isNotEmpty()) scope.launch {

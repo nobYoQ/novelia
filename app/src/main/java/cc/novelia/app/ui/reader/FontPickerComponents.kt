@@ -75,7 +75,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
             FontOptionRow(family, selected, enabled, { choose(candidate) }) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(READER_FONT_LABELS[index], style = MaterialTheme.typography.bodyLarge,
-                        fontFamily = ReaderFontStore.cached(context, candidate)?.let { FontFamily(it) })
+                        fontFamily = ReaderFontStore.cached(context, candidate)?.let { FontFamily(it.regular) })
                     if (default?.family == family) DefaultFontLabel()
                 }
             }

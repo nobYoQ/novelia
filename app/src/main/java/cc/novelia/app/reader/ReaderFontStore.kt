@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.update
 /** 导入先限流、校验，再原子安装；损坏文件不能替换当前字体。 */
 internal object ReaderFontStore {
     const val MAX_FONT_BYTES = 64L * 1024 * 1024
-    private val cache = LruCache<String, Typeface>(8)
+    private val cache = LruCache<String, LoadedReaderFont>(8)
     private val lock = Any()
     val revision = MutableStateFlow(0)
 
@@ -61,7 +61,7 @@ internal object ReaderFontStore {
             DataInputStream(temporary.inputStream()).use { it.readFully(signature) }
             require(signature.contentEquals(byteArrayOf(0, 1, 0, 0)) ||
                 signature.toString(Charsets.US_ASCII) in listOf("OTTO", "ttcf", "true")) { "请选择有效的 TTF、OTF 或 TTC 字体文件" }
-            val typeface = try { Typeface.createFromFile(temporary) }
+            val typeface = try { LoadedReaderFont.fromFile(temporary) }
                 catch(e: RuntimeException) { throw IllegalArgumentException("无法加载此字体，请选择有效的 TTF、OTF 或 TTC 文件", e) }
             val id = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             val font = ReaderCustomFont(id, name)
@@ -106,22 +106,22 @@ internal object ReaderFontStore {
         }
     }
 
-    fun cached(context: Context, choice: FontChoice): Typeface? = when (choice.family) {
-        "serif" -> Typeface.SERIF
-        "monospace" -> Typeface.MONOSPACE
-        "sans-serif" -> Typeface.SANS_SERIF
+    fun cached(context: Context, choice: FontChoice): LoadedReaderFont? = when (choice.family) {
+        "serif" -> LoadedReaderFont(Typeface.SERIF)
+        "monospace" -> LoadedReaderFont(Typeface.MONOSPACE)
+        "sans-serif" -> LoadedReaderFont(Typeface.SANS_SERIF)
         "custom" -> choice.custom?.takeIf { it.valid }?.let { cache.get(file(context, it).absolutePath) }
-        else -> Typeface.DEFAULT
+        else -> LoadedReaderFont(Typeface.DEFAULT)
     }
 
-    fun load(context: Context, choice: FontChoice): Typeface? = synchronized(lock) {
+    fun load(context: Context, choice: FontChoice): LoadedReaderFont? = synchronized(lock) {
         cached(context, choice) ?: choice.custom?.takeIf { it.valid }?.let {
             val source = file(context, it)
-            runCatching { Typeface.createFromFile(source) }.getOrNull()?.also { face -> cache.put(source.absolutePath, face) }
+            runCatching { LoadedReaderFont.fromFile(source) }.getOrNull()?.also { face -> cache.put(source.absolutePath, face) }
         }
     }
 
-    fun load(context: Context, settings: ReaderSettings) = load(context, FontChoice(settings.resolvedFontFamily, settings.customFont))
+    fun load(context: Context, settings: ReaderSettings) = load(context, FontChoice(settings.resolvedFontFamily, settings.customFont))?.regular
 
     private fun metadata(context: Context, font: ReaderCustomFont) = AtomicFile(File(directory(context), "${font.id}.json"))
     private fun writeMetadata(context: Context, font: ReaderCustomFont) {

@@ -21,7 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal data class FontFace(val typeface: Typeface, val available: Boolean = true, val loading: Boolean = false,
-    val appearance: FontAppearance = FontAppearance.Regular) {
+    val appearance: FontAppearance = FontAppearance.Regular, val boldTypeface: Typeface? = null) {
     val family by lazy { if (isSystemDefault) FontFamily.Default else composeFamily() }
     val isSystemDefault get() = typeface == Typeface.DEFAULT && appearance == FontAppearance.Regular
 
@@ -33,11 +33,12 @@ internal data class FontFace(val typeface: Typeface, val available: Boolean = tr
 @Composable internal fun rememberFontFace(choice: FontChoice, context: Context = LocalContext.current.applicationContext): FontFace {
     val revision by ReaderFontStore.revision.collectAsState()
     return key(context, choice, revision) {
-        val initial = remember { ReaderFontStore.cached(context, choice)?.let(::FontFace) ?: FontFace(Typeface.DEFAULT, loading = true) }
+        val initial = remember { ReaderFontStore.cached(context, choice)?.let { FontFace(it.regular, boldTypeface = it.bold) }
+            ?: FontFace(Typeface.DEFAULT, loading = true) }
         val face by produceState(initial, context) {
             if (initial.loading) {
                 val loaded = withContext(Dispatchers.IO) { ReaderFontStore.load(context, choice) }
-                value = FontFace(loaded ?: Typeface.DEFAULT, available = loaded != null)
+                value = FontFace(loaded?.regular ?: Typeface.DEFAULT, available = loaded != null, boldTypeface = loaded?.bold)
             }
         }
         face
@@ -52,6 +53,8 @@ internal data class LanguageFontFaces(val chinese: FontFace, val japanese: FontF
         FontLanguage.English -> english
     }
     val loading get() = chinese.loading || japanese.loading || english.loading
+    // 语言 span 会设置各自的固有字形。测量底稿不应把中文文件的粗斜体传给其他语言。
+    val baseTypeface get() = if (chinese.typeface.style == Typeface.NORMAL) chinese.typeface else Typeface.DEFAULT
     val systemOnly get() = chinese.isSystemDefault && japanese.isSystemDefault && english.isSystemDefault
 
     fun spanStyle(language: FontLanguage) = SpanStyle(fontFamily = if (systemOnly) null else this[language].family, localeList = locales.getValue(language))
@@ -96,7 +99,7 @@ private val locales = FontLanguage.entries.associateWith { LocaleList(Locale(it.
 private class LanguageTypefaceSpan(private val face: FontFace, language: FontLanguage, private val emphasis: Int?) : MetricAffectingSpan() {
     private val locale = java.util.Locale.forLanguageTag(language.tag)
     override fun updateMeasureState(paint: TextPaint) {
-        paint.typeface = face.nativeTypeface(emphasis ?: paint.typeface?.style ?: Typeface.NORMAL)
+        paint.typeface = face.nativeTypeface((emphasis ?: Typeface.NORMAL) or (paint.typeface?.style ?: Typeface.NORMAL))
         paint.textLocale = locale
     }
     override fun updateDrawState(paint: TextPaint) = updateMeasureState(paint)
@@ -105,10 +108,11 @@ private class LanguageTypefaceSpan(private val face: FontFace, language: FontLan
 internal val LocalInterfaceFonts = staticCompositionLocalOf { LanguageFonts() }
 internal val LocalInterfaceFaces = staticCompositionLocalOf { LanguageFontFaces.uniform(Typeface.DEFAULT) }
 
-@Composable internal fun rememberLanguageFaces(fonts: LanguageFonts, inherited: LanguageFontFaces? = null): LanguageFontFaces {
+@Composable internal fun rememberLanguageFaces(fonts: LanguageFonts, inherited: LanguageFontFaces? = null,
+    context: Context = LocalContext.current.applicationContext): LanguageFontFaces {
     @Composable fun face(language: FontLanguage): FontFace {
         val parent = inherited?.get(language)
-        val base = fonts[language]?.let { rememberFontFace(it) } ?: parent ?: remember { FontFace(Typeface.DEFAULT) }
+        val base = fonts[language]?.let { rememberFontFace(it, context) } ?: parent ?: remember { FontFace(Typeface.DEFAULT) }
         val appearance = fonts.styles?.get(language) ?: parent?.appearance ?: FontAppearance.Regular
         return base.withAppearance(appearance)
     }

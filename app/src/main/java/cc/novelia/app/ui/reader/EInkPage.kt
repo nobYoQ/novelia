@@ -194,7 +194,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
             textSize = with(density) { (typography.fontSize * 1.25f).dp.toPx() }
             letterSpacing = letterSpacingPx / textSize
             color = android.graphics.Color.BLACK
-            typeface = Typeface.create(faces.chinese.typeface, Typeface.BOLD)
+            typeface = Typeface.create(faces.baseTypeface, Typeface.BOLD)
         }
         val layout = readerNativeLayout(SpannableStringBuilder(heading).apply { faces.applyTo(this, hint = titleLanguage, emphasis = Typeface.BOLD) }, paint, width, lineSpacingPx)
         layouts[CHAPTER_HEADING_PARAGRAPH] = layout
@@ -220,8 +220,8 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
                 val bodyStart = text.length
                 text.append(part.text)
                 val styledPart = part.withInlinePreferences(settings)
-                faces.applyTo(text, partStart, text.length, part.fontLanguage, emphasis = Typeface.NORMAL)
                 text.addReaderInline(styledPart, bodyStart, width, faces)
+                faces.applyTo(text, partStart, text.length, part.fontLanguage)
                 if (part.secondary) {
                     text.setSpan(SecondaryOpacity(settings.secondaryAlpha), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     text.setSpan(ReaderTextSizeSpan(with(density) { typography.partFontSize(true).dp.toPx() }, letterSpacingPx), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -237,7 +237,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
                 textSize = with(density) { typography.fontSize.dp.toPx() }
                 letterSpacing = letterSpacingPx / textSize
                 color = android.graphics.Color.BLACK
-                typeface = faces.chinese.typeface
+                typeface = faces.baseTypeface
             }
             val layout = readerNativeLayout(text, paint, width, lineSpacingPx)
             layouts[index] = layout

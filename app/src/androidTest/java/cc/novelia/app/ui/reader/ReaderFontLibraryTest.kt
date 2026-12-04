@@ -20,6 +20,7 @@ import androidx.core.content.FileProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import cc.novelia.app.data.model.ReaderCustomFont
 import cc.novelia.app.data.model.FontLanguage
+import cc.novelia.app.data.model.FontChoice
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.reader.ReaderFontStore
 import cc.novelia.app.ui.saveTestScreenshot
@@ -114,10 +115,10 @@ class ReaderFontLibraryTest {
                     sample.performScrollTo().assertTextEquals(language.sample)
                     val layouts = mutableListOf<TextLayoutResult>()
                     sample.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                    val expected = ReaderFontStore.load(fixture.context, ReaderSettings(fontFamily = "custom", customFont = imported))!!
+                    val loaded = ReaderFontStore.load(fixture.context, FontChoice("custom", imported))!!
                     val input = layouts.single().layoutInput
                     val resolved = input.fontFamilyResolver.resolve(input.style.fontFamily, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value
-                    val styled = if (language == FontLanguage.English) android.graphics.Typeface.create(expected, android.graphics.Typeface.BOLD_ITALIC) else expected
+                    val styled = if (language == FontLanguage.English) android.graphics.Typeface.create(loaded.bold ?: loaded.regular, android.graphics.Typeface.BOLD_ITALIC) else loaded.regular
                     assertEquals(styled, resolved)
                     assertEquals(FontWeight.Normal, input.style.fontWeight)
                 }
