@@ -20,8 +20,14 @@ import cc.novelia.app.reader.fontRuns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal data class FontFace(val typeface: Typeface, val available: Boolean = true, val loading: Boolean = false) {
-    val family = FontFamily(typeface)
+internal data class FontFace(val typeface: Typeface, val available: Boolean = true, val loading: Boolean = false,
+    val appearance: FontAppearance = FontAppearance.Regular) {
+    val family by lazy { if (isSystemDefault) FontFamily.Default else composeFamily() }
+    val isSystemDefault get() = typeface == Typeface.DEFAULT && appearance == FontAppearance.Regular
+
+    @Composable fun withAppearance(style: FontAppearance): FontFace = remember(this, style) {
+        if (appearance == style) this else copy(appearance = style)
+    }
 }
 
 @Composable internal fun rememberFontFace(choice: FontChoice, context: Context = LocalContext.current.applicationContext): FontFace {
@@ -46,7 +52,7 @@ internal data class LanguageFontFaces(val chinese: FontFace, val japanese: FontF
         FontLanguage.English -> english
     }
     val loading get() = chinese.loading || japanese.loading || english.loading
-    val systemOnly get() = chinese.typeface == Typeface.DEFAULT && japanese.typeface == Typeface.DEFAULT && english.typeface == Typeface.DEFAULT
+    val systemOnly get() = chinese.isSystemDefault && japanese.isSystemDefault && english.isSystemDefault
 
     fun spanStyle(language: FontLanguage) = SpanStyle(fontFamily = if (systemOnly) null else this[language].family, localeList = locales.getValue(language))
 
@@ -71,11 +77,12 @@ internal data class LanguageFontFaces(val chinese: FontFace, val japanese: FontF
         return result.toAnnotatedString()
     }
 
-    fun applyTo(text: Spannable, start: Int = 0, end: Int = text.length, hint: FontLanguage? = null) {
+    fun applyTo(text: Spannable, start: Int = 0, end: Int = text.length, hint: FontLanguage? = null,
+        emphasis: Int? = null) {
         val fragment = if (start == 0 && end == text.length) text else text.subSequence(start, end)
         for (run in runs(fragment, hint)) {
             val span = if (systemOnly) LocaleSpan(java.util.Locale.forLanguageTag(run.language.tag))
-                else LanguageTypefaceSpan(this[run.language].typeface, run.language)
+                else LanguageTypefaceSpan(this[run.language], run.language, emphasis)
             text.setSpan(span, start + run.start, start + run.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
@@ -86,10 +93,10 @@ internal data class LanguageFontFaces(val chinese: FontFace, val japanese: FontF
 }
 
 private val locales = FontLanguage.entries.associateWith { LocaleList(Locale(it.tag)) }
-private class LanguageTypefaceSpan(private val face: Typeface, language: FontLanguage) : MetricAffectingSpan() {
+private class LanguageTypefaceSpan(private val face: FontFace, language: FontLanguage, private val emphasis: Int?) : MetricAffectingSpan() {
     private val locale = java.util.Locale.forLanguageTag(language.tag)
     override fun updateMeasureState(paint: TextPaint) {
-        paint.typeface = Typeface.create(face, paint.typeface?.style ?: Typeface.NORMAL)
+        paint.typeface = face.nativeTypeface(emphasis ?: paint.typeface?.style ?: Typeface.NORMAL)
         paint.textLocale = locale
     }
     override fun updateDrawState(paint: TextPaint) = updateMeasureState(paint)
@@ -99,7 +106,11 @@ internal val LocalInterfaceFonts = staticCompositionLocalOf { LanguageFonts() }
 internal val LocalInterfaceFaces = staticCompositionLocalOf { LanguageFontFaces.uniform(Typeface.DEFAULT) }
 
 @Composable internal fun rememberLanguageFaces(fonts: LanguageFonts, inherited: LanguageFontFaces? = null): LanguageFontFaces {
-    @Composable fun face(language: FontLanguage): FontFace =
-        fonts[language]?.let { rememberFontFace(it) } ?: inherited?.get(language) ?: remember { FontFace(Typeface.DEFAULT) }
+    @Composable fun face(language: FontLanguage): FontFace {
+        val parent = inherited?.get(language)
+        val base = fonts[language]?.let { rememberFontFace(it) } ?: parent ?: remember { FontFace(Typeface.DEFAULT) }
+        val appearance = fonts.styles?.get(language) ?: parent?.appearance ?: FontAppearance.Regular
+        return base.withAppearance(appearance)
+    }
     return LanguageFontFaces(face(FontLanguage.Chinese), face(FontLanguage.Japanese), face(FontLanguage.English))
 }

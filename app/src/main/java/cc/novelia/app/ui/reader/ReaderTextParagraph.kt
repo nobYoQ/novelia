@@ -87,7 +87,7 @@ import kotlin.math.roundToInt
                 lineHeight = (1f + typography.lineSpacing / typography.partFontSize(part.secondary)).em,
                 style = LocalTextStyle.current.copy(lineHeightStyle = ReaderLineHeightStyle),
                 letterSpacing = (typography.letterSpacing / typography.partFontSize(part.secondary)).em,
-                fontWeight = if(settings.weight) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = FontWeight.Normal,
                 fontFamily = fonts.chinese.family,
                 color = foreground.copy(alpha = if(part.secondary) settings.secondaryAlpha else 1f),
                 textDecoration = if(settings.underline && part.secondary) TextDecoration.Underline else null)

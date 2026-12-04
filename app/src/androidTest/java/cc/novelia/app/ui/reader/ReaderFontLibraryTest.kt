@@ -102,6 +102,10 @@ class ReaderFontLibraryTest {
             // 不切换当前字体，直接检查每一行实际渲染的字体，防止所有行误用当前字体。
             for(language in FontLanguage.entries) {
                 compose.onNodeWithTag("font-language-" + language.tag).performClick()
+                if (language == FontLanguage.English) {
+                    compose.onNodeWithTag("font-appearance").performScrollTo().performClick()
+                    compose.onNodeWithText("粗斜体").performClick()
+                }
                 compose.onNodeWithTag("reader-font-preview", useUnmergedTree = true).assertTextEquals(language.sample)
                 for(imported in fonts) {
                     val tag = "reader-font-sample-${language.tag}-${imported.id}"
@@ -113,7 +117,8 @@ class ReaderFontLibraryTest {
                     val expected = ReaderFontStore.load(fixture.context, ReaderSettings(fontFamily = "custom", customFont = imported))!!
                     val input = layouts.single().layoutInput
                     val resolved = input.fontFamilyResolver.resolve(input.style.fontFamily, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value
-                    assertEquals(expected, resolved)
+                    val styled = if (language == FontLanguage.English) android.graphics.Typeface.create(expected, android.graphics.Typeface.BOLD_ITALIC) else expected
+                    assertEquals(styled, resolved)
                     assertEquals(FontWeight.Normal, input.style.fontWeight)
                 }
             }

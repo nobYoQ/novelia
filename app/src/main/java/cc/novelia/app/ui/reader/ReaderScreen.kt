@@ -4,6 +4,7 @@ package cc.novelia.app.ui.reader
 import cc.novelia.app.data.model.headingLanguage
 import cc.novelia.app.data.model.FontLanguage
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import cc.novelia.app.sharing.ShareCard
 import cc.novelia.app.sharing.ShareCardDialog
 import cc.novelia.app.sharing.excerptCard
@@ -1034,7 +1035,7 @@ import kotlinx.serialization.encodeToString
                                 fontSize = with(density) { (settings.typographyDp!!.fontSize * 1.25f).dp.toSp() },
                                 lineHeight = (1f + settings.typographyDp!!.lineSpacing / (settings.typographyDp!!.fontSize * 1.25f)).em,
                                 letterSpacing = (settings.typographyDp!!.letterSpacing / (settings.typographyDp!!.fontSize * 1.25f)).em,
-                                color = foreground, fontFamily = readerFont.chinese.family)
+                                color = foreground, fontFamily = readerFont.chinese.family, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(12.dp))
                         }
                         Text(if(ref.isLocal) "本地小说" else (providers[ref.provider].orEmpty() + " · " + if(settings.mode == "jp") "日文原文" else "机翻阅读"), style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = .65f))

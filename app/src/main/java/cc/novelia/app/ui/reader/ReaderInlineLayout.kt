@@ -1,6 +1,7 @@
 package cc.novelia.app.ui.reader
 
 import cc.novelia.app.ui.theme.LanguageFontFaces
+import cc.novelia.app.ui.theme.nativeTypeface
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -74,7 +75,7 @@ internal class ReaderRubySpan(private val reading: String, private val maxWidth:
     private val rubyFace: Typeface? = null) : ReplacementSpan() {
     private fun rubyPaint(paint: Paint) = Paint(paint).apply {
         textSize = paint.textSize * .5f
-        if (rubyFace != null) typeface = Typeface.create(rubyFace, paint.typeface?.style ?: Typeface.NORMAL)
+        if (rubyFace != null) typeface = rubyFace
         isUnderlineText = false
         isStrikeThruText = false
     }
@@ -114,7 +115,8 @@ internal class ReaderRubySpan(private val reading: String, private val maxWidth:
 internal fun SpannableStringBuilder.addReaderInline(part: TextPart, offset: Int, width: Int,
     faces: LanguageFontFaces? = null) {
     var rubyEnd = -1
-    for (mark in part.inline.sortedWith(compareBy({ it.start }, { it.end }))) {
+    // 先放置原书强调，再让注音叠加这些强调；底文和注音可使用不同语言的基础字形。
+    for (mark in part.inline.sortedWith(compareBy({ it.kind == InlineKind.Ruby }, { it.start }, { it.end }))) {
         if (!mark.validFor(part.text)) continue
         val span = when (mark.kind) {
             InlineKind.Bold -> StyleSpan(Typeface.BOLD)
@@ -127,7 +129,9 @@ internal fun SpannableStringBuilder.addReaderInline(part: TextPart, offset: Int,
                 if (mark.start < rubyEnd || '\n' in part.text.substring(mark.start, mark.end)) continue
                 rubyEnd = mark.end
                 val rubyFace = faces?.let { fonts ->
-                    fonts.runs(mark.value, part.fontLanguage).firstOrNull()?.let { fonts[it.language].typeface }
+                    val emphasis = getSpans(offset + mark.start, offset + mark.start + 1, StyleSpan::class.java)
+                        .fold(Typeface.NORMAL) { style, span -> style or span.style }
+                    fonts.runs(mark.value, part.fontLanguage).firstOrNull()?.let { fonts[it.language].nativeTypeface(emphasis) }
                 }
                 ReaderRubySpan(mark.value, width, rubyFace)
             }

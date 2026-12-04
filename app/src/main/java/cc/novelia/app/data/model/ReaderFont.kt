@@ -33,8 +33,27 @@ enum class FontLanguage(val label: String, val tag: String, val sample: String) 
         else READER_FONT_LABELS.getOrElse(READER_FONT_FAMILIES.indexOf(family)) { "系统默认" }
 }
 
-/** 空项在阅读器中跟随界面，在界面中跟随系统。 */
-@Serializable data class LanguageFonts(val chinese: FontChoice? = null, val japanese: FontChoice? = null, val english: FontChoice? = null) {
+enum class FontAppearance(val label: String) {
+    Regular("常规"), Bold("粗体"), Italic("斜体"), BoldItalic("粗斜体")
+}
+
+/** 字体和字形可独立继承。空字形在阅读器中跟随界面，在界面中保留原有排版。 */
+@Serializable data class LanguageFontStyles(val chinese: FontAppearance? = null, val japanese: FontAppearance? = null,
+    val english: FontAppearance? = null) {
+    operator fun get(language: FontLanguage) = when (language) {
+        FontLanguage.Chinese -> chinese
+        FontLanguage.Japanese -> japanese
+        FontLanguage.English -> english
+    }
+    fun with(language: FontLanguage, style: FontAppearance?) = when (language) {
+        FontLanguage.Chinese -> copy(chinese = style)
+        FontLanguage.Japanese -> copy(japanese = style)
+        FontLanguage.English -> copy(english = style)
+    }
+}
+
+@Serializable data class LanguageFonts(val chinese: FontChoice? = null, val japanese: FontChoice? = null,
+    val english: FontChoice? = null, val styles: LanguageFontStyles? = null) {
     val valid get() = FontLanguage.entries.all { this[it]?.valid != false }
     operator fun get(language: FontLanguage) = when (language) {
         FontLanguage.Chinese -> chinese
@@ -46,21 +65,26 @@ enum class FontLanguage(val label: String, val tag: String, val sample: String) 
         FontLanguage.Japanese -> copy(japanese = choice)
         FontLanguage.English -> copy(english = choice)
     }
+    fun withStyle(language: FontLanguage, style: FontAppearance?) =
+        copy(styles = (styles ?: LanguageFontStyles()).with(language, style).takeUnless { it == LanguageFontStyles() })
 }
 
 val ReaderSettings.readingFonts: LanguageFonts get() {
-    languageFonts?.let { return it }
     val legacy = FontChoice(resolvedFontFamily, customFont.takeIf { resolvedFontFamily == "custom" }).takeIf { it.family != "system" }
-    return LanguageFonts(legacy, legacy, legacy)
+    val fonts = languageFonts ?: LanguageFonts(legacy, legacy, legacy)
+    return if (weight && fonts.styles == null) fonts.copy(styles = LanguageFontStyles(
+        FontAppearance.Bold, FontAppearance.Bold, FontAppearance.Bold)) else fonts
 }
 
 fun ReaderSettings.withFonts(fonts: LanguageFonts): ReaderSettings {
     val primary = fonts.chinese ?: FontChoice()
-    return copy(languageFonts = fonts, fontFamily = primary.family, customFont = primary.custom)
+    return copy(languageFonts = fonts, fontFamily = primary.family, customFont = primary.custom, weight = false)
 }
 
 fun LanguageFonts.summary(inherited: String): String {
-    val labels = FontLanguage.entries.map { this[it]?.label ?: inherited }
+    val labels = FontLanguage.entries.map { lang ->
+        listOfNotNull(this[lang]?.label ?: inherited, styles?.get(lang)?.label).joinToString(" · ")
+    }
     return if (labels.distinct().size == 1) labels.first()
         else FontLanguage.entries.joinToString(" · ") { it.label + " " + labels[it.ordinal] }
 }

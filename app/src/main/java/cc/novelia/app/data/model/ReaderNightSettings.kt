@@ -70,7 +70,11 @@ fun ReaderSettings.readingAppearance(): ReaderSettings {
     return copy(theme = preset.theme, monochrome = false, customColors = preset.customColors,
         fontSize = preset.fontSize ?: fontSize, lineHeight = preset.lineHeight ?: (lineHeight + .1f).coerceAtMost(4f),
         paragraphSpacing = preset.paragraphSpacing ?: paragraphSpacing, letterSpacing = preset.letterSpacing,
-        languageFonts = if (preset.fontFamily != null || preset.languageFonts != null) preset.languageFonts else languageFonts,
+        languageFonts = when {
+            preset.fontFamily != null || preset.languageFonts != null -> preset.languageFonts
+            preset.weight -> languageFonts?.copy(styles = null) // 旧夜间预设独立加粗，字体文件仍沿用普通配置。
+            else -> languageFonts
+        },
         weight = preset.weight, fontFamily = preset.fontFamily ?: fontFamily,
         customFont = if (preset.fontFamily == null) customFont else preset.customFont,
         secondaryAlpha = preset.secondaryAlpha, toolbarTransparency = preset.toolbarTransparency,

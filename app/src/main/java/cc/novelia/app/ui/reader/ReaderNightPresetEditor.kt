@@ -122,17 +122,17 @@ internal fun ReaderSettings.editableNightTheme(): ReaderSettings {
                                 }
                                 else -> {
                                     EditorHeading("字体与字号")
-                                    TogglePreference("沿用普通字体", "关闭后单独选择夜间字体", draft.nightPreset.fontFamily == null) {
+                                    val inheritFont = draft.nightPreset.fontFamily == null && draft.nightPreset.languageFonts == null && !draft.nightPreset.weight
+                                    TogglePreference("沿用普通字体", "关闭后可单独选择夜间字体和字形", inheritFont) {
                                         draft = draft.copy(nightPreset = draft.nightPreset.copy(fontFamily = if(it) null else shown.fontFamily,
-                                            languageFonts = if(it) null else shown.readingFonts, customFont = if(it) null else shown.customFont))
+                                            languageFonts = if(it) null else shown.readingFonts, customFont = if(it) null else shown.customFont, weight = false))
                                     }
-                                    if(draft.nightPreset.fontFamily != null) ReaderFontPreference(shown, null, ::edit)
+                                    if(!inheritFont) ReaderFontPreference(shown, null, ::edit)
                                     TogglePreference("沿用普通字号", "当前普通字号为 ${formatReaderDp(draft.typographyDp!!.fontSize)} dp", nightTypography.fontSize == null) {
                                         draft = draft.copy(nightPreset = draft.nightPreset.copy(typographyDp = nightTypography.copy(fontSize = if(it) null else typography.fontSize)))
                                     }
                                     if(nightTypography.fontSize != null) ReaderSlider("夜间字号 ${formatReaderDp(typography.fontSize)} dp", typography.fontSize, ReaderTypographyDp.FONT_SIZE_RANGE,
                                         modifier = Modifier.testTag("night-font-size"), eInkStep = 1f, eInkCoarseStep = 10f) { edit(shown.copy(typographyDp = typography.copy(fontSize = it))) }
-                                    TogglePreference("加粗文字", "内置预设使用正常字重，保持较柔和的观感", shown.weight) { edit(shown.copy(weight = it)) }
                                     EditorHeading("行距与字距")
                                     TogglePreference("跟随普通行距", "当前行距为 ${formatReaderDp(typography.lineSpacing)} dp", nightTypography.lineSpacing == null) {
                                         draft = draft.copy(nightPreset = draft.nightPreset.copy(typographyDp = nightTypography.copy(lineSpacing = if(it) null else typography.lineSpacing)))
@@ -211,7 +211,7 @@ internal fun ReaderSettings.editableNightTheme(): ReaderSettings {
                 withStyle(SpanStyle(color = colors.foreground.copy(alpha = settings.secondaryAlpha))) { append("辅文本：把光线放柔。") }
             }, Modifier.padding(14.dp),
                 fontFamily = rememberReaderFont(settings).chinese.family, fontSize = with(density) { typography.fontSize.dp.toSp() },
-                fontWeight = if(settings.weight) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = FontWeight.Normal,
                 lineHeight = (1f + typography.lineSpacing / typography.fontSize).em,
                 style = LocalTextStyle.current.copy(lineHeightStyle = ReaderLineHeightStyle), letterSpacing = (typography.letterSpacing / typography.fontSize).em,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)

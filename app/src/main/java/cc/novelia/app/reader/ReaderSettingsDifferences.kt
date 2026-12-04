@@ -16,7 +16,7 @@ internal fun readerSettingsDifferences(book: ReaderSettings, defaults: ReaderSet
         "字号" to (typographyDp?.let { "${it.fontSize} dp" } ?: "$fontSize sp"),
         "行距" to (typographyDp?.let { "${it.lineSpacing} dp" } ?: "$lineHeight 倍"),
         "字距" to (typographyDp?.let { "${it.letterSpacing} dp" } ?: "$letterSpacing em"), "段距" to "$resolvedParagraphSpacing dp",
-        "加粗文字" to weight.label(), "内容宽度" to "$width dp", "首行缩进" to "$resolvedIndentSize 格",
+        "内容宽度" to "$width dp", "首行缩进" to "$resolvedIndentSize 格",
         "左右页边距" to "$resolvedHorizontalMargin dp", "上下页边距" to "$resolvedVerticalMargin dp",
         "宽屏目录" to showWideToc.label(),
         "宽屏双页" to horizontalDualPage.label(),

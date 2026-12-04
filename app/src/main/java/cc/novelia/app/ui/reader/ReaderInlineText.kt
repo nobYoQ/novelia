@@ -67,14 +67,14 @@ import kotlin.math.roundToInt
     val latestLayout by rememberUpdatedState(onLayout)
     BoxWithConstraints(Modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInParent().y.roundToInt() }) {
         val indent = settings.indentText
-        val layout = remember(part, typography, settings.weight, indent, font, constraints.maxWidth, density.density) {
+        val layout = remember(part, typography, indent, font, constraints.maxWidth, density.density) {
             val text = SpannableStringBuilder(indent + part.text)
-            font.applyTo(text, hint = part.fontLanguage)
+            font.applyTo(text, hint = part.fontLanguage, emphasis = Typeface.NORMAL)
             text.addReaderInline(part, indent.length, constraints.maxWidth, font)
             val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 textSize = with(density) { typography.partFontSize(part.secondary).dp.toPx() }
                 letterSpacing = typography.letterSpacing / typography.partFontSize(part.secondary)
-                typeface = Typeface.create(font.chinese.typeface, if (settings.weight) Typeface.BOLD else Typeface.NORMAL)
+                typeface = font.chinese.typeface
             }
             readerNativeLayout(text, paint, constraints.maxWidth, with(density) { typography.lineSpacing.dp.toPx() })
         }

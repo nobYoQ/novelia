@@ -13,6 +13,27 @@ class LanguageFontsTest {
     private val en = FontChoice("monospace")
     private val fonts = LanguageFonts(zh, ja, en)
 
+    @Test fun oldBoldMigratesWithoutFreezingFontFamiliesAndCanBeDisabledPerLanguage() {
+        val old = appJson.decodeFromString<ReaderSettings>("""{"weight":true,"languageFonts":{"japanese":{"family":"serif"}}}""")
+        val migrated = old.readingFonts
+        assertEquals(zh, migrated.japanese)
+        assertNull(migrated.chinese)
+        for (language in FontLanguage.entries) assertEquals(FontAppearance.Bold, migrated.styles?.get(language))
+        val edited = old.withFonts(migrated.withStyle(FontLanguage.Chinese, FontAppearance.Regular)
+            .withStyle(FontLanguage.English, FontAppearance.Italic))
+        assertFalse(edited.weight)
+        assertEquals(FontAppearance.Bold, edited.readingFonts.styles?.japanese)
+        assertEquals(edited.readingFonts, appJson.decodeFromString<ReaderSettings>(appJson.encodeToString(edited)).readingFonts)
+        assertEquals(edited.readingFonts, edited.withEInkMode(true).withEInkMode(false).readingFonts)
+        val night = edited.copy(nightReading = true)
+        val changed = night.withReadingAppearance(night.readingAppearance().withFonts(
+            edited.readingFonts.withStyle(FontLanguage.English, FontAppearance.BoldItalic)))
+        assertEquals(FontAppearance.BoldItalic, changed.readingAppearance().readingFonts.styles?.english)
+        assertEquals(FontAppearance.Italic, changed.copy(nightReading = false).readingFonts.styles?.english)
+        val oldNight = edited.copy(nightReading = true, nightPreset = ReaderNightPreset(weight = true))
+        assertEquals(FontAppearance.Bold, oldNight.readingAppearance().readingFonts.styles?.english)
+    }
+
     @Test fun mixedTextUsesSourceLanguageAndKeepsUtf16Offsets() {
         val text = "京都 Android 12。かな京都。𠮷é"
         fun fragments(hint: FontLanguage?) = fontRuns(text, hint).map { text.substring(it.start, it.end) to it.language }

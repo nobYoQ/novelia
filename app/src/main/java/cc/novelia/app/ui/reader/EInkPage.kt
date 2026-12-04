@@ -196,7 +196,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
             color = android.graphics.Color.BLACK
             typeface = Typeface.create(faces.chinese.typeface, Typeface.BOLD)
         }
-        val layout = readerNativeLayout(SpannableStringBuilder(heading).apply { faces.applyTo(this, hint = titleLanguage) }, paint, width, lineSpacingPx)
+        val layout = readerNativeLayout(SpannableStringBuilder(heading).apply { faces.applyTo(this, hint = titleLanguage, emphasis = Typeface.BOLD) }, paint, width, lineSpacingPx)
         layouts[CHAPTER_HEADING_PARAGRAPH] = layout
         for(line in 0 until layout.lineCount) {
             checkCancelled()
@@ -220,7 +220,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
                 val bodyStart = text.length
                 text.append(part.text)
                 val styledPart = part.withInlinePreferences(settings)
-                faces.applyTo(text, partStart, text.length, part.fontLanguage)
+                faces.applyTo(text, partStart, text.length, part.fontLanguage, emphasis = Typeface.NORMAL)
                 text.addReaderInline(styledPart, bodyStart, width, faces)
                 if (part.secondary) {
                     text.setSpan(SecondaryOpacity(settings.secondaryAlpha), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -237,7 +237,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
                 textSize = with(density) { typography.fontSize.dp.toPx() }
                 letterSpacing = letterSpacingPx / textSize
                 color = android.graphics.Color.BLACK
-                typeface = Typeface.create(faces.chinese.typeface, if (settings.weight) Typeface.BOLD else Typeface.NORMAL)
+                typeface = faces.chinese.typeface
             }
             val layout = readerNativeLayout(text, paint, width, lineSpacingPx)
             layouts[index] = layout
@@ -411,7 +411,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
         } else null
         val width = spread?.pageWidth ?: constraints.maxWidth.coerceAtLeast(1)
         val waitingForFoldPosition = trackFold && windowPosition == null
-        val typography = listOf(settings.readerTypography(density), settings.paragraphSpacing, settings.weight, settings.resolvedIndentSize, settings.parallel, settings.underline, settings.secondaryAlpha, font, titleLanguage?.tag.orEmpty(),
+        val typography = listOf(settings.readerTypography(density), settings.paragraphSpacing, settings.resolvedIndentSize, settings.parallel, settings.underline, settings.secondaryAlpha, font, titleLanguage?.tag.orEmpty(),
             settings.showEpubRuby, settings.epubFootnotePopup, settings.showEpubStyles)
         val input = EInkMeasureInput(paragraphs, chapterTitle, typography, width, height, density.density, density.fontScale, columns)
         val measured by produceState<EInkMeasurement?>(null, input, waitingForFoldPosition) {

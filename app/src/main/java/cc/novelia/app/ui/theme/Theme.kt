@@ -172,7 +172,7 @@ internal fun appColorScheme(monochrome: Boolean, preset: ThemePreset?, dark: Boo
                 bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 26.sp),
                 bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 22.sp)
             )
-            if (faces.chinese.typeface == android.graphics.Typeface.DEFAULT) base else base.withFamily(faces.chinese.family)
+            if (faces.chinese.isSystemDefault) base else base.withFamily(faces.chinese.family)
         }
         MaterialTheme(colorScheme = colors, shapes = if(SquareCornerTarget.Cards in activeCorners) SquareShapes else DefaultShapes, typography = typography) {
             AppInteractionMode(eInk, reducedMotion, content)

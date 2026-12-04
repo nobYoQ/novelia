@@ -121,7 +121,7 @@ private class RowMeasurement(val input: RowMeasureInput, val chapter: MeasuredEI
         } else Constraints.Infinity
         val height = if(constraints.hasBoundedHeight) (constraints.maxHeight - verticalPadding).coerceAtLeast(1) else Constraints.Infinity
         val gap = with(density) { settings.resolvedParagraphSpacing.dp.toPx() }.roundToInt()
-        val typography = listOf(settings.readerTypography(density), settings.paragraphSpacing, settings.weight,
+        val typography = listOf(settings.readerTypography(density), settings.paragraphSpacing,
             settings.resolvedIndentSize, settings.parallel, settings.underline, settings.secondaryAlpha, font, titleLanguage?.tag.orEmpty(),
             settings.showEpubRuby, settings.epubFootnotePopup, settings.showEpubStyles)
         val input = RowMeasureInput(paragraphs, chapterTitle, typography, width, height, density.density, density.fontScale)

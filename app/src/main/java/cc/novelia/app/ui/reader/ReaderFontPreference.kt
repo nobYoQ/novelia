@@ -62,19 +62,19 @@ import kotlinx.coroutines.launch
     var open by rememberSaveable { mutableStateOf(false) }
     ProfileMenuRow("界面字体", fonts.summary("系统默认"), Icons.Outlined.TextFields, { open = true },
         modifier = Modifier.testTag("interface-font-settings"))
-    if (open) FontDialog("界面字体", fonts, null, false, { open = false },
-        { lang, choice -> onChange(fonts.with(lang, choice)) }, null)
+    if (open) FontDialog("界面字体", fonts, null, false, { open = false }, onChange, null)
 }
 
 @Composable internal fun ReaderFontDialog(settings: ReaderSettings, defaults: ReaderSettings?, onDismiss: () -> Unit,
     onChange: (ReaderSettings) -> Unit) {
     FontDialog("阅读字体", settings.readingFonts, defaults?.readingFonts, true, onDismiss,
-        { lang, choice -> onChange(settings.withFonts(settings.readingFonts.with(lang, choice))) },
-        defaults?.let { { onChange(settings.copy(fontFamily = it.fontFamily, customFont = it.customFont, languageFonts = it.languageFonts)) } })
+        { onChange(settings.withFonts(it)) },
+        defaults?.let { { onChange(settings.copy(fontFamily = it.fontFamily, customFont = it.customFont,
+            languageFonts = it.languageFonts, weight = it.weight)) } })
 }
 
 @Composable private fun FontDialog(title: String, fonts: LanguageFonts, defaults: LanguageFonts?, reader: Boolean,
-    onDismiss: () -> Unit, onChange: (FontLanguage, FontChoice?) -> Unit, onReset: (() -> Unit)?) {
+    onDismiss: () -> Unit, onChange: (LanguageFonts) -> Unit, onReset: (() -> Unit)?) {
     var language by rememberSaveable { mutableStateOf(FontLanguage.Chinese) }
     val context = LocalContext.current.applicationContext
     AppDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -101,11 +101,13 @@ import kotlinx.coroutines.launch
 }
 
 @Composable private fun ColumnScope.ReaderFontOptions(context: Context, fonts: LanguageFonts, defaults: LanguageFonts?,
-    reader: Boolean, language: FontLanguage, select: (FontLanguage) -> Unit, onChange: (FontLanguage, FontChoice?) -> Unit,
+    reader: Boolean, language: FontLanguage, select: (FontLanguage) -> Unit, onChange: (LanguageFonts) -> Unit,
     onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val choice = fonts[language]
     val default = defaults?.get(language)
+    val appearance = fonts.styles?.get(language)
+    val defaultAppearance = defaults?.styles?.get(language)
     val current by rememberUpdatedState(fonts)
     val change by rememberUpdatedState(onChange)
     var importing by remember { mutableStateOf(false) }
@@ -144,7 +146,7 @@ import kotlinx.coroutines.launch
                     importProgress = "${index + 1}/${uris.size}"
                     try {
                         val imported = ReaderFontStore.importFont(context, uri)
-                        change(language, FontChoice("custom", imported))
+                        change(current.with(language, FontChoice("custom", imported)))
                         succeeded++
                     } catch(e: CancellationException) { throw e }
                     catch(e: Exception) { failures += e.message ?: "字体导入失败，请重试" }
@@ -158,7 +160,7 @@ import kotlinx.coroutines.launch
     val colors = MaterialTheme.colorScheme
     val enabled = !importing && !deleting
     val library = (importedFonts + listOfNotNull(choice?.custom?.takeIf { it.valid })).distinctBy { it.id }
-    fun choose(value: FontChoice?) { feedback = null; onChange(language, value) }
+    fun choose(value: FontChoice?) { feedback = null; onChange(fonts.with(language, value)) }
 
     FontLanguageTabs(language, enabled, select)
     key(language) {
@@ -167,9 +169,20 @@ import kotlinx.coroutines.launch
             FontSpecimen(language, font, label)
             if (!font.available) Text("字体在本机不可用，暂用系统字体。请重新导入。", style = MaterialTheme.typography.bodySmall,
                 color = colors.error, modifier = Modifier.padding(top = 8.dp))
+            val styles = if (reader) listOf(null) + FontAppearance.entries else FontAppearance.entries
+            PanelChoiceRow("字形", styles.map { it?.label ?: "跟随界面" },
+                styles.indexOf(appearance ?: if (reader) null else FontAppearance.Regular),
+                modifier = Modifier.testTag("font-appearance"), enabled = enabled) { index ->
+                feedback = null
+                onChange(fonts.withStyle(language, styles[index]))
+            }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                 FontSectionTitle("内置字体", Modifier.weight(1f))
-                if (defaults != null && choice != default) AppTextButton(onClick = { choose(default) }, enabled = enabled) {
+                if (defaults != null && (choice != default || appearance != defaultAppearance)) AppTextButton(onClick = {
+                    feedback = null
+                    val restored = fonts.with(language, default)
+                    onChange(if (appearance == defaultAppearance) restored else restored.withStyle(language, defaultAppearance))
+                }, enabled = enabled) {
                     Text("恢复本语言默认")
                 }
             }
@@ -182,7 +195,7 @@ import kotlinx.coroutines.launch
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             for (imported in library) key(imported.id) {
                 val candidate = FontChoice("custom", imported)
-                ImportedFontRow(imported, language, rememberFontFace(candidate, context), choice?.family == "custom" && choice.custom?.id == imported.id,
+                ImportedFontRow(imported, language, rememberFontFace(candidate, context).withAppearance(font.appearance), choice?.family == "custom" && choice.custom?.id == imported.id,
                     default?.family == "custom" && default.custom?.id == imported.id, enabled, { choose(candidate) },
                     { deleteError = null; pendingDelete = imported })
             }
@@ -215,7 +228,7 @@ import kotlinx.coroutines.launch
                     deleteError = null
                     try {
                         ReaderFontStore.remove(context, removing)
-                        if (current[language]?.custom?.id == removing.id) change(language, FontChoice())
+                        if (current[language]?.custom?.id == removing.id) change(current.with(language, FontChoice()))
                         importedFonts = importedFonts.filterNot { it.id == removing.id }
                         pendingDelete = null
                         feedback = "字体已删除"
