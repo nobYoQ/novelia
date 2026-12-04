@@ -2,7 +2,6 @@ package cc.novelia.app.ui.settings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -69,7 +68,7 @@ import kotlinx.coroutines.withContext
                     AppIconButton(onClick = { search("") }) { Icon(Icons.Outlined.Close, "清空搜索") }
                 }),
                 singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+                onKeyboardAction = { focus.clearFocus() })
             ProfileDetailList(Modifier.weight(1f), state = listState) {
                 failure?.let { message -> item {
                     ProfileEmptyState("无法读取缓存", message, Icons.Outlined.ErrorOutline, "重试") { retry++ }

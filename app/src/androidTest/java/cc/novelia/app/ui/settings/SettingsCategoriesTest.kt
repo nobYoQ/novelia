@@ -116,6 +116,21 @@ class SettingsCategoriesTest {
         }
     }
 
+    @Test fun inputMotionSwitchUpdatesThePreference() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
+        runBlocking { app.initialization.await() }
+        val original = app.store.state.value.textInputMotion
+        try {
+            compose.setContent { NoveliaTheme("light") {
+                SettingsScreen(AppController(app, rememberNavController(), rememberCoroutineScope(), remember { SnackbarHostState() }), "APPEARANCE")
+            } }
+            option("输入框文字动效").performClick()
+            compose.runOnIdle { assertEquals(!original, app.store.state.value.textInputMotion) }
+        } finally {
+            app.store.update { it.copy(textInputMotion = original) }
+        }
+    }
+
     @Test fun automaticReadingSettingPreservesLegacyProtectionAndOffersExplicitBatchRestore() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
         runBlocking { app.initialization.await() }

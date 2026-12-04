@@ -1,5 +1,7 @@
 package cc.novelia.app.ui.discover
 
+import androidx.compose.foundation.text.input.TextFieldState
+
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -125,14 +127,14 @@ class DiscoverSwipeTest {
     }
 
     @Test fun completingASwipeEndsSearchEditingAndKeepsTheUnsubmittedDraft() {
-        var draft by mutableStateOf("魔法")
+        val draft = TextFieldState("魔法")
         var editing by mutableStateOf(false)
         var searches = 0
         compose.setContent {
             MaterialTheme {
                 val pager = rememberPagerState { 3 }
                 val select = rememberDiscoverNavigation(pager) { editing = false }
-                DiscoverSearchLayout(draft, "魔法", editing, { draft = it }, { editing = it }, { searches++ }) {
+                DiscoverSearchLayout(draft, "魔法", editing, { editing = it }, { searches++ }) {
                     DiscoverPager(pager, select) { section -> TestResults(section) }
                 }
             }

@@ -3,7 +3,7 @@ package cc.novelia.app.ui.account
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -20,8 +20,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.network.SourceSelection
 import cc.novelia.app.data.sync.CloudSyncWorker
@@ -162,16 +160,16 @@ private enum class LoginMode { LOGIN, REGISTER, RESET_PASSWORD }
         }) {
             if(restoring) LoginStatus("正在恢复登录状态…", loading = true)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                val next = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Next) })
+                val next = KeyboardActionHandler { focusManager.moveFocus(FocusDirection.Next) }
                 if(!resetting) LoginField(username, { username = it }, if(register) "用户名" else "用户名或邮箱",
                     Icons.Outlined.PersonOutline, "login-username", enabled, first = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), keyboardActions = next)
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), onKeyboardAction = next)
                 LoginField(password, { password = it }, if(resetting) "新密码" else "密码",
                     Icons.Outlined.Lock, "login-password", enabled, first = resetting, last = !register && !resetting,
-                    visualTransformation = if(passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    obscurePassword = !passwordVisible,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password,
                         imeAction = if(register || resetting) ImeAction.Next else ImeAction.Done),
-                    keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Next) }, onDone = { submit() }),
+                    onKeyboardAction = if (register || resetting) next else KeyboardActionHandler { submit() },
                     trailingIcon = {
                         AppIconButton(onClick = { passwordVisible = !passwordVisible }, enabled = enabled) {
                             Icon(if(passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
@@ -180,12 +178,12 @@ private enum class LoginMode { LOGIN, REGISTER, RESET_PASSWORD }
                     })
                 if(register || resetting) {
                     LoginField(email, { email = it }, "邮箱", Icons.Outlined.AlternateEmail, "login-email", enabled,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), keyboardActions = next)
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), onKeyboardAction = next)
                     LoginField(otp, { otp = it }, if(resetting) "邮箱验证码（26 位字符）" else "邮箱验证码（6 位数字）",
                         Icons.Outlined.MarkEmailRead, "login-otp", enabled, last = true,
                         keyboardOptions = KeyboardOptions(keyboardType = if(resetting) KeyboardType.Ascii else KeyboardType.Number,
                             autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { submit() }))
+                        onKeyboardAction = { submit() })
                 }
             }
             if(register || resetting) {

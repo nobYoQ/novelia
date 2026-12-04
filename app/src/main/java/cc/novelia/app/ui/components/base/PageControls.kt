@@ -4,7 +4,6 @@ package cc.novelia.app.ui.components.base
 import cc.novelia.app.ui.theme.DefaultShapes
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
@@ -112,7 +111,7 @@ internal fun paginationItems(page: Int, count: Int): List<Int?> {
                     placeholder = { Text("1–$total") }, isError = invalid,
                     supportingText = if (invalid) ({ Text("请输入 1–$total 的页码") }) else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { jump() }))
+                    onKeyboardAction = { jump() })
                 AppTextButton(onClick = { jump() }, enabled = target != null) { Text("跳转") }
             }
         }

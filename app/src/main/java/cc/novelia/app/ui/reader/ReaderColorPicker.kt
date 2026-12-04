@@ -15,7 +15,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -192,7 +191,7 @@ private fun rgb(hue: Float, saturation: Float, brightness: Float): Long =
         supportingText = { Text("输入 6 位十六进制颜色，例如 #F4ECD8；# 可省略") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, capitalization = KeyboardCapitalization.Characters,
             autoCorrectEnabled = false, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { keyboard?.hide(); focusManager.clearFocus() }),
+        onKeyboardAction = { keyboard?.hide(); focusManager.clearFocus() },
         modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("reader-color-input"))
 }
 

@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -60,7 +62,7 @@ import kotlinx.coroutines.sync.withPermit
 
 @Composable fun DiscoverScreen(c: AppController, initialQuery: String, initialCategory: Int? = null,
     focusSearch: Boolean = false, onSearchFocused: () -> Unit = {}) {
-    var query by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
+    val queryField = key(initialQuery) { rememberTextFieldState(initialQuery) }
     var submitted by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
     var searchEditing by rememberSaveable(initialQuery) { mutableStateOf(false) }
     LaunchedEffect(focusSearch) {
@@ -104,7 +106,7 @@ import kotlinx.coroutines.sync.withPermit
     fun applyPreset(preset: SavedSearchPreset) {
         val state = c.store.state.value
         val value = (state.savedSearchPresets.firstOrNull { it.id == preset.id } ?: preset).normalized()
-        query = value.query; submitted = value.query; selectCategory(value.category)
+        queryField.setTextAndPlaceCursorAtEnd(value.query); submitted = value.query; selectCategory(value.category)
         searchEditing = false
         source = value.source; type = value.type; translate = value.translate; sort = value.sort
         webLevel = value.webLevel; wenkuLevel = value.wenkuLevel; resetPages(); searchRevision++
@@ -115,6 +117,7 @@ import kotlinx.coroutines.sync.withPermit
         if(value.category == 1) c.app.keywords.enqueueUsed(SearchExpression.tagsIn(value.query))
     }
     fun search() {
+        val query = queryField.text.toString()
         searchEditing = false
         c.store.rememberSearch(query)
         if(category != 2) c.app.keywords.enqueueUsed(SearchExpression.tagsIn(query))
@@ -136,7 +139,7 @@ import kotlinx.coroutines.sync.withPermit
         } else wenkuLevel = next.level
         resetPage(section)
     }
-    DiscoverSearchLayout(query, submitted, searchEditing, { query = it }, { searchEditing = it }, ::search,
+    DiscoverSearchLayout(queryField, submitted, searchEditing, { searchEditing = it }, ::search,
         actions = { if(category == 2) AppIconButton(onClick = { c.requireLogin { c.go("wenku-new") } }) { Icon(Icons.Outlined.Add, "新建文库条目") }; AppIconButton(onClick = { c.go("rank") }) { Icon(Icons.Outlined.Leaderboard, "排行榜") } }) { onPageTurn ->
         DiscoverPager(pager, selectCategory) { section ->
             val page = pageNumbers[section]
@@ -153,7 +156,7 @@ import kotlinx.coroutines.sync.withPermit
                                 item(key = "recent-searches", contentType = "searches") {
                                     Column(if(reducedMotion) Modifier else Modifier.animateItem(fadeInSpec = tween(AppMotion.Quick), placementSpec = tween(AppMotion.Standard), fadeOutSpec = tween(AppMotion.Exit))) {
                                         SectionTitle("最近搜索", "清空") { c.store.update { it.copy(recentSearches = emptyList()) } }
-                                        Row(Modifier.appHorizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { local.recentSearches.take(8).forEach { value -> AppActionChip(onClick = { query = value; search() }, label = { Text(value.take(20)) }) } }
+                                        Row(Modifier.appHorizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { local.recentSearches.take(8).forEach { value -> AppActionChip(onClick = { queryField.setTextAndPlaceCursorAtEnd(value); search() }, label = { Text(value.take(20)) }) } }
                                     }
                                 }
                             }
@@ -231,7 +234,7 @@ import kotlinx.coroutines.sync.withPermit
                             } else {
                                 EmptyState("没有找到匹配的作品", if(filterCount > 0) "先放宽筛选条件，搜索关键词会保留。" else if(submitted.isNotBlank()) "试试较短的关键词。" else "书源暂时没有返回作品。", Icons.Outlined.SearchOff,
                                     if(filterCount > 0) "放宽筛选" else if(submitted.isNotBlank()) "浏览全部作品" else "重新加载",
-                                    { if(filterCount > 0) applyFilters(section, DiscoverFilters()) else if(submitted.isNotBlank()) { query = ""; submitted = ""; resetPages() } else refresh() }, sticker = Sticker.Curious)
+                                    { if(filterCount > 0) applyFilters(section, DiscoverFilters()) else if(submitted.isNotBlank()) { queryField.setTextAndPlaceCursorAtEnd(""); submitted = ""; resetPages() } else refresh() }, sticker = Sticker.Curious)
                             }
                         }
                         if(section == 2) key(requestKey) {
@@ -267,8 +270,8 @@ import kotlinx.coroutines.sync.withPermit
     }
     if(assistantOpen) AppSheet(onDismissRequest = { assistantOpen = false }) {
         assistantState.SaveableStateProvider("discover-assistant") {
-            SearchAssistantPanel(query, keywords.entries, true, { assistantOpen = it },
-                onApply = { expression -> query = expression; search() },
+            SearchAssistantPanel(queryField.text.toString(), keywords.entries, true, { assistantOpen = it },
+                onApply = { expression -> queryField.setTextAndPlaceCursorAtEnd(expression); search() },
                 onSaveTranslation = c.app.keywords::setTranslation,
                 onHelp = { assistantOpen = false; c.go("article/${ForumLinks.TUTORIAL_ID}") },
                 persistenceError = keywordPersistenceError, categoryNames = keywords.categories,
@@ -287,7 +290,7 @@ import kotlinx.coroutines.sync.withPermit
             if(if(recent) searches.isEmpty() else local.savedSearchPresets.isEmpty()) Text(if(recent) "还没有搜索记录" else "还没有保存的搜索", Modifier.padding(20.dp),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if(recent) searches.forEach { value ->
-                MenuRow(value, "点击搜索", Icons.Outlined.History, { query = value; searchListOpen = ""; search() })
+                MenuRow(value, "点击搜索", Icons.Outlined.History, { queryField.setTextAndPlaceCursorAtEnd(value); searchListOpen = ""; search() })
             } else local.savedSearchPresets.forEach { value ->
                 MenuRow(value.name, value.summary(), Icons.Outlined.Bookmark,
                     { searchListOpen = ""; applyPreset(value) },

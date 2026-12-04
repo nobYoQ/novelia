@@ -9,6 +9,18 @@ import org.junit.Test
 class DiscoverLayoutSettingsTest {
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
+    @Test fun searchTextMotionDefaultsOnAndCanBeRestoredDisabled() {
+        val legacy = json.decodeFromString<LibraryState>("{}")
+        assertTrue(legacy.textInputMotion)
+        assertFalse(json.decodeFromString<LibraryState>("""{"discoverSearchTextMotion":false}""").textInputMotion)
+        assertFalse(json.decodeFromString<SettingsBackup>("""{"discoverSearchTextMotion":false}""").textInputMotion)
+        assertTrue(json.decodeFromString<SettingsBackup>("{}").textInputMotion)
+        val disabled = legacy.copy(textInputMotion = false)
+        assertFalse(json.decodeFromString<LibraryState>(json.encodeToString(disabled)).textInputMotion)
+        val backup = json.decodeFromString<SettingsBackup>(json.encodeToString(disabled.settingsBackup()))
+        assertFalse(backup.applyTo(legacy).textInputMotion)
+    }
+
     @Test fun oldSettingsDefaultToGridAndBothChoicesSurviveBackup() {
         assertTrue(json.decodeFromString<LibraryState>("{}").discoverWenkuGrid)
         assertTrue(json.decodeFromString<SettingsBackup>("{}").discoverWenkuGrid)

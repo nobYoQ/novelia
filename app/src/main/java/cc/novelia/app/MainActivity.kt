@@ -121,7 +121,7 @@ import kotlinx.coroutines.delay
 import cc.novelia.app.startup.StartupScreen
 
 private data class AppAppearance(val theme: String, val amoledBlack: Boolean, val squareCorners: Boolean, val squareCornerTargets: Set<SquareCornerTarget>,
-    val reducedMotion: Boolean, val eInk: Boolean, val eInkBooks: Set<String>,
+    val reducedMotion: Boolean, val textInputMotion: Boolean, val eInk: Boolean, val eInkBooks: Set<String>,
     val screenButtons: Boolean, val hideStatusBar: Boolean, val bookStatusBars: Map<String, Boolean>,
     val readerOrientation: String, val bookOrientations: Map<String, String>, val stickerPackId: String, val preset: ThemePreset?)
 
@@ -130,7 +130,7 @@ private data class AppAppearance(val theme: String, val amoledBlack: Boolean, va
 private suspend fun NavHostController.awaitResumedPage() {
     currentBackStackEntryFlow.flatMapLatest { it.lifecycle.currentStateFlow }.first { it == Lifecycle.State.RESUMED }
 }
-private fun LibraryState.appearance() = AppAppearance(theme, amoledBlack, squareCorners, squareCornerTargets, reducedMotion || reader.eInkMode, reader.eInkMode,
+private fun LibraryState.appearance() = AppAppearance(theme, amoledBlack, squareCorners, squareCornerTargets, reducedMotion || reader.eInkMode, textInputMotion, reader.eInkMode,
     bookSettings.filterValues { it.eInkMode }.keys, reader.showEInkScreenButtons, reader.hideStatusBar, bookSettings.mapValues { it.value.hideStatusBar },
     reader.resolvedOrientation, bookSettings.mapValues { it.value.resolvedOrientation }, stickerPackId, themePresets.active)
 
@@ -198,6 +198,7 @@ class MainActivity : ComponentActivity() {
                 val overlays = remember { AppOverlayRegistry() }
                 val edgeReader = remember { EdgeToolbarReaderState() }
                 CompositionLocalProvider(LocalBookSyncPresentation provides bookSync, LocalBookListPresentation provides bookList,
+                    cc.novelia.app.ui.components.base.LocalTextInputMotion provides appearance.textInputMotion,
                     LocalAppOverlayRegistry provides overlays, LocalEdgeToolbarReaderState provides edgeReader,
                     LocalStickerPack provides StickerPacks.resolve(appearance.stickerPackId, stickerPacks),
                     cc.novelia.app.ui.theme.LocalScreenPageButtons provides appearance.screenButtons) {

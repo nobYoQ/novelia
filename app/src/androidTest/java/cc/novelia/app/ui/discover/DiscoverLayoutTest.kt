@@ -2,6 +2,8 @@ package cc.novelia.app.ui.discover
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -146,7 +148,7 @@ class DiscoverLayoutTest {
         compose.setContent {
             AppInteractionMode(eInk = false, reducedMotion = reduced) {
                 MaterialTheme {
-                    DiscoverSearchLayout("", "", false, {}, {}, {}, actions = {
+                    DiscoverSearchLayout(rememberTextFieldState(), "", false, {}, {}, actions = {
                         if(wenku) IconButton(onClick = {}) { Text("新建") }
                         IconButton(onClick = {}) { Text("排行") }
                     }) { Box(Modifier.fillMaxSize()) }
@@ -168,7 +170,8 @@ class DiscoverLayoutTest {
         assertEquals(fullWidth, searchWidth())
         compose.mainClock.autoAdvance = true
     }
-    private var query by mutableStateOf("魔法")
+    private val queryField = TextFieldState("魔法")
+    private val query get() = queryField.text.toString()
     private var submitted by mutableStateOf("魔法")
     private var editing by mutableStateOf(false)
     private var searches = 0
@@ -278,7 +281,7 @@ class DiscoverLayoutTest {
             AppInteractionMode(eInk = eInk, reducedMotion = eInk) {
                 MaterialTheme {
                     val state = rememberLazyListState(initialIndex)
-                    DiscoverSearchLayout(query, submitted, editing, { query = it }, { editing = it },
+                    DiscoverSearchLayout(queryField, submitted, editing, { editing = it },
                         { submitted = query.trim(); searches++ }) { onPageTurn ->
                         AppLazyColumn(Modifier.fillMaxSize(), state = state,
                             listModifier = Modifier.testTag("discover-test-results"), onPageTurn = onPageTurn) {

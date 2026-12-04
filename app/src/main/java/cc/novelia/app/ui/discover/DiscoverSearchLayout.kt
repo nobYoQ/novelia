@@ -12,9 +12,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Search
@@ -24,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -32,8 +29,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.ui.components.base.rememberCloudFilterCollapse
@@ -43,10 +38,9 @@ import cc.novelia.app.ui.theme.monochromeBorder
 
 /** 搜索始终在标题栏内编辑；离开编辑状态后显示已生效的搜索词，保留输入草稿。 */
 @Composable internal fun DiscoverSearchLayout(
-    query: String,
+    query: TextFieldState,
     submitted: String,
     editing: Boolean,
-    onQueryChange: (String) -> Unit,
     onEditingChange: (Boolean) -> Unit,
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
@@ -84,27 +78,13 @@ import cc.novelia.app.ui.theme.monochromeBorder
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Search, null, Modifier.size(20.dp))
                         if(editing) {
-                            // 每次重新编辑从草稿末尾续写，编辑过程中保留用户的光标、选区和输入法组合状态。
-                            var fieldValue by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
-                            val currentValue = if(fieldValue.text == query) fieldValue else TextFieldValue(query, TextRange(query.length))
-                            SideEffect { fieldValue = currentValue }
-                            LaunchedEffect(Unit) { focus.requestFocus(); keyboard?.show() }
-                            BasicTextField(currentValue, {
-                                fieldValue = it
-                                if(it.text != query) onQueryChange(it.text)
-                            },
-                                modifier = Modifier.weight(1f).focusRequester(focus).testTag("discover-search-input"),
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { submit() }),
-                                decorationBox = { input ->
-                                    Box {
-                                        if(query.isEmpty()) Text("书名、作者或链接", style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        input()
-                                    }
-                                })
+                            LaunchedEffect(query) {
+                                query.edit { selection = TextRange(length) }
+                                focus.requestFocus()
+                                keyboard?.show()
+                            }
+                            DiscoverSearchInput(query, ::submit,
+                                Modifier.weight(1f).focusRequester(focus).testTag("discover-search-input"))
                             AppIconButton(onClick = ::submit, modifier = Modifier.size(40.dp)) {
                                 Icon(Icons.AutoMirrored.Outlined.ArrowForward, "搜索", Modifier.size(20.dp))
                             }

@@ -3,7 +3,6 @@ package cc.novelia.app.ui.shelf
 import cc.novelia.app.ui.components.base.AppTextField
 import cc.novelia.app.ui.components.base.AppIconButton
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -41,7 +40,7 @@ import cc.novelia.app.ui.components.base.FilterPanelVisibility
     FilterPanelVisibility(expanded) {
         AppTextField(query, onQuery, enabled = enabled, label = { Text(label) }, singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { submit() }),
+            onKeyboardAction = { submit() },
             trailingIcon = {
                 Row {
                     if(query.isNotEmpty()) AppIconButton(onClick = onClear, enabled = enabled,

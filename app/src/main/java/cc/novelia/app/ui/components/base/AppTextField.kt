@@ -1,18 +1,30 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package cc.novelia.app.ui.components.base
 
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import cc.novelia.app.ui.theme.DefaultShapes
@@ -50,20 +62,20 @@ internal fun AppTextField(
     suffix: @Composable (() -> Unit)? = null,
     supportingText: @Composable (() -> Unit)? = null,
     isError: Boolean = false,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
+    obscurePassword: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
     singleLine: Boolean = false,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
     shape: Shape = DefaultShapes.large,
     colors: TextFieldColors = appTextFieldColors(),
-) = TextField(
-    value = value, onValueChange = onValueChange, modifier = modifier, enabled = enabled,
-    textStyle = textStyle, label = label, placeholder = placeholder, leadingIcon = leadingIcon,
-    trailingIcon = trailingIcon, suffix = suffix, supportingText = supportingText, isError = isError,
-    visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
-    singleLine = singleLine, maxLines = maxLines, minLines = minLines, shape = appControlShape(shape), colors = colors,
+) = AppTextField(
+    value = TextFieldValue(value), onValueChange = { if (it.text != value) onValueChange(it.text) },
+    modifier = modifier, enabled = enabled, textStyle = textStyle, label = label, placeholder = placeholder,
+    leadingIcon = leadingIcon, trailingIcon = trailingIcon, suffix = suffix, supportingText = supportingText,
+    isError = isError, obscurePassword = obscurePassword, keyboardOptions = keyboardOptions, onKeyboardAction = onKeyboardAction,
+    singleLine = singleLine, maxLines = maxLines, minLines = minLines, shape = shape, colors = colors, controlledSelection = false,
 )
 
 @Composable
@@ -78,14 +90,45 @@ internal fun AppTextField(
     supportingText: @Composable (() -> Unit)? = null,
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
     singleLine: Boolean = false,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
-) = TextField(
-    value = value, onValueChange = onValueChange, modifier = modifier, readOnly = readOnly,
-    textStyle = textStyle, label = label, placeholder = placeholder, supportingText = supportingText,
-    isError = isError, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
-    singleLine = singleLine, maxLines = maxLines, minLines = minLines,
-    shape = appControlShape(DefaultShapes.large), colors = appTextFieldColors(),
-)
+    enabled: Boolean = true,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    suffix: @Composable (() -> Unit)? = null,
+    obscurePassword: Boolean = false,
+    shape: Shape = DefaultShapes.large,
+    colors: TextFieldColors = appTextFieldColors(),
+    controlledSelection: Boolean = true,
+) {
+    val input = rememberBoundInput(value, controlledSelection, onValueChange)
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val textColor = textStyle.color.takeOrElse { when {
+        !enabled -> colors.disabledTextColor
+        isError -> colors.errorTextColor
+        focused -> colors.focusedTextColor
+        else -> colors.unfocusedTextColor
+    } }
+    val limits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minLines, maxLines)
+    val secure = obscurePassword || keyboardOptions.keyboardType == KeyboardType.Password || keyboardOptions.keyboardType == KeyboardType.NumberPassword
+    CompositionLocalProvider(LocalTextSelectionColors provides colors.textSelectionColors) {
+        MotionBasicTextField(state = input.state, modifier = modifier.then(if (isError) Modifier.semantics { error("输入内容有误") } else Modifier)
+            .defaultMinSize(TextFieldDefaults.MinWidth, TextFieldDefaults.MinHeight), textStyle = textStyle.copy(color = textColor),
+            cursorColor = if (isError) colors.errorCursorColor else colors.cursorColor, keyboardOptions = keyboardOptions,
+            onKeyboardAction = { performDefault ->
+                input.publish(onValueChange)
+                if (onKeyboardAction == null) performDefault() else onKeyboardAction.onKeyboardAction(performDefault)
+            }, lineLimits = limits, enabled = enabled, readOnly = readOnly, interactionSource = interaction,
+            secure = secure, mask = if (obscurePassword) '•' else null
+        ) { inner, falling ->
+            TextFieldDefaults.DecorationBox(value = value.text, innerTextField = inner, enabled = enabled, singleLine = singleLine,
+                visualTransformation = VisualTransformation.None, interactionSource = interaction, isError = isError, label = label,
+                placeholder = placeholder?.let { hint -> { Box(Modifier.drawWithContent { if (!falling()) drawContent() }) { hint() } } },
+                leadingIcon = leadingIcon, trailingIcon = trailingIcon, suffix = suffix,
+                supportingText = supportingText, shape = appControlShape(shape), colors = colors)
+        }
+    }
+}

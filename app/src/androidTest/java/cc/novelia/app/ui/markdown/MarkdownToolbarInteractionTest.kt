@@ -84,7 +84,7 @@ class MarkdownToolbarInteractionTest {
         // 从已知焦点开始发送真实 Shift+Tab 事件；先清除 Android 焦点
         // 可能自行恢复焦点，使 moveFocus(Next) 跳过本应测试的目标。
         listOf("Markdown 格式帮助", "插入折叠内容", "插入评分", "插入剧透", "插入链接", "插入删除线", "插入斜体", "插入粗体").forEach { description ->
-            compose.onRoot().performKeyInput {
+            field.performKeyInput {
                 keyDown(Key.ShiftLeft)
                 pressKey(Key.Tab)
                 keyUp(Key.ShiftLeft)
