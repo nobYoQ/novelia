@@ -49,9 +49,7 @@ import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.LibraryState
 import cc.novelia.app.data.model.formatReadingTime
 import cc.novelia.app.data.model.navigationChapterId
-import cc.novelia.app.data.model.navigationToc
-import cc.novelia.app.data.model.navigationWithUnlisted
-import cc.novelia.app.data.model.readingOrderToc
+import cc.novelia.app.ui.reader.readerTocSnapshot
 import cc.novelia.app.data.model.readingTimeKeys
 import cc.novelia.app.data.model.reverseTocSiblings
 import cc.novelia.app.data.model.TocItem
@@ -320,12 +318,12 @@ import kotlinx.coroutines.withContext
                 localCard = book.shareCard("", coverActions.cover?.file, parentKey)
                 onDispose { localCard = null }
             }
-            val readingOrder = remember(document) { document.readingOrderToc() }
-            val navigation = remember(document, readingOrder) { document.navigationToc(readingOrder) }
+            val snapshot = remember(document) { document.readerTocSnapshot() }
+            val readingOrder = snapshot.readingOrder
+            val navigation = snapshot.navigation
             val chapterCount = book.localChapterCount ?: remember(navigation) { navigation.mapNotNull { it.chapterId }.distinct().size }
-            val toc = remember(document, readingOrder, navigation, state.epubTocIncludeUnlisted[ref.key]) {
-                if(state.epubTocIncludeUnlisted[ref.key] == true) document.navigationWithUnlisted(readingOrder, navigation) else navigation
-            }
+            val byReadingOrder = state.epubTocByReadingOrder[ref.key] == true
+            val toc = snapshot.visibleNavigation(state.epubTocIncludeUnlisted[ref.key] == true, byReadingOrder)
             val savedPosition = state.positions[ref.key]
             val destination = remember(readingOrder, savedPosition?.chapterId) { resumeDestination(readingOrder, savedPosition?.chapterId, null) }
             val current = remember(readingOrder, toc, destination?.chapterId) { navigationChapterId(readingOrder, toc, destination?.chapterId) }

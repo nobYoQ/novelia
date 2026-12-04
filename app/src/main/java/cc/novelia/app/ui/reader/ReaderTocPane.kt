@@ -56,13 +56,14 @@ import kotlinx.coroutines.launch
     onRead: (TocItem) -> Unit,
     modifier: Modifier = Modifier,
     includeUnlisted: Boolean = false,
+    byReadingOrder: Boolean = false,
     sourceParagraph: Int? = null,
     anchors: Map<String, Int> = emptyMap(),
 ) {
     val reducedMotion = appReducedMotion()
     val scope = rememberCoroutineScope()
     Box(modifier.fillMaxSize().testTag("reader-toc-pane")) {
-        val toc = state.visibleNavigation(includeUnlisted)
+        val toc = state.visibleNavigation(includeUnlisted, byReadingOrder)
         if(ref.isWebNovel && (toc.isNullOrEmpty() || remember(toc) { toc.none { it.chapterId != null } })) {
             val cached = rememberCachedChapterList(c, ref)
             if(!cached.isNullOrEmpty()) {

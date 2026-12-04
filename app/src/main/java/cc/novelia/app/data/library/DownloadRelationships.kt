@@ -112,6 +112,7 @@ fun LibraryState.withDeletedBookRecords(refs: Set<BookRef>, eraseReadingData: Bo
         positions = positions - keys, readingHistory = readingHistory - keys, notes = notes.filterNot { it.key in keys },
         bookSettings = bookSettings - keys, personalGlossaries = personalGlossaries - keys,
         epubTocIncludeUnlisted = epubTocIncludeUnlisted - keys,
+        epubTocByReadingOrder = epubTocByReadingOrder - keys,
         updateSnapshots = updateSnapshots - keys, bookUpdates = bookUpdates - keys,
     )
 }

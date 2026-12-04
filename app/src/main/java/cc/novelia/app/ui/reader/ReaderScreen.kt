@@ -206,6 +206,7 @@ import kotlinx.serialization.encodeToString
     val profile by c.session.profile.collectAsStateWithLifecycle()
     val tocState = remember(c, ref, profile, c.session.capture(), cacheGeneration) { c.readerToc(ref) }
     val epubTocIncludeUnlisted = ref.isLocal && local.epubTocIncludeUnlisted[ref.key] == true
+    val epubTocByReadingOrder = local.epubTocByReadingOrder[ref.key] == true
     val enteredCacheGeneration = remember(ref, chapterId) { c.store.cacheGeneration.value }
     val enteredBookCacheGeneration = remember(ref, chapterId) { bookCacheGeneration }
     val readingLifecycle = LocalLifecycleOwner.current
@@ -936,7 +937,8 @@ import kotlinx.serialization.encodeToString
                 Column {
                 AppTextButton(onClick = { setWideToc(false) }, modifier = Modifier.align(Alignment.End).testTag("reader-hide-wide-toc")) { Text("收起目录") }
                 ReaderTocPane(c, ref, tocState, { scope.launch { tocState.ensureLoaded(chapterId, knownChapterCount, refresh = true) } }, currentPart.id, tocScroll, tocQuery, { tocQuery = it }, tocReversed, { tocReversed = it }, tocLocateRequest, { tocLocateRequest = 0; tocLocated = true }, ::openTocEntry,
-                    includeUnlisted = epubTocIncludeUnlisted, sourceParagraph = tocSourceParagraph, anchors = currentPart.anchors)
+                    includeUnlisted = epubTocIncludeUnlisted, byReadingOrder = epubTocByReadingOrder,
+                    sourceParagraph = tocSourceParagraph, anchors = currentPart.anchors)
                 }
             }
             VerticalDivider(Modifier.fillMaxHeight())
@@ -1182,7 +1184,8 @@ import kotlinx.serialization.encodeToString
         if(toc && !wideDirectory) ReaderSheet(onDismissRequest = { toc = false }) {
             ReaderTocPane(c, ref, tocState, { scope.launch { tocState.ensureLoaded(chapterId, knownChapterCount, refresh = true) } }, currentPart.id, tocScroll, tocQuery, { tocQuery = it }, tocReversed, { tocReversed = it }, tocLocateRequest, { tocLocateRequest = 0; tocLocated = true },
                 { item -> toc = false; openTocEntry(item) }, Modifier.fillMaxHeight(if (reducedMotion) 1f else .8f),
-                includeUnlisted = epubTocIncludeUnlisted, sourceParagraph = tocSourceParagraph, anchors = currentPart.anchors)
+                includeUnlisted = epubTocIncludeUnlisted, byReadingOrder = epubTocByReadingOrder,
+                sourceParagraph = tocSourceParagraph, anchors = currentPart.anchors)
         }
         if(autoReadSheet) ReaderAutoReadSheet(storedSettings, settings.staticPagination || eInkInteraction,
             onDismiss = { autoReadSheet = false }, onSettings = { value ->
@@ -1313,6 +1316,10 @@ import kotlinx.serialization.encodeToString
                 epubTocIncludeUnlisted = epubTocIncludeUnlisted.takeIf { ref.isLocal && tocState.hasUnlistedEntries },
                 onEpubTocIncludeUnlisted = { visible -> c.store.update { state ->
                     state.copy(epubTocIncludeUnlisted = state.epubTocIncludeUnlisted + (ref.key to visible))
+                } },
+                epubTocByReadingOrder = epubTocByReadingOrder.takeIf { tocState.canSortEpubNavigation },
+                onEpubTocByReadingOrder = { enabled -> c.store.update { state ->
+                    state.copy(epubTocByReadingOrder = state.epubTocByReadingOrder + (ref.key to enabled))
                 } },
                 onEditTapZones = { preferenceState = null; editingTapZones = true },
                 onTextReplacements = { preferenceState = null; replacementsSheet = true; pauseReadingAutomation() },

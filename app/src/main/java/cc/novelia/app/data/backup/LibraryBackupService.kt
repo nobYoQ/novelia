@@ -255,6 +255,7 @@ internal fun remapBackupLibrary(source: LibraryState, localIds: Map<String, Stri
         readingStatistics = source.readingStatistics.copy(days = source.readingStatistics.days.mapValues { (_, books) -> books.mapKeys { key(it.key) } }),
         bookSettings = source.bookSettings.mapKeys { key(it.key) }, personalGlossaries = source.personalGlossaries.mapKeys { key(it.key) },
         epubTocIncludeUnlisted = source.epubTocIncludeUnlisted.mapKeys { key(it.key) },
+        epubTocByReadingOrder = source.epubTocByReadingOrder.mapKeys { key(it.key) },
         blockedBooks = source.blockedBooks.map(::key).toSet(),
         downloadLinks = source.downloadLinks.map { it.copy(localBook = BookRef.fromKey(key(it.localBook.key))) }
     )

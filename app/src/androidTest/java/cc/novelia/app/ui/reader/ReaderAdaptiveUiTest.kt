@@ -585,8 +585,8 @@ class ReaderAdaptiveUiTest {
             body("second", "第二章", mapOf("three" to 9)),
         ), epubNavigation = listOf(
             EpubNavigationEntry("第一部", null, 0),
-            EpubNavigationEntry("小节一", EpubLinkTarget("first", "one"), 1),
             EpubNavigationEntry("小节二", EpubLinkTarget("first", "two"), 1),
+            EpubNavigationEntry("小节一", EpubLinkTarget("first", "one"), 1),
             EpubNavigationEntry("小节三", EpubLinkTarget("second", "three"), 1),
         ))
         lateinit var controller: AppController
@@ -602,10 +602,24 @@ class ReaderAdaptiveUiTest {
                 compose.waitUntil(10_000) { compose.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNode(row).performClick()
             }
+            fun assertSectionOrder(first: String, second: String) {
+                fun top(title: String) = compose.onNode(hasText(title) and hasClickAction()).fetchSemanticsNode().boundsInRoot.top
+                assertTrue("$first 应排在 $second 前面", top(first) < top(second))
+            }
             openReaderDirectory()
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("reader-toc-list").fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("reader-toc-list"))).performScrollToIndex(0)
             compose.onNodeWithText("第一部").assertIsDisplayed()
+            assertSectionOrder("小节二", "小节一")
+            compose.onNodeWithText("按实际阅读顺序", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("关闭面板").performClick()
+            compose.onNodeWithContentDescription("阅读设置").performClick()
+            compose.onNodeWithText("界面").performClick()
+            compose.onNodeWithText("按实际阅读顺序排序").performScrollTo().assertIsOff().performClick().assertIsOn()
+            compose.onNodeWithText("关闭面板").performClick()
+            openReaderDirectory()
+            compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("reader-toc-list"))).performScrollToIndex(0)
+            assertSectionOrder("小节一", "小节二")
             openSection("小节二")
             awaitAnchor("first", 12)
             openReaderDirectory()
@@ -615,6 +629,8 @@ class ReaderAdaptiveUiTest {
             compose.runOnIdle { controller.showBookDetails(ref) }
             compose.waitUntil(10_000) { compose.onAllNodesWithText("目录 4").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("目录 4").performClick()
+            compose.onNodeWithText("按实际阅读顺序", substring = true).assertDoesNotExist()
+            assertSectionOrder("小节一", "小节二")
             openSection("小节二")
             awaitAnchor("first", 12)
         }

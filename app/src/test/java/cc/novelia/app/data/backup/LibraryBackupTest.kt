@@ -239,6 +239,7 @@ class LibraryBackupTest {
                 notes = listOf(Note("n1", local.key, "chapter-1", 0, "正文", "笔记")),
                 bookSettings = mapOf(local.key to ReaderSettings(fontSize = 24f)),
                 epubTocIncludeUnlisted = mapOf(local.key to true),
+                epubTocByReadingOrder = mapOf(local.key to true),
                 personalGlossaries = mapOf(local.key to mapOf("word" to "译文")),
                 downloadLinks = listOf(cc.novelia.app.data.model.DownloadedBookLink("download", local, parent, "卷一.epub"))
             )
@@ -261,6 +262,10 @@ class LibraryBackupTest {
             assertEquals("local/new-volume", mapped.notes.single().key)
             assertEquals(24f, mapped.bookSettings["local/new-volume"]!!.fontSize, 0f)
             assertEquals(mapOf("local/new-volume" to true), mapped.epubTocIncludeUnlisted)
+            assertEquals(mapOf("local/new-volume" to true), mapped.epubTocByReadingOrder)
+            val orderOnly = LibraryState(epubTocByReadingOrder = mapOf("local/new-volume" to false))
+            assertEquals(setOf("new-volume"), localDocumentIds(orderOnly))
+            assertEquals(false, mergeLibraryBackup(orderOnly, mapped).epubTocByReadingOrder["local/new-volume"])
             val preferenceOnly = LibraryState(epubTocIncludeUnlisted = mapOf("local/new-volume" to false))
             assertEquals(setOf("new-volume"), localDocumentIds(preferenceOnly))
             assertEquals(false, mergeLibraryBackup(preferenceOnly, mapped).epubTocIncludeUnlisted["local/new-volume"])

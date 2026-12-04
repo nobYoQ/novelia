@@ -9,6 +9,8 @@ import cc.novelia.app.data.model.EpubNavigationEntry
 import cc.novelia.app.data.model.UNAVAILABLE_EPUB_CHAPTER_TEXT
 import cc.novelia.app.data.model.displayChapterCount
 import cc.novelia.app.data.model.navigationToc
+import cc.novelia.app.ui.reader.readerTocSnapshot
+import cc.novelia.app.files.epub.EPUB_CONTENT_VERSION
 import cc.novelia.app.data.model.readingOrderToc
 import cc.novelia.app.data.model.navigationWithUnlisted
 import cc.novelia.app.data.storage.appJson
@@ -25,6 +27,46 @@ class DocumentStorageTest {
     private val original = LocalDocument("book", "中文书名", "txt", listOf(
         LocalChapter("chapter/1", "第一章", listOf("正文甲")),
         LocalChapter("chapter/2", "第二章", listOf("正文乙"))), sourceHash = "source")
+
+    @Test fun textOnlyTocAnchorsSortAfterSavingAndReopeningAnOlderIndexWithoutTheEpub() {
+        val directory = Files.createTempDirectory("epub-toc-order").toFile()
+        try {
+            val reads = mutableListOf<String>()
+            val storage = DocumentStorage(directory, { reads += it.name; it.readText() }, { file, text -> file.writeText(text) })
+            val book = original.copy(format = "epub", chapters = listOf(
+                LocalChapter("body", "正文", listOf("甲", "乙", "丙"), LocalReadingContent(anchors = mapOf("z" to 0, "a" to 2, "other" to 1)),
+                    epubContentVersion = EPUB_CONTENT_VERSION),
+                LocalChapter("extra", "续页", listOf("丁")),
+                LocalChapter("end", "附录", listOf("戊")),
+            ), epubNavigation = listOf(
+                EpubNavigationEntry("附录", EpubLinkTarget("end"), 0),
+                EpubNavigationEntry("正文分组", null, 0),
+                EpubNavigationEntry("下节", EpubLinkTarget("body", "a"), 1),
+                EpubNavigationEntry("上节", EpubLinkTarget("body", "z"), 1),
+                EpubNavigationEntry("上节别名", EpubLinkTarget("body", "z"), 1),
+            ))
+            val fresh = storage.save(book)
+            assertEquals(mapOf("z" to 0, "a" to 2), fresh.chapters.first().readingContent.anchors)
+            val legacy = fresh.copy(chapters = fresh.chapters.map { it.copy(readingContent = LocalReadingContent(), tocAnchorsIndexed = false) })
+            File(directory, "book.json").writeText(appJson.encodeToString(legacy))
+            val index = storage.index("book")
+            reads.clear()
+            val recovered = storage.recoverTocIndex(index, persist = true) {}
+            assertEquals(listOf("${fresh.chapterFiles.getValue("body")}.json"), reads)
+            val reopened = storage.index("book")
+            assertEquals(recovered, reopened)
+            reads.clear()
+            assertSame(reopened, storage.recoverTocIndex(reopened, persist = true) {})
+            assertTrue(reads.isEmpty())
+            val toc = reopened.readerTocSnapshot()
+            val sorted = toc.visibleNavigation(false, true)
+            assertEquals(listOf("正文分组", "上节", "上节别名", "下节", "附录"), sorted.map { it.title })
+            assertEquals(listOf(0, 1, 1, 1, 0), sorted.map { it.depth })
+            assertEquals(listOf(null, "z", "z", "a", ""), sorted.map { it.epubFragment })
+            assertEquals(listOf("正文分组", "上节", "上节别名", "下节", "续页", "附录"), toc.visibleNavigation(true, true).map { it.title })
+            assertEquals(book.navigationToc(), toc.visibleNavigation(false, false))
+        } finally { directory.deleteRecursively() }
+    }
 
     @Test fun epubIllustrationsSurviveLegacyIndexesAndRespectSectionsWithinOneChapterFile() {
         val directory = Files.createTempDirectory("epub-illustration-index").toFile()
@@ -55,14 +97,14 @@ class DocumentStorageTest {
             val legacy = fresh.copy(chapters = fresh.chapters.map { it.copy(illustrationParagraphs = null, readingContent = LocalReadingContent()) })
             File(directory, "book.json").writeText(appJson.encodeToString(legacy))
             writes.clear()
-            val recovered = storage.recoverIllustrationIndex(storage.index("book"), persist = true) {}
+            val recovered = storage.recoverTocIndex(storage.index("book"), persist = true) {}
             assertEquals(expected, marked(recovered))
             assertEquals(listOf("book.json"), writes)
             assertEquals(fresh.chapterFiles, recovered.chapterFiles)
             assertEquals(book, storage.full(recovered))
             val reopened = storage.index("book")
             reads.clear()
-            assertSame(reopened, storage.recoverIllustrationIndex(reopened, persist = true) {})
+            assertSame(reopened, storage.recoverTocIndex(reopened, persist = true) {})
             assertEquals(expected, marked(reopened))
             assertTrue(reads.isEmpty())
             val plain = storage.replaceChapter(reopened, book.chapters.first().copy(paragraphs = listOf("只剩下正文")))
@@ -116,7 +158,7 @@ class DocumentStorageTest {
                 it.copy(readingContent = LocalReadingContent(), epubContentVersion = 0)
             }))
             assertFalse(old.navigationToc().any { it.epubHasIllustration })
-            val recovered = storage.recoverIllustrationIndex(old, persist = true, source = source) {}
+            val recovered = storage.recoverTocIndex(old, persist = true, source = source) {}
             assertEquals(listOf("下篇"), recovered.navigationToc().filter { it.epubHasIllustration }.map { it.title })
             assertEquals(old.chapterFiles, recovered.chapterFiles)
             assertTrue(storage.chapter(recovered, "c").readingContent.anchors.isEmpty())

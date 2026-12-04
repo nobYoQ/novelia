@@ -13,6 +13,7 @@ import cc.novelia.app.reader.paginateLines
 import cc.novelia.app.files.epub.readEpubDirectory
 import cc.novelia.app.data.model.navigationToc
 import cc.novelia.app.data.model.navigationWithUnlisted
+import cc.novelia.app.ui.reader.readerTocSnapshot
 import cc.novelia.app.data.model.readingOrderToc
 import cc.novelia.app.data.model.reverseTocSiblings
 import cc.novelia.app.reader.ReadingParagraph
@@ -185,6 +186,10 @@ class DocumentToolsTest {
 
         assertEquals(listOf("first", "c1S", "last"), doc.readingOrderToc().map { it.chapterId })
         assertEquals(listOf("尾声", "序章"), doc.navigationToc().map { it.title })
+        val toc = doc.readerTocSnapshot()
+        assertEquals(listOf("序章", "尾声"), toc.visibleNavigation(false, true).map { it.title })
+        assertEquals(listOf("first", "c1S", "last"), toc.visibleNavigation(true, true).map { it.chapterId })
+        assertEquals(listOf("尾声", "序章"), toc.visibleNavigation(false, false).map { it.title })
         val continuation = doc.chapters[1]
         assertEquals(listOf("接着读的正文"), continuation.paragraphs)
         assertNull(chapterHeading(continuation.title, listOf(ReadingParagraph(0, listOf(TextPart(continuation.paragraphs.single(), "local"))))))

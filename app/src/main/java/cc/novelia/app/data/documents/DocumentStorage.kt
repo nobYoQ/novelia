@@ -63,7 +63,8 @@ internal class DocumentStorage(
             chapter.id to hash
         }
         checkCancelled()
-        val index = document.copy(chapters = document.chapters.map { checkCancelled(); it.descriptor(document.format) },
+        val fragments = document.splitTocFragments()
+        val index = document.copy(chapters = document.chapters.map { checkCancelled(); it.descriptor(document.format, fragments[it.id].orEmpty()) },
             images = emptyMap(), chapterFiles = files)
         checkCancelled()
         write(manifest(document.id), appJson.encodeToString(index))
@@ -96,7 +97,7 @@ internal class DocumentStorage(
         if (index.format != "epub" || index.epubTitleVersion >= EPUB_TITLE_VERSION || index.chapterFiles.isEmpty() || !source.isFile) return index
         val directory = readEpubDirectory(source, index.chapterFiles.keys)
         if (directory.titles.keys != index.chapterFiles.keys) return index
-        val next = index.copy(chapters = index.chapters.map { it.copy(title = directory.titles.getValue(it.id)) },
+        val next = index.copy(chapters = index.chapters.map { it.copy(title = directory.titles.getValue(it.id), tocAnchorsIndexed = false) },
             epubTitleVersion = EPUB_TITLE_VERSION, epubNavigationIds = directory.navigation.chapterIds(), epubNavigation = directory.navigation,
             epubContinuations = directory.continuations)
         write(manifest(index.id), appJson.encodeToString(next))
@@ -120,7 +121,8 @@ internal class DocumentStorage(
         val hash = hashName(text)
         val file = chapterFile(index.id, hash)
         if (!file.isFile) { file.parentFile?.mkdirs(); write(file, text) }
-        val next = index.copy(chapters = index.chapters.map { if (it.id == chapter.id) chapter.descriptor(index.format) else it },
+        val fragments = index.splitTocFragments()[chapter.id].orEmpty()
+        val next = index.copy(chapters = index.chapters.map { if (it.id == chapter.id) chapter.descriptor(index.format, fragments) else it },
             chapterFiles = index.chapterFiles + (chapter.id to hash))
         write(manifest(index.id), appJson.encodeToString(next))
         return next
@@ -133,38 +135,42 @@ internal class DocumentStorage(
         return next
     }
 
-    private fun LocalChapter.descriptor(format: String): LocalChapter {
+    private fun LocalDocument.splitTocFragments(): Map<String, Set<String>> =
+        epubNavigation.mapNotNull { it.target }.distinct().groupBy { it.chapterId }.filterValues { it.size > 1 }
+            .mapValues { (_, targets) -> targets.mapNotNullTo(mutableSetOf()) { it.fragment } }
+
+    private fun LocalChapter.descriptor(format: String, fragments: Set<String>): LocalChapter {
         val images = if (format == "epub") findIllustrationParagraphs() else null
-        val anchors = if (images.isNullOrEmpty()) emptyMap() else readingContent.anchors
-        return copy(paragraphs = emptyList(), readingContent = LocalReadingContent(anchors = anchors), illustrationParagraphs = images)
+        val anchors = if (images.isNullOrEmpty()) readingContent.anchors.filterKeys { it in fragments } else readingContent.anchors
+        return copy(paragraphs = emptyList(), readingContent = LocalReadingContent(anchors = anchors), illustrationParagraphs = images,
+            tocAnchorsIndexed = fragments.isNotEmpty() && (epubContentVersion >= EPUB_CONTENT_VERSION || anchors.keys.containsAll(fragments)))
     }
 
-    private fun LocalChapter.needsIllustrationAnchors(fragments: List<String>): Boolean =
-        epubContentVersion < EPUB_CONTENT_VERSION && illustrationParagraphs?.isEmpty() != true &&
-            fragments.any { it !in readingContent.anchors }
-
     /** 旧索引只需从已保存的正文补一次。单章缺失时保留未知状态，其余目录项仍可使用。 */
-    fun recoverIllustrationIndex(index: LocalDocument, persist: Boolean, source: File? = null, checkCancelled: () -> Unit): LocalDocument {
+    fun recoverTocIndex(index: LocalDocument, persist: Boolean, source: File? = null, checkCancelled: () -> Unit): LocalDocument {
         if (index.format != "epub" || index.chapterFiles.isEmpty()) return index
-        // 较早的正文只有图片段落，没有保存小节锚点。仅在需要分辨小节时从保留的原件取回定位。
-        val legacySplits = if (index.chapters.any { it.epubContentVersion < EPUB_CONTENT_VERSION } && source?.isFile == true)
-            index.epubNavigation.mapNotNull { it.target }.distinct().groupBy { it.chapterId }.filterValues { it.size > 1 }
-        else emptyMap()
-        if (legacySplits.isEmpty() && index.chapters.none { it.illustrationParagraphs == null }) return index
+        val splits = index.splitTocFragments()
         var changed = false
         val chapters = index.chapters.map { entry ->
             checkCancelled()
-            val fragments = legacySplits[entry.id].orEmpty().mapNotNull { it.fragment }
-            if (entry.illustrationParagraphs != null && !entry.needsIllustrationAnchors(fragments)) return@map entry
+            val fragments = splits[entry.id].orEmpty()
+            if (entry.illustrationParagraphs != null && (fragments.isEmpty() || entry.tocAnchorsIndexed)) return@map entry
             val chapter = try { chapter(index, entry) }
             catch (_: IOException) { return@map entry }
             catch (_: IllegalArgumentException) { return@map entry }
-            var descriptor = if (entry.illustrationParagraphs == null) chapter.descriptor(index.format) else entry
-            if (source != null && descriptor.needsIllustrationAnchors(fragments)) {
+            var descriptor = chapter.descriptor(index.format, fragments)
+            // 早期正文可能缺少锚点。尽量复用上次从原件恢复的定位。
+            if (entry.readingContent.anchors.isNotEmpty()) {
+                val anchors = entry.readingContent.anchors + descriptor.readingContent.anchors
+                descriptor = descriptor.copy(readingContent = LocalReadingContent(anchors = anchors),
+                    tocAnchorsIndexed = descriptor.tocAnchorsIndexed || (fragments.isNotEmpty() && anchors.keys.containsAll(fragments)))
+            }
+            if (fragments.isNotEmpty() && !descriptor.tocAnchorsIndexed && source?.isFile == true) {
                 val recovered = try { recoverEpubChapter(source, chapter, index.downloadMode, checkCancelled) }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { null }
-                if (recovered != null) descriptor = descriptor.copy(readingContent = LocalReadingContent(anchors = recovered.readingContent.anchors))
+                if (recovered != null) descriptor = descriptor.copy(readingContent = LocalReadingContent(anchors = recovered.readingContent.anchors),
+                    tocAnchorsIndexed = true)
             }
             if (descriptor != entry) changed = true
             descriptor

@@ -68,6 +68,7 @@ import kotlin.math.roundToInt
     onEditTapZones: (() -> Unit)? = null, onShowTapTutorial: (() -> Unit)? = null,
     onTextReplacements: (() -> Unit)? = null,
     epubTocIncludeUnlisted: Boolean? = null, onEpubTocIncludeUnlisted: (Boolean) -> Unit = {},
+    epubTocByReadingOrder: Boolean? = null, onEpubTocByReadingOrder: (Boolean) -> Unit = {},
     onChange: (ReaderSettings) -> Unit) {
     val density = LocalDensity.current
     val dpValue = remember(value, density) { value.inDp(density) }
@@ -75,7 +76,8 @@ import kotlin.math.roundToInt
     LaunchedEffect(value, dpValue) { if(value != dpValue) latestChange(dpValue) }
     ReaderPreferencesContent(dpValue.readingAppearance(), perBook, onPerBook, state, modifier, headerActions,
         livePreview, readingWidth, defaultSettings?.inDp(density)?.copy(nightReading = dpValue.nightReading)?.readingAppearance(),
-        onEditTapZones, onShowTapTutorial, onTextReplacements, dpValue, onChange, epubTocIncludeUnlisted, onEpubTocIncludeUnlisted) { edited ->
+        onEditTapZones, onShowTapTutorial, onTextReplacements, dpValue, onChange, epubTocIncludeUnlisted, onEpubTocIncludeUnlisted,
+        epubTocByReadingOrder, onEpubTocByReadingOrder) { edited ->
         onChange(dpValue.withReadingAppearance(edited))
     }
 }
@@ -85,6 +87,7 @@ import kotlin.math.roundToInt
     livePreview: Boolean, readingWidth: Dp, defaultSettings: ReaderSettings?, onEditTapZones: (() -> Unit)?,
     onShowTapTutorial: (() -> Unit)?, onTextReplacements: (() -> Unit)?, storedValue: ReaderSettings,
     onStoredChange: (ReaderSettings) -> Unit, epubTocIncludeUnlisted: Boolean?, onEpubTocIncludeUnlisted: (Boolean) -> Unit,
+    epubTocByReadingOrder: Boolean?, onEpubTocByReadingOrder: (Boolean) -> Unit,
     onChange: (ReaderSettings) -> Unit) {
     val defaults = defaultSettings.takeIf { perBook == true }
     val typography = requireNotNull(value.typographyDp)
@@ -252,6 +255,8 @@ import kotlin.math.roundToInt
                                 defaultValue = defaults?.showWideToc) { onChange(value.copy(showWideToc = it)) }
                             if(epubTocIncludeUnlisted != null) TogglePreference("显示原书目录之外的条目",
                                 "仅对本书生效。额外条目可能是插图或正文续页。", epubTocIncludeUnlisted, onChange = onEpubTocIncludeUnlisted)
+                            if(epubTocByReadingOrder != null) TogglePreference("按实际阅读顺序排序",
+                                "仅对本书生效。关闭时按原书目录顺序显示。", epubTocByReadingOrder, onChange = onEpubTocByReadingOrder)
                             TogglePreference("屏幕常亮", "仅在阅读器中生效", value.keepScreenOn, defaultValue = defaults?.keepScreenOn) { onChange(value.copy(keepScreenOn = it)) }
                         }
                         ReaderPreferenceSection("工具栏", "顶底栏信息、进度与透明度", Icons.Outlined.Tune) {

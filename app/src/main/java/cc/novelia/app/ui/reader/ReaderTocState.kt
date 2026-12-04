@@ -4,6 +4,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cc.novelia.app.data.model.TocItem
+import cc.novelia.app.data.model.LocalDocument
+import cc.novelia.app.data.model.navigationInReadingOrder
+import cc.novelia.app.data.model.navigationToc
+import cc.novelia.app.data.model.navigationWithUnlisted
+import cc.novelia.app.data.model.readingOrderToc
 import cc.novelia.app.data.network.ApiException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -20,8 +25,10 @@ internal class ReaderTocState(
     val toc get() = snapshot?.readingOrder
     val navigation get() = snapshot?.navigation
     val hasUnlistedEntries get() = snapshot?.hasUnlistedEntries == true
+    val canSortEpubNavigation get() = snapshot?.canSortEpubNavigation == true
 
-    fun visibleNavigation(includeUnlisted: Boolean) = if(includeUnlisted) snapshot?.withUnlisted else navigation
+    fun visibleNavigation(includeUnlisted: Boolean, byReadingOrder: Boolean = false) =
+        snapshot?.visibleNavigation(includeUnlisted, byReadingOrder)
 
     var loading by mutableStateOf(false)
         private set
@@ -72,12 +79,27 @@ internal class ReaderTocState(
     }
 }
 
-internal data class ReaderTocSnapshot(
+internal class ReaderTocSnapshot(
     val readingOrder: List<TocItem>,
     val navigation: List<TocItem> = readingOrder,
     val withUnlisted: List<TocItem> = readingOrder,
+    private val epub: LocalDocument? = null,
 ) {
+    val canSortEpubNavigation = epub != null && navigation !== readingOrder
+    private val sorted by lazy { epub?.navigationInReadingOrder(navigation) ?: navigation }
+    private val sortedWithUnlisted by lazy { epub?.navigationWithUnlisted(readingOrder, sorted) ?: withUnlisted }
+    fun visibleNavigation(includeUnlisted: Boolean, byReadingOrder: Boolean): List<TocItem> =
+        if (byReadingOrder && canSortEpubNavigation) {
+            if (includeUnlisted) sortedWithUnlisted else sorted
+        } else if (includeUnlisted) withUnlisted else navigation
+
     val hasUnlistedEntries = navigation !== readingOrder && navigation.mapNotNullTo(hashSetOf()) { it.chapterId }.let { listed ->
         readingOrder.any { it.chapterId != null && it.chapterId !in listed }
     }
+}
+
+internal fun LocalDocument.readerTocSnapshot(): ReaderTocSnapshot {
+    val order = readingOrderToc()
+    val navigation = navigationToc(order)
+    return ReaderTocSnapshot(order, navigation, navigationWithUnlisted(order, navigation), takeIf { format == "epub" })
 }

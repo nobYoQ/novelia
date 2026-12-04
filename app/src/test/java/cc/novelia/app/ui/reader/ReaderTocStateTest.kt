@@ -1,6 +1,10 @@
 package cc.novelia.app.ui.reader
 
 import cc.novelia.app.data.model.TocItem
+import cc.novelia.app.data.model.EpubLinkTarget
+import cc.novelia.app.data.model.EpubNavigationEntry
+import cc.novelia.app.data.model.LocalChapter
+import cc.novelia.app.data.model.LocalDocument
 import cc.novelia.app.data.model.navigationChapterId
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -16,6 +20,22 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReaderTocStateTest {
     private val chapters = listOf(TocItem("分卷"), TocItem("第一章", chapterId = "first"), TocItem("第二章", chapterId = "second"))
+
+    @Test fun overlappingEpubGroupsKeepDestinationsInReadingOrderWithoutMislabelingChildren() {
+        val book = LocalDocument("book", "选集", "epub", listOf("a", "b", "c", "d").map { LocalChapter(it, it, emptyList()) },
+            epubNavigation = listOf(
+                EpubNavigationEntry("附录分组", null, 0),
+                EpubNavigationEntry("附录", EpubLinkTarget("d"), 1),
+                EpubNavigationEntry("正文分组", null, 0),
+                EpubNavigationEntry("乙", EpubLinkTarget("b"), 1),
+                EpubNavigationEntry("甲", EpubLinkTarget("a"), 2),
+                EpubNavigationEntry("丙", EpubLinkTarget("c"), 2),
+            ))
+        val sorted = book.readerTocSnapshot().visibleNavigation(false, true)
+        assertEquals(listOf("正文分组", "甲", "乙", "丙", "附录分组", "附录"), sorted.map { it.title })
+        assertEquals(listOf(0, 1, 1, 2, 0, 1), sorted.map { it.depth })
+        assertFalse(book.copy(epubNavigation = emptyList()).readerTocSnapshot().canSortEpubNavigation)
+    }
 
     @Test fun savedDirectoryIsUsableWhileConnectingAndAfterTransportFailure() = runTest {
         val remote = CompletableDeferred<ReaderTocSnapshot>()

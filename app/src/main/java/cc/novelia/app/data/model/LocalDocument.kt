@@ -27,7 +27,9 @@ internal const val UNAVAILABLE_EPUB_CHAPTER_TEXT = "此章节使用当前阅读�
     val epubContentVersion: Int = 0,
     val downloadMode: String? = null,
     /** 仅保存在 EPUB 章节目录中；null 表示尚未建立索引。 */
-    val illustrationParagraphs: List<Int>? = null)
+    val illustrationParagraphs: List<Int>? = null,
+    /** 轻量目录已收录本文件内多个目录项的锚点。 */
+    val tocAnchorsIndexed: Boolean = false)
 
 private val localImageMarker = Regex("novelia-image:([a-f0-9]{64})")
 internal fun String.localImageId(): String? = localImageMarker.matchEntire(this)?.groupValues?.get(1)
@@ -171,7 +173,11 @@ internal fun LocalDocument.navigationWithUnlisted(readingOrder: List<TocItem>, n
         addAll(unlistedByPrecedingEntry[-1].orEmpty())
         navigation.forEachIndexed { index, item ->
             add(item)
-            unlistedByPrecedingEntry[index]?.forEach { add(it.copy(depth = item.depth)) }
+            unlistedByPrecedingEntry[index]?.let { extra ->
+                // 在可点击的父项与其小节之间插入续页时，保留小节的父级。
+                val depth = maxOf(item.depth, navigation.getOrNull(index + 1)?.depth ?: 0)
+                extra.forEach { add(it.copy(depth = depth)) }
+            }
         }
     }
 }

@@ -31,9 +31,7 @@ import cc.novelia.app.data.model.CloudFolders
 import cc.novelia.app.data.model.Folder
 import cc.novelia.app.data.model.Page
 import cc.novelia.app.data.model.Chapter
-import cc.novelia.app.data.model.navigationToc
-import cc.novelia.app.data.model.navigationWithUnlisted
-import cc.novelia.app.data.model.readingOrderToc
+import cc.novelia.app.ui.reader.readerTocSnapshot
 import cc.novelia.app.data.model.readingChapter
 import cc.novelia.app.data.model.PendingAction
 import cc.novelia.app.data.model.WebDetail
@@ -188,10 +186,7 @@ class AppController(val app: NoveliaApplication, val nav: NavHostController, val
             withContext(Dispatchers.IO) {
                 session.ensureCurrent(key.binding)
                 val toc = if(ref.isLocal) {
-                    val document = store.documentTocIndex(ref.id)
-                    val readingOrder = document.readingOrderToc()
-                    val navigation = document.navigationToc(readingOrder)
-                    ReaderTocSnapshot(readingOrder, navigation, document.navigationWithUnlisted(readingOrder, navigation))
+                    store.documentTocIndex(ref.id).readerTocSnapshot()
                 } else {
                     val generation = store.chapterGeneration(ref)
                     val detail = detail<WebDetail>("novel/${ref.key}", forceNetwork)

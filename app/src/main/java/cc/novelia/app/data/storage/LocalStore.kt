@@ -507,7 +507,7 @@ class LocalStore(val context: Context, private val syncDevicePreferences: () -> 
         synchronized(documentLock) {
             val index = documentIndex(id)
             if (index.format != "epub") return@synchronized index
-            val updated = documentStorage.recoverIllustrationIndex(index, persist = recoveryIssue.value == null,
+            val updated = documentStorage.recoverTocIndex(index, persist = recoveryIssue.value == null,
                 source = documentSource(index.id, "epub")) { workContext.ensureActive() }
             if (updated !== index) documentMemory.put(index.id, updated)
             updated

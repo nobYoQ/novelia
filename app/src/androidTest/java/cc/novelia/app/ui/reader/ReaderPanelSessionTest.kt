@@ -75,26 +75,33 @@ class ReaderPanelSessionTest {
         }
     }
 
-    @Test fun unlistedEpubDirectoryToggleIsIndependentOfDefaultReaderSettings() {
+    @Test fun epubDirectoryTogglesAreIndependentOfEachOtherAndDefaultReaderSettings() {
         var extraEntries by mutableStateOf<Boolean?>(false)
+        var byReadingOrder by mutableStateOf<Boolean?>(false)
         var defaultSettings by mutableStateOf(ReaderSettings())
         var independent by mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
                 ReaderPreferences(defaultSettings, perBook = independent, onPerBook = { independent = it },
-                    epubTocIncludeUnlisted = extraEntries, onEpubTocIncludeUnlisted = { extraEntries = it }) { defaultSettings = it }
+                    epubTocIncludeUnlisted = extraEntries, onEpubTocIncludeUnlisted = { extraEntries = it },
+                    epubTocByReadingOrder = byReadingOrder, onEpubTocByReadingOrder = { byReadingOrder = it }) { defaultSettings = it }
             }
         }
         compose.onNodeWithText("界面").performClick()
         val additionalToc = compose.onNodeWithText("显示原书目录之外的条目")
+        val sortToc = compose.onNodeWithText("按实际阅读顺序排序")
         additionalToc.performScrollTo().assertIsOff()
         compose.onNodeWithText("仅对本书生效。额外条目可能是插图或正文续页。").assertIsDisplayed()
         val before = compose.runOnIdle { defaultSettings }
         additionalToc.performClick().assertIsOn()
-        compose.runOnIdle { assertEquals(true, extraEntries); assertFalse(independent); assertEquals(before, defaultSettings) }
-        additionalToc.performClick().assertIsOff()
+        sortToc.performScrollTo().assertIsOff().performClick().assertIsOn()
+        compose.runOnIdle { assertEquals(true, extraEntries); assertEquals(true, byReadingOrder); assertFalse(independent); assertEquals(before, defaultSettings) }
+        additionalToc.performScrollTo().performClick().assertIsOff()
         compose.runOnIdle { extraEntries = null }
         additionalToc.assertDoesNotExist()
+        sortToc.performScrollTo().assertIsOn().performClick().assertIsOff()
+        compose.runOnIdle { byReadingOrder = null }
+        sortToc.assertDoesNotExist()
     }
 
     @Test fun panelExpansionAnimatesAndReducedMotionTakesEffectImmediately() {
