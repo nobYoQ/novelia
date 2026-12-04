@@ -59,9 +59,10 @@ import cc.novelia.app.ui.components.base.Screen
 
 @Composable internal fun ProfileMenuRow(
     title: String, description: String, icon: ImageVector, onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null,
 ) {
-    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = appRoundedCornerShape(24.dp),
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = appRoundedCornerShape(24.dp),
         color = wallpaperCardColor(MaterialTheme.colorScheme.surfaceContainerLow), contentColor = MaterialTheme.colorScheme.onSurface,
         border = profileCardBorder()) {
         Row(Modifier.heightIn(min = 80.dp).padding(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),

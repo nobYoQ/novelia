@@ -47,7 +47,7 @@ class LanguageFontsUiTest {
         }
         compose.onNodeWithTag("interface-font-settings").performClick()
         for ((tag, family) in listOf("ja" to "serif", "en" to "monospace")) {
-            compose.onNodeWithTag("font-language-$tag").performScrollTo().performClick()
+            compose.onNodeWithTag("font-language-$tag").performClick()
             compose.onNodeWithTag("reader-font-option-$family").performScrollTo().performClick()
         }
         compose.onNodeWithText("完成").performClick()
@@ -61,7 +61,7 @@ class LanguageFontsUiTest {
         assertEquals(Typeface.SERIF, faceAt(0))
         assertEquals(Typeface.MONOSPACE, faceAt(3))
         compose.onNodeWithTag("reader-font-settings").performClick()
-        compose.onNodeWithTag("font-language-ja").performScrollTo().performClick()
+        compose.onNodeWithTag("font-language-ja").performClick()
         compose.onNodeWithTag("reader-font-option-sans-serif").performScrollTo().performClick()
         compose.onNodeWithText("完成").performClick()
         compose.runOnIdle {

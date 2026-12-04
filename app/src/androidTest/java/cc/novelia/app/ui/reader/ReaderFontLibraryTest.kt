@@ -19,6 +19,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import cc.novelia.app.data.model.ReaderCustomFont
+import cc.novelia.app.data.model.FontLanguage
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.reader.ReaderFontStore
 import cc.novelia.app.ui.saveTestScreenshot
@@ -92,26 +93,31 @@ class ReaderFontLibraryTest {
                     }
                 }
             }
-            compose.onNodeWithTag("reader-font-import").performScrollTo().performClick()
+            compose.onNodeWithTag("reader-font-import").assertIsDisplayed().performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithText("成功 2 款，失败 1 款。", substring = true).fetchSemanticsNodes().isNotEmpty() }
             val fonts = runBlocking { ReaderFontStore.library(fixture.context) }
             assertEquals(2, fonts.size)
             val first = fonts.single { it.name == firstFile.name }
             val second = fonts.single { it.name == secondFile.name }
             // 不切换当前字体，直接检查每一行实际渲染的字体，防止所有行误用当前字体。
-            for(imported in fonts) {
-                val tag = "reader-font-sample-latin-custom-${imported.id}"
-                compose.waitUntil(5_000) { compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-                val sample = compose.onNodeWithTag(tag, useUnmergedTree = true)
-                sample.performScrollTo().assertTextEquals(READER_FONT_SAMPLE_LATIN)
-                val layouts = mutableListOf<TextLayoutResult>()
-                sample.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                val expected = ReaderFontStore.load(fixture.context, ReaderSettings(fontFamily = "custom", customFont = imported))!!
-                val input = layouts.single().layoutInput
-                val resolved = input.fontFamilyResolver.resolve(input.style.fontFamily, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value
-                assertEquals(expected, resolved)
-                assertEquals(FontWeight.Normal, input.style.fontWeight)
+            for(language in FontLanguage.entries) {
+                compose.onNodeWithTag("font-language-" + language.tag).performClick()
+                compose.onNodeWithTag("reader-font-preview", useUnmergedTree = true).assertTextEquals(language.sample)
+                for(imported in fonts) {
+                    val tag = "reader-font-sample-${language.tag}-${imported.id}"
+                    compose.waitUntil(5_000) { compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+                    val sample = compose.onNodeWithTag(tag, useUnmergedTree = true)
+                    sample.performScrollTo().assertTextEquals(language.sample)
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    sample.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                    val expected = ReaderFontStore.load(fixture.context, ReaderSettings(fontFamily = "custom", customFont = imported))!!
+                    val input = layouts.single().layoutInput
+                    val resolved = input.fontFamilyResolver.resolve(input.style.fontFamily, FontWeight.Normal, FontStyle.Normal, FontSynthesis.None).value
+                    assertEquals(expected, resolved)
+                    assertEquals(FontWeight.Normal, input.style.fontWeight)
+                }
             }
+            compose.onNodeWithTag("font-language-zh").performClick()
             compose.runOnIdle { assertEquals(second, settings.customFont) }
             compose.onNodeWithTag("reader-font-option-custom-${first.id}").performScrollTo().performClick().assertIsSelected()
             compose.runOnIdle { assertEquals(first, settings.customFont); assertEquals(23f, settings.fontSize) }
@@ -119,7 +125,7 @@ class ReaderFontLibraryTest {
             compose.runOnIdle { open = true }
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("reader-font-option-custom-${second.id}").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("reader-font-option-custom-${first.id}").performScrollTo().assertIsSelected()
-            compose.onNodeWithTag("reader-font-import").performScrollTo()
+            compose.onNodeWithTag("reader-font-import").assertIsDisplayed()
             saveTestScreenshot("reader-font-library.png")
             compose.onNodeWithTag("reader-font-delete-custom-${second.id}").performScrollTo().performClick()
             compose.onNodeWithText("取消").performClick()

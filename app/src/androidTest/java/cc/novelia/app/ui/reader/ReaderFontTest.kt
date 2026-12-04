@@ -117,7 +117,7 @@ class ReaderFontTest {
         compose.onNodeWithTag("reader-font-option-serif").assertIsSelected()
         compose.onNodeWithTag("reader-font-preview-card").performScrollTo()
         saveTestScreenshot("reader-font-panel-dark.png")
-        compose.onNodeWithTag("reader-font-import").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("reader-font-import").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithText("完成").assertIsDisplayed().performClick()
         compose.onNodeWithTag("reader-font-dialog").assertDoesNotExist()
     }
@@ -132,7 +132,7 @@ class ReaderFontTest {
             }
         } } }
         compose.onNodeWithTag("reader-font-option-custom-${"f".repeat(64)}").performScrollTo().assertIsSelected()
-        compose.onNodeWithTag("reader-font-import").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("reader-font-import").assertIsDisplayed()
         saveTestScreenshot("reader-font-panel-large-text.png")
         compose.onNodeWithContentDescription("恢复默认阅读字体").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(ReaderSettings(), settings) }

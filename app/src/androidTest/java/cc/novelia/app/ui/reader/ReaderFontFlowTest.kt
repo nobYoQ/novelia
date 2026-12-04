@@ -36,7 +36,7 @@ class ReaderFontFlowTest {
             val anchor = app.store.state.value.positions.getValue(ref.key).let { it.index to it.textOffset }
             compose.onNodeWithContentDescription("阅读设置").performClick()
             compose.onNodeWithTag("reader-font-settings").performScrollTo().performClick()
-            compose.onNodeWithTag("font-language-en").performScrollTo().performClick()
+            compose.onNodeWithTag("font-language-en").performClick()
             listOf("等宽" to "monospace", "衬线" to "serif").forEach { (label, family) ->
                 compose.onNodeWithTag("reader-font-option-$family").performScrollTo().performClick()
                 compose.waitForIdle()

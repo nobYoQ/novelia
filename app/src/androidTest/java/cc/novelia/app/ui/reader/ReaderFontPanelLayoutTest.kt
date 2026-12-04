@@ -49,7 +49,7 @@ class ReaderFontPanelLayoutTest {
             compose.onNodeWithTag("reader-font-settings").performClick()
             compose.waitForIdle()
             assertTrue(loadingStarted.await(5, TimeUnit.SECONDS))
-            compose.onNodeWithText("正在读取已导入字体…").assertIsDisplayed()
+            compose.onNodeWithText("正在读取已导入字体…").performScrollTo().assertIsDisplayed()
             val loadingBounds = compose.onNodeWithTag("reader-font-dialog").getUnclippedBoundsInRoot()
             finishLoading.countDown()
             compose.waitUntil(5_000) {
@@ -58,7 +58,7 @@ class ReaderFontPanelLayoutTest {
             val loadedBounds = compose.onNodeWithTag("reader-font-dialog").getUnclippedBoundsInRoot()
             assertEquals("字体加载完成不能改变窗口高度并触发重新居中",
                 (loadingBounds.bottom - loadingBounds.top).value, (loadedBounds.bottom - loadedBounds.top).value, .5f)
-            compose.onNodeWithTag("reader-font-import").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("reader-font-import").assertIsDisplayed()
             compose.onNodeWithText("完成").assertIsDisplayed().performClick()
             compose.onNodeWithTag("reader-font-dialog").assertDoesNotExist()
             compose.onNodeWithTag("reader-font-settings").assertIsDisplayed()
