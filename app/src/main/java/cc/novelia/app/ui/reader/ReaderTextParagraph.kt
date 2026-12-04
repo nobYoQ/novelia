@@ -1,10 +1,12 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package cc.novelia.app.ui.reader
 
+import cc.novelia.app.ui.theme.LanguageFontFaces
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -15,7 +17,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -26,7 +27,7 @@ import kotlin.math.roundToInt
 
 
 @Composable internal fun ReaderTextParagraph(paragraph: ReadingParagraph, settings: ReaderSettings, layoutGeneration: Any, foreground: Color, onToggleMenu: () -> Unit, onSelect: () -> Unit, activeMatch: ReadingTextMatch?,
-    fontFamily: FontFamily = rememberReaderFont(settings).family,
+    fonts: LanguageFontFaces = rememberReaderFont(settings),
     annotations: List<ReadingTextMatch> = emptyList(),
     highlightLayers: List<ReaderHighlightLayer> = listOfNotNull(activeMatch?.let { ReaderHighlightLayer(it, 1f) }),
     onNote: (String) -> Unit = {},
@@ -57,7 +58,7 @@ import kotlin.math.roundToInt
             val styledPart = remember(part, settings.showEpubRuby, settings.epubFootnotePopup, settings.showEpubStyles) { part.withInlinePreferences(settings) }
             if (styledPart.inline.isNotEmpty()) {
                 ReaderInlineText(styledPart, settings, foreground, onToggleMenu, onSelect, onNote,
-                    annotations.filter { it.part == partIndex }, highlightLayers.filter { it.match.part == partIndex }, onLink) { layout, top ->
+                    annotations.filter { it.part == partIndex }, highlightLayers.filter { it.match.part == partIndex }, onLink, fonts) { layout, top ->
                     latestLayout(partIndex, (0 until layout.lineCount).map { line ->
                         ReadingAnchorLine(starts[partIndex] + layout.getLineStart(line), starts[partIndex] + layout.getLineEnd(line), top + layout.getLineTop(line))
                     })
@@ -79,7 +80,7 @@ import kotlin.math.roundToInt
                     addStyle(SpanStyle(background = foreground.copy(alpha = .2f * layer.alpha)), start, end)
                 }
             }
-            Text(highlighted,
+            Text(remember(highlighted, fonts, part.fontLanguage) { fonts.style(highlighted, part.fontLanguage) },
                 modifier = Modifier.onGloballyPositioned { measurement.top = it.positionInParent().y.roundToInt(); reportLayout() },
                 onTextLayout = { measurement.layout = it; reportLayout() },
                 fontSize = with(density) { typography.partFontSize(part.secondary).dp.toSp() },
@@ -87,7 +88,7 @@ import kotlin.math.roundToInt
                 style = LocalTextStyle.current.copy(lineHeightStyle = ReaderLineHeightStyle),
                 letterSpacing = (typography.letterSpacing / typography.partFontSize(part.secondary)).em,
                 fontWeight = if(settings.weight) FontWeight.Bold else FontWeight.Normal,
-                fontFamily = fontFamily,
+                fontFamily = fonts.chinese.family,
                 color = foreground.copy(alpha = if(part.secondary) settings.secondaryAlpha else 1f),
                 textDecoration = if(settings.underline && part.secondary) TextDecoration.Underline else null)
         }

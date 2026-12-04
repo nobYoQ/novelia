@@ -157,6 +157,10 @@ private enum class SettingsSection(val title: String, val summary: String) {
         item { ProfileMenuRow("朗读通知", "允许在通知栏控制朗读", Icons.Outlined.Notifications, { if(Build.VERSION.SDK_INT >= 33) notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) else c.message("当前系统无需申请通知权限") }) }
         }
         if(section == SettingsSection.APPEARANCE) {
+        item { ProfileSectionTitle("字体") }
+        item { cc.novelia.app.ui.reader.InterfaceFontPreference(state.interfaceFonts) { fonts ->
+            c.store.update { it.copy(interfaceFonts = fonts) }
+        } }
         item { ProfileSectionTitle("主题与配色") }
         item { ProfileChoiceRow("应用主题", APP_THEME_MODES.values.toList(), APP_THEME_MODES.keys.indexOf(state.theme)) { index ->
             c.store.update { it.copy(theme = APP_THEME_MODES.keys.elementAt(index)) }

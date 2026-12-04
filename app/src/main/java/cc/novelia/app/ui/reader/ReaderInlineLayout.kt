@@ -1,5 +1,6 @@
 package cc.novelia.app.ui.reader
 
+import cc.novelia.app.ui.theme.LanguageFontFaces
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -16,6 +17,7 @@ import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import cc.novelia.app.data.model.InlineKind
+import cc.novelia.app.reader.fontLanguage
 import cc.novelia.app.reader.TextPart
 import kotlin.math.ceil
 import kotlin.math.max
@@ -68,8 +70,14 @@ internal class ReaderLineHeightSpan(private val height: Int, private val preserv
 }
 
 /** 底文仍占原 UTF-16 区间；一组 Ruby 同行排版，超宽组缩放到视口内。 */
-internal class ReaderRubySpan(private val reading: String, private val maxWidth: Int) : ReplacementSpan() {
-    private fun rubyPaint(paint: Paint) = Paint(paint).apply { textSize = paint.textSize * .5f; isUnderlineText = false; isStrikeThruText = false }
+internal class ReaderRubySpan(private val reading: String, private val maxWidth: Int,
+    private val rubyFace: Typeface? = null) : ReplacementSpan() {
+    private fun rubyPaint(paint: Paint) = Paint(paint).apply {
+        textSize = paint.textSize * .5f
+        if (rubyFace != null) typeface = Typeface.create(rubyFace, paint.typeface?.style ?: Typeface.NORMAL)
+        isUnderlineText = false
+        isStrikeThruText = false
+    }
     private fun width(paint: Paint, text: CharSequence, start: Int, end: Int): Float =
         min(maxWidth.toFloat(), max(paint.measureText(text, start, end), rubyPaint(paint).measureText(reading))).coerceAtLeast(1f)
 
@@ -103,7 +111,8 @@ internal class ReaderRubySpan(private val reading: String, private val maxWidth:
     }
 }
 
-internal fun SpannableStringBuilder.addReaderInline(part: TextPart, offset: Int, width: Int) {
+internal fun SpannableStringBuilder.addReaderInline(part: TextPart, offset: Int, width: Int,
+    faces: LanguageFontFaces? = null) {
     var rubyEnd = -1
     for (mark in part.inline.sortedWith(compareBy({ it.start }, { it.end }))) {
         if (!mark.validFor(part.text)) continue
@@ -117,7 +126,10 @@ internal fun SpannableStringBuilder.addReaderInline(part: TextPart, offset: Int,
             InlineKind.Ruby -> {
                 if (mark.start < rubyEnd || '\n' in part.text.substring(mark.start, mark.end)) continue
                 rubyEnd = mark.end
-                ReaderRubySpan(mark.value, width)
+                val rubyFace = faces?.let { fonts ->
+                    fonts.runs(mark.value, part.fontLanguage).firstOrNull()?.let { fonts[it.language].typeface }
+                }
+                ReaderRubySpan(mark.value, width, rubyFace)
             }
         }
         setSpan(span, offset + mark.start, offset + mark.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

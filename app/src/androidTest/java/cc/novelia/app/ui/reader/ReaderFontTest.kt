@@ -98,7 +98,7 @@ class ReaderFontTest {
         compose.runOnIdle { assertEquals("system", settings.fontFamily); assertEquals(23f, settings.fontSize) }
         compose.onNodeWithTag("reader-font-option-system").assertIsSelected()
         compose.onNodeWithTag("reader-font-preview-card").performScrollTo()
-        compose.onNodeWithTag("reader-font-preview").assertIsDisplayed()
+        compose.onNodeWithTag("reader-font-preview", useUnmergedTree = true).assertIsDisplayed()
         saveTestScreenshot("reader-font-options.png")
         compose.onNodeWithContentDescription("恢复默认阅读字体").performClick()
         compose.runOnIdle { assertEquals(defaults.copy(typographyDp = settings.typographyDp, nightPreset = settings.nightPreset), settings) }

@@ -1,5 +1,6 @@
 package cc.novelia.app.ui.shelf
 
+import cc.novelia.app.data.model.displayLanguage
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -21,7 +22,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -111,7 +112,7 @@ import cc.novelia.app.ui.theme.isMonochromeTheme
     if(expanded) Column(Modifier.width(184.dp).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("继续", Modifier.testTag("$tagPrefix-label"), style = MaterialTheme.typography.labelSmall)
-        Text(book.title, Modifier.testTag("$tagPrefix-title"), style = MaterialTheme.typography.labelLarge,
+        Text(book.title, Modifier.testTag("$tagPrefix-title"), language = book.displayLanguage, style = MaterialTheme.typography.labelLarge,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(chapter, Modifier.testTag("$tagPrefix-chapter"), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = .8f),

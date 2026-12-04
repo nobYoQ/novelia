@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package cc.novelia.app.ui.shelf
 
+import cc.novelia.app.data.model.displayLanguage
 import cc.novelia.app.ui.components.base.AppTextField
 import cc.novelia.app.ui.theme.motionClickable
 import cc.novelia.app.ui.components.base.AppListItem
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,7 +85,7 @@ import cc.novelia.app.ui.components.book.bookRowStatus
             AppLazyColumn(Modifier.weight(1f), listModifier = Modifier.testTag("wenku-volume-picker")) {
                 item("heading") {
                     Text("管理挂载分卷", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
-                    Text(parent.book.title, Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                    Text(parent.book.title, Modifier.padding(horizontal = 20.dp), language = parent.book.displayLanguage, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                     Text("勾选已导入的书籍作为分卷，取消勾选可解除挂载。已挂载的书籍会移到当前作品。", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
                 }
                 item("search") {
@@ -94,7 +96,7 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                 else if(filtered.isEmpty()) item { Text("没有匹配的本地分卷", Modifier.padding(20.dp)) }
                 items(filtered, key = { it.book.ref.key }) { volume ->
                     val key = volume.book.ref.key
-                    AppListItem(headlineContent = { Text(volume.book.title, maxLines = 2) },
+                    AppListItem(headlineContent = { Text(volume.book.title, language = volume.book.displayLanguage, maxLines = 2) },
                         supportingContent = { Text(parents[volume.parentWenkuKey]?.let { "已挂载：${it.book.title}" } ?: "未挂载") },
                         leadingContent = { VolumeCover(volume) },
                         trailingContent = { AppCheckbox(key in chosen, onCheckedChange = null) },
@@ -117,7 +119,7 @@ import cc.novelia.app.ui.components.book.bookRowStatus
             AppLazyColumn(Modifier.weight(1f), listModifier = Modifier.testTag("volume-parent-picker")) {
                 item("heading") {
                     Text("挂载到文库或总集", Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
-                    Text(volume.book.title, Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                    Text(volume.book.title, Modifier.padding(horizontal = 20.dp), language = volume.book.displayLanguage, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                 }
                 item("search") {
                     AppTextField(query, { query = it }, label = { Text("搜索文库或总集") }, singleLine = true,

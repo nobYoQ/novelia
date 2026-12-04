@@ -1,11 +1,13 @@
 package cc.novelia.app.ui.shelf
 
+import cc.novelia.app.data.model.displayLanguage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.*
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -125,7 +127,7 @@ import kotlin.math.roundToInt
                 Icon(if(adding) Icons.Outlined.BookmarkAdd else Icons.AutoMirrored.Outlined.DriveFileMove,
                     null, Modifier.size(22.dp), tint = colors.primary)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(change.book.title, style = MaterialTheme.typography.titleSmall)
+                    Text(change.book.title, language = change.book.displayLanguage, style = MaterialTheme.typography.titleSmall)
                     Text(change.from?.let { "$it → ${change.target.title}" } ?: "加入「${change.target.title}」",
                         style = MaterialTheme.typography.bodyMedium)
                     Text(listOfNotNull(if(adding) "新增" else "移动", if(change.book.ref.isWenku) "文库小说" else "网络小说",

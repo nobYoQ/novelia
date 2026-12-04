@@ -1,5 +1,6 @@
 package cc.novelia.app.ui.discover
 
+import cc.novelia.app.data.model.displayLanguage
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -14,7 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -122,7 +123,7 @@ import cc.novelia.app.ui.theme.motionClickable
                 Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .88f))))
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(backdrop)
                 .padding(start = 10.dp, end = 10.dp, top = if(eInk) 8.dp else 36.dp, bottom = 12.dp)) {
-                Text(book.title, color = Color.White, style = MaterialTheme.typography.titleSmall,
+                Text(book.title, language = book.displayLanguage, color = Color.White, style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }

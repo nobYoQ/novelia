@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 package cc.novelia.app.ui.shelf
 
+import cc.novelia.app.data.model.displayLanguage
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -14,6 +15,7 @@ import cc.novelia.app.ui.components.base.AppIconButton
 import cc.novelia.app.ui.components.base.AppListItem
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -46,7 +48,7 @@ import cc.novelia.app.ui.components.base.TextPrompt
                 ) {
                     items(selection.values.toList(), key = { it.ref.key }) { book ->
                         val source = if(book.ref.isWenku) "文库" else providers[book.ref.provider] ?: book.ref.provider
-                        AppListItem(headlineContent = { Text(book.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+                        AppListItem(headlineContent = { Text(book.title, language = book.displayLanguage, maxLines = 3, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(listOfNotNull(source,
                                 book.authors.joinToString("、").takeIf(String::isNotBlank)).joinToString(" · ")) },
                             trailingContent = { AppIconButton(onClick = { onUnselect(book.ref.key) }) {

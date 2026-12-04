@@ -1,11 +1,12 @@
 package cc.novelia.app.ui.downloads
 
+import cc.novelia.app.ui.theme.LocalInterfaceFaces
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -31,10 +32,11 @@ private data class BatchAction(val text: String, val icon: ImageVector, val tag:
     )
     val gap = 8.dp
     val padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+    val faces = LocalInterfaceFaces.current
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelLarge
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        val maxLabel = actions.maxOf { measurer.measure(it.text, labelStyle, maxLines = 1).size.width }
+        val maxLabel = actions.maxOf { measurer.measure(faces.interfaceText(it.text), labelStyle, maxLines = 1).size.width }
         val cellWidth = with(LocalDensity.current) { maxLabel.toDp() } + 18.dp + 4.dp + 16.dp
         val columns = when {
             maxWidth >= cellWidth * 4 + gap * 3 -> 4

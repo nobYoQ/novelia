@@ -3,6 +3,7 @@ package cc.novelia.app.ui.components.base
 
 import cc.novelia.app.ui.theme.DefaultShapes
 import androidx.compose.foundation.layout.*
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.ExpandLess
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -123,7 +124,7 @@ internal fun ReaderSettings.editableNightTheme(): ReaderSettings {
                                     EditorHeading("字体与字号")
                                     TogglePreference("沿用普通字体", "关闭后单独选择夜间字体", draft.nightPreset.fontFamily == null) {
                                         draft = draft.copy(nightPreset = draft.nightPreset.copy(fontFamily = if(it) null else shown.fontFamily,
-                                            customFont = if(it) null else shown.customFont))
+                                            languageFonts = if(it) null else shown.readingFonts, customFont = if(it) null else shown.customFont))
                                     }
                                     if(draft.nightPreset.fontFamily != null) ReaderFontPreference(shown, null, ::edit)
                                     TogglePreference("沿用普通字号", "当前普通字号为 ${formatReaderDp(draft.typographyDp!!.fontSize)} dp", nightTypography.fontSize == null) {
@@ -209,7 +210,7 @@ internal fun ReaderSettings.editableNightTheme(): ReaderSettings {
                 append("夜色渐深，故事仍在继续。\n")
                 withStyle(SpanStyle(color = colors.foreground.copy(alpha = settings.secondaryAlpha))) { append("辅文本：把光线放柔。") }
             }, Modifier.padding(14.dp),
-                fontFamily = rememberReaderFont(settings).family, fontSize = with(density) { typography.fontSize.dp.toSp() },
+                fontFamily = rememberReaderFont(settings).chinese.family, fontSize = with(density) { typography.fontSize.dp.toSp() },
                 fontWeight = if(settings.weight) FontWeight.Bold else FontWeight.Normal,
                 lineHeight = (1f + typography.lineSpacing / typography.fontSize).em,
                 style = LocalTextStyle.current.copy(lineHeightStyle = ReaderLineHeightStyle), letterSpacing = (typography.letterSpacing / typography.fontSize).em,

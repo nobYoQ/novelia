@@ -1,9 +1,10 @@
 package cc.novelia.app.ui.components.book
 
+import cc.novelia.app.data.model.displayLanguage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -55,7 +56,7 @@ internal fun DefaultBookCover(book: BookCard, modifier: Modifier = Modifier, sho
             StickerIllustration(CoverStickers[variant % CoverStickers.size], Modifier.weight(1f).fillMaxWidth())
             if(showTitle) {
                 Spacer(Modifier.height(4.dp))
-                Text(book.title, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = if(variant % 2 == 0) FontWeight.SemiBold else FontWeight.Medium,
+                Text(book.title, language = book.displayLanguage, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = if(variant % 2 == 0) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     color = colors.onSurface)
             }

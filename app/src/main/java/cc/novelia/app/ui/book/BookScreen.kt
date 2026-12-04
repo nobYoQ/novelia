@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package cc.novelia.app.ui.book
 
+import cc.novelia.app.data.model.translatedTitleLanguage
 import cc.novelia.app.ui.components.base.AppTextField
 import cc.novelia.app.ui.theme.appControlShape
 import cc.novelia.app.ui.theme.DefaultShapes
@@ -22,6 +23,7 @@ import cc.novelia.app.ui.components.base.AppHorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -270,7 +272,7 @@ import kotlinx.coroutines.withContext
                                 BookCharacterCount(detail.totalCharacters)
                                 Text("${detail.visited} 浏览", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } }
-                            item { MetaParagraph("简介", detail.introductionZh?.takeIf(String::isNotBlank) ?: detail.introductionJp) }
+                            item { MetaParagraph("简介", detail.introductionZh?.takeIf(String::isNotBlank) ?: detail.introductionJp, translatedTitleLanguage(detail.introductionZh)) }
                             item { TagList(detail.keywords + detail.attentions, c) }
                             item { SectionTitle("作者"); detail.authors.filter { it.name.isNotBlank() }.forEach { author ->
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -497,7 +499,7 @@ import kotlinx.coroutines.withContext
                     val scheme = MaterialTheme.colorScheme
                     val highlight = isCurrent && LocalThemePreset.current != null
                     AppListItem(
-                        headlineContent = { Text(item.title, color = if (isCurrent && !highlight) scheme.primary else Color.Unspecified) },
+                        headlineContent = { Text(item.title, language = translatedTitleLanguage(item.titleZh).takeIf { ref.isOnline }, color = if (isCurrent && !highlight) scheme.primary else Color.Unspecified) },
                         supportingContent = when {
                             item.epubHasIllustration -> ({ ChapterStatus(illustrated = true) })
                             ref.isWebNovel && item.chapterId in cachedIds -> ({ CachedChapterStatus(c.store, ref, item.chapterId) })

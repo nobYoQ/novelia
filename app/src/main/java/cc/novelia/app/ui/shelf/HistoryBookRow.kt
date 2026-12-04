@@ -1,10 +1,12 @@
 package cc.novelia.app.ui.shelf
 
+import cc.novelia.app.data.model.displayLanguage
 import cc.novelia.app.ui.components.base.AppDropdownMenu
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.MoreVert
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -122,7 +124,7 @@ private fun HistoryBookSummary(book: BookCard, onCover: () -> Unit, chapters: @C
             Row(horizontalArrangement = Arrangement.spacedBy(gutter), verticalAlignment = Alignment.CenterVertically) {
                 BookCover(book, Modifier.size(coverWidth, 90.dp).motionClickable(onClick = onCover), showFallbackTitle = false)
                 Column(Modifier.weight(1f)) {
-                    Text(book.title, style = MaterialTheme.typography.titleMedium,
+                    Text(book.title, language = book.displayLanguage, style = MaterialTheme.typography.titleMedium,
                         fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (chaptersBesideCover) {

@@ -1,8 +1,10 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package cc.novelia.app.ui.components.base
 
+import cc.novelia.app.ui.theme.LocalInterfaceFaces
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +29,7 @@ import cc.novelia.app.ui.theme.motionClickable
     ChoiceRow(label, options, selected, null, onSelect)
 
 @Composable fun ChoiceRow(label: String, options: List<String>, selected: Int, defaultSelected: Int?, onSelect: (Int) -> Unit) {
+    val faces = LocalInterfaceFaces.current
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val textStyle = MaterialTheme.typography.labelLarge
@@ -34,7 +37,7 @@ import cc.novelia.app.ui.theme.motionClickable
         Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if(options.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
             // 测量实际标签宽度，让较长译名和大字号自动减少列数。
-            val widestLabel = options.maxOf { measurer.measure(it, textStyle, softWrap = false).size.width }
+            val widestLabel = options.maxOf { measurer.measure(faces.interfaceText(it), textStyle, softWrap = false).size.width }
             val preferredWidth = (with(density) { widestLabel.toDp() } + 32.dp).coerceAtLeast(88.dp)
             val maxColumns = ((maxWidth + ChipSpacing) / (preferredWidth + ChipSpacing)).toInt().coerceIn(1, minOf(3, options.size))
             val rowCount = (options.size + maxColumns - 1) / maxColumns

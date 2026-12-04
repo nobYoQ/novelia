@@ -5,7 +5,11 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Typeface
 import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.CharacterStyle
+import android.text.style.ClickableSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -27,6 +31,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import cc.novelia.app.data.model.FontChoice
+import cc.novelia.app.data.model.LanguageFonts
 import cc.novelia.app.ui.markdown.HeadingAnchorSpan
 import cc.novelia.app.ui.markdown.MarkdownAnchors
 import cc.novelia.app.ui.markdown.MarkdownText
@@ -78,10 +84,11 @@ class SiteMarkdownInteractionTest {
     private lateinit var root: View
     private lateinit var nav: NavHostController
 
-    private fun show(source: String, theme: String = "light", localImageFixture: Boolean = false, imageHandler: SchemeHandler? = null, documentUrl: String? = null, articleList: Boolean = false) {
+    private fun show(source: String, theme: String = "light", localImageFixture: Boolean = false, imageHandler: SchemeHandler? = null, documentUrl: String? = null,
+        articleList: Boolean = false, fonts: LanguageFonts = LanguageFonts()) {
         val app = instrumentation.targetContext.applicationContext as NoveliaApplication
         compose.setContent {
-            NoveliaTheme(theme) {
+            NoveliaTheme(theme, interfaceFonts = fonts) {
                 root = LocalView.current
                 nav = rememberNavController()
                 val scope = rememberCoroutineScope()
@@ -116,6 +123,42 @@ class SiteMarkdownInteractionTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test fun japaneseWordInChineseReviewUsesOnlyItsOwnFontAndPreservesTheLink() =
+        checkMixedReview(LanguageFonts(chinese = FontChoice("sans-serif"), japanese = FontChoice("serif")))
+
+    @Test fun japaneseWordInChineseReviewHasItsOwnLocaleWithSystemFonts() = checkMixedReview(LanguageFonts())
+
+    private fun checkMixedReview(fonts: LanguageFonts) {
+        val title = "死也永远是好朋友（物理）"
+        val word = "曇らせ"
+        show("- [我原本想欺负最讨厌的女同学而吻了她](https://n.novelia.cc/wenku/abc123)：最近一段时间没看过这么爽的作品了。\n" +
+            "- [$title](https://n.novelia.cc/wenku/def456)：超时空辉夜姬同人，$word，最新章感觉总算要开始重力展开了（？）",
+            theme = "dark", fonts = fonts)
+        compose.runOnIdle {
+            val view = textView()
+            val text = view.text as Spanned
+            val wordStart = text.indexOf(word)
+            val titleStart = text.indexOf(title)
+            assertTrue(wordStart > titleStart && titleStart >= 0)
+            val link = text.getSpans(titleStart, titleStart + 1, ClickableSpan::class.java).single()
+            assertEquals(titleStart, text.getSpanStart(link))
+            assertEquals(titleStart + title.length, text.getSpanEnd(link))
+            for (i in titleStart until text.length) {
+                val japanese = i in wordStart until wordStart + word.length
+                val paint = TextPaint(view.paint).apply { linkColor = view.linkTextColors.defaultColor }
+                text.getSpans(i, i + 1, CharacterStyle::class.java).forEach { it.updateDrawState(paint) }
+                assertEquals("字形位置 $i", if (japanese) "ja" else "zh", paint.textLocale.language)
+                if (fonts.chinese != null) assertEquals(if (japanese) Typeface.SERIF else Typeface.SANS_SERIF, paint.typeface)
+                if (i == titleStart) {
+                    assertTrue(paint.isUnderlineText)
+                    assertEquals(view.linkTextColors.defaultColor, paint.color)
+                }
+            }
+        }
+        tap(title)
+        compose.onNodeWithText("站内书籍").assertIsDisplayed()
     }
 
     @Test fun localDirectoryLinksScrollWithinTheSameArticleIncludingClosedSections() {

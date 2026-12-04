@@ -1,5 +1,8 @@
 package cc.novelia.app.ui.components.base
 
+import androidx.compose.foundation.text.input.OutputTransformation
+import cc.novelia.app.reader.fontRuns
+import cc.novelia.app.ui.theme.LocalInterfaceFaces
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutQuad
 import androidx.compose.animation.core.LinearEasing
@@ -61,6 +64,16 @@ internal fun MotionBasicTextField(
     mask: Char? = null,
     decoration: @Composable (@Composable () -> Unit, () -> Boolean) -> Unit,
 ) {
+    val faces = LocalInterfaceFaces.current
+    val fontTransform = remember(faces) {
+        OutputTransformation {
+            val text = asCharSequence()
+            if (!faces.needsInterfaceStyles(text)) return@OutputTransformation
+            for (run in fontRuns(text)) {
+                addStyle(faces.spanStyle(run.language), run.start, run.end)
+            }
+        }
+    }
     val animate = LocalTextInputMotion.current && !appReducedMotion()
     val scroll = rememberScrollState()
     var focused by remember { mutableStateOf(false) }
@@ -94,13 +107,14 @@ internal fun MotionBasicTextField(
     val fieldModifier = modifier.onFocusChanged { focused = it.isFocused }
     val brush = SolidColor(if (movingCaret) Color.Transparent else cursorColor)
     if (secure) {
-        BasicSecureTextField(state, modifier = fieldModifier, enabled = enabled, readOnly = readOnly, textStyle = textStyle,
+        BasicSecureTextField(state, modifier = fieldModifier, enabled = enabled, readOnly = readOnly,
+            textStyle = if (faces.systemOnly) textStyle else textStyle.copy(fontFamily = faces.english.family),
             keyboardOptions = keyboardOptions, onKeyboardAction = onKeyboardAction, interactionSource = interactionSource,
             textObfuscationMode = if (mask == null) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
             textObfuscationCharacter = mask ?: '•', cursorBrush = brush, scrollState = scroll,
             onTextLayout = { getLayout = it }, decorator = decorator)
     } else {
-        BasicTextField(state, modifier = fieldModifier, enabled = enabled, readOnly = readOnly, textStyle = textStyle,
+        BasicTextField(state, outputTransformation = fontTransform, modifier = fieldModifier, enabled = enabled, readOnly = readOnly, textStyle = textStyle,
             keyboardOptions = keyboardOptions, onKeyboardAction = onKeyboardAction, interactionSource = interactionSource,
             lineLimits = lineLimits, cursorBrush = brush, scrollState = scroll,
             onTextLayout = { getLayout = it }, decorator = decorator)

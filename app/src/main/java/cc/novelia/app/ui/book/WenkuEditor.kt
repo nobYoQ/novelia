@@ -1,12 +1,14 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package cc.novelia.app.ui.book
 
+import cc.novelia.app.data.model.translatedTitleLanguage
 import cc.novelia.app.ui.components.base.AppTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.Subject
 import androidx.compose.material.icons.outlined.*
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -143,7 +145,7 @@ import kotlinx.serialization.encodeToString
                     Text("请先确认以下作品不是你要创建的文库。")
                     matches.forEach { book ->
                         AppTextButton(onClick = { duplicate = null; c.book(BookRef("wenku", book.id)) }) {
-                            Text(book.titleZh.ifBlank { book.title })
+                            Text(book.titleZh.ifBlank { book.title }, language = translatedTitleLanguage(book.titleZh))
                         }
                     }
                 }

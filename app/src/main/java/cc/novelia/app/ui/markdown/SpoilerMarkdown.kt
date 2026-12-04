@@ -152,6 +152,7 @@ internal class SpoilerSpan : ClickableSpan() {
 }
 
 internal class SpoilerTextView(context: Context) : TextView(context) {
+    internal var renderedFonts: cc.novelia.app.ui.theme.LanguageFontFaces? = null
     // 阅读滚动由外围 Compose 列表负责；否则异步图片调用 setText() 时，
     // TextView 会尝试滚动以显露自身选区。
     override fun bringPointIntoView(offset: Int): Boolean = false

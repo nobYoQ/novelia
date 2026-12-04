@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package cc.novelia.app.ui.reader
 
+import cc.novelia.app.ui.theme.LanguageFontFaces
+import cc.novelia.app.data.model.FontLanguage
 import cc.novelia.app.ui.components.base.AppTextButton
 import android.animation.ValueAnimator
 import android.graphics.Typeface
@@ -20,7 +22,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -171,15 +173,16 @@ private class SecondaryOpacity(private val alpha: Float) : CharacterStyle(), Upd
  * 返回的段落、布局与页表属于同一测量快照，显示时不能与新一轮内容混用。
  */
 internal fun measureEInkChapter(paragraphs: List<ReadingParagraph>, settings: ReaderSettings, width: Int, height: Int, density: Density,
-    readerTypeface: Typeface = Typeface.SANS_SERIF, title: String = "", checkCancelled: () -> Unit = {}): MeasuredEInkChapter {
-    val measured = measureChapterLines(paragraphs, settings, width, height, density, readerTypeface, title, checkCancelled)
+    readerTypeface: Typeface = Typeface.SANS_SERIF, title: String = "", faces: LanguageFontFaces = LanguageFontFaces.uniform(readerTypeface),
+    titleLanguage: FontLanguage? = null, checkCancelled: () -> Unit = {}): MeasuredEInkChapter {
+    val measured = measureChapterLines(paragraphs, settings, width, height, density, faces, title, titleLanguage, checkCancelled)
     val paired = paragraphs.indices.filterTo(mutableSetOf()) { paragraphs[it].parts.size > 1 }
     val gap = with(density) { settings.resolvedParagraphSpacing.dp.roundToPx() }
     return MeasuredEInkChapter(paragraphs, measured.layouts, paginateLines(measured.lines, height, gap, paired, checkCancelled))
 }
 
 internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: ReaderSettings, width: Int, height: Int,
-    density: Density, readerTypeface: Typeface, title: String, checkCancelled: () -> Unit): MeasuredChapterLines {
+    density: Density, faces: LanguageFontFaces, title: String, titleLanguage: FontLanguage?, checkCancelled: () -> Unit): MeasuredChapterLines {
     val layouts = mutableMapOf<Int, StaticLayout>()
     val typography = settings.readerTypography(density)
     val lineSpacingPx = with(density) { typography.lineSpacing.dp.toPx() }
@@ -191,9 +194,9 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
             textSize = with(density) { (typography.fontSize * 1.25f).dp.toPx() }
             letterSpacing = letterSpacingPx / textSize
             color = android.graphics.Color.BLACK
-            typeface = Typeface.create(readerTypeface, Typeface.BOLD)
+            typeface = Typeface.create(faces.chinese.typeface, Typeface.BOLD)
         }
-        val layout = readerNativeLayout(heading, paint, width, lineSpacingPx)
+        val layout = readerNativeLayout(SpannableStringBuilder(heading).apply { faces.applyTo(this, hint = titleLanguage) }, paint, width, lineSpacingPx)
         layouts[CHAPTER_HEADING_PARAGRAPH] = layout
         for(line in 0 until layout.lineCount) {
             checkCancelled()
@@ -217,7 +220,8 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
                 val bodyStart = text.length
                 text.append(part.text)
                 val styledPart = part.withInlinePreferences(settings)
-                text.addReaderInline(styledPart, bodyStart, width)
+                faces.applyTo(text, partStart, text.length, part.fontLanguage)
+                text.addReaderInline(styledPart, bodyStart, width, faces)
                 if (part.secondary) {
                     text.setSpan(SecondaryOpacity(settings.secondaryAlpha), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     text.setSpan(ReaderTextSizeSpan(with(density) { typography.partFontSize(true).dp.toPx() }, letterSpacingPx), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -233,7 +237,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
                 textSize = with(density) { typography.fontSize.dp.toPx() }
                 letterSpacing = letterSpacingPx / textSize
                 color = android.graphics.Color.BLACK
-                typeface = Typeface.create(readerTypeface, if (settings.weight) Typeface.BOLD else Typeface.NORMAL)
+                typeface = Typeface.create(faces.chinese.typeface, if (settings.weight) Typeface.BOLD else Typeface.NORMAL)
             }
             val layout = readerNativeLayout(text, paint, width, lineSpacingPx)
             layouts[index] = layout
@@ -260,7 +264,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
     annotations: List<ReadingTextMatch> = emptyList(),
     highlightLayers: List<ReaderHighlightLayer> = listOfNotNull(activeMatch?.let { ReaderHighlightLayer(it, 1f) }),
     interactionEnabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(0.dp), onNavigate: () -> Unit = {},
-    onNote: (String) -> Unit = {}, chapterTitle: String = "", onLink: (String) -> Unit = {},
+    onNote: (String) -> Unit = {}, chapterTitle: String = "", titleLanguage: FontLanguage? = null, onLink: (String) -> Unit = {},
     pageColumns: Int = 1, verticalFolds: List<IntRect> = emptyList(),
     onOpenImage: ((ReadingParagraph) -> Unit)? = null,
 ) {
@@ -407,7 +411,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
         } else null
         val width = spread?.pageWidth ?: constraints.maxWidth.coerceAtLeast(1)
         val waitingForFoldPosition = trackFold && windowPosition == null
-        val typography = listOf(settings.readerTypography(density), settings.paragraphSpacing, settings.weight, settings.resolvedIndentSize, settings.parallel, settings.underline, settings.secondaryAlpha, font.typeface, font.loading,
+        val typography = listOf(settings.readerTypography(density), settings.paragraphSpacing, settings.weight, settings.resolvedIndentSize, settings.parallel, settings.underline, settings.secondaryAlpha, font, titleLanguage?.tag.orEmpty(),
             settings.showEpubRuby, settings.epubFootnotePopup, settings.showEpubStyles)
         val input = EInkMeasureInput(paragraphs, chapterTitle, typography, width, height, density.density, density.fontScale, columns)
         val measured by produceState<EInkMeasurement?>(null, input, waitingForFoldPosition) {
@@ -416,7 +420,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
             if (!font.loading && width != Constraints.Infinity && height != Constraints.Infinity) {
                 val next = withContext(Dispatchers.Default) {
                     val jobContext = currentCoroutineContext()
-                    measureEInkChapter(paragraphs, settings, width, height, density, font.typeface, chapterTitle) { jobContext.ensureActive() }
+                    measureEInkChapter(paragraphs, settings, width, height, density, title = chapterTitle, faces = font, titleLanguage = titleLanguage) { jobContext.ensureActive() }
                 }
                 state.install(next.pages, next.paragraphs, columns)
                 value = EInkMeasurement(input, next)

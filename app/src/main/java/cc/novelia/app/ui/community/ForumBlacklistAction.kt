@@ -1,7 +1,7 @@
 package cc.novelia.app.ui.community
 
 import androidx.compose.runtime.*
-import androidx.compose.material3.Text
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.auth.Session
 import cc.novelia.app.data.community.ForumBlacklistApi

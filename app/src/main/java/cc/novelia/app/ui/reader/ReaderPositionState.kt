@@ -1,5 +1,6 @@
 package cc.novelia.app.ui.reader
 
+import cc.novelia.app.data.model.readingFonts
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateMap
@@ -54,7 +55,7 @@ internal class ReaderPositionLayout(
 @Composable internal fun rememberReaderPositionLayout(
     position: Position?, paragraphs: List<ReadingParagraph>, settings: ReaderSettings,
     scroll: LazyListState, eInk: ReaderPager,
-    fontKey: Any = settings.fontFamily to settings.customFont,
+    fontKey: Any = settings.readingFonts,
 ): ReaderPositionLayout {
     val state = remember { ReaderPositionState(position, paragraphs, settings) }
     val generation = remember(paragraphs, settings.typographyDp, settings.fontSize, settings.lineHeight, settings.letterSpacing, settings.paragraphSpacing,

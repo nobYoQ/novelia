@@ -7,6 +7,7 @@ import cc.novelia.app.ui.theme.appShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,7 +47,7 @@ private fun hex(value: Long) = "#%06X".format(value)
                     Text("阅读配色预览", Modifier.padding(12.dp), style = MaterialTheme.typography.labelLarge)
                 }
                 Text("这是一行句子", Modifier.padding(16.dp), fontSize = with(density) { typography.fontSize.dp.toSp() },
-                    fontFamily = rememberReaderFont(settings).family,
+                    fontFamily = rememberReaderFont(settings).chinese.family,
                     letterSpacing = (typography.letterSpacing / typography.fontSize).em,
                     lineHeight = (1f + typography.lineSpacing / typography.fontSize).em,
                     style = LocalTextStyle.current.copy(lineHeightStyle = ReaderLineHeightStyle))

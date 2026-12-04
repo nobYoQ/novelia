@@ -1,11 +1,13 @@
 package cc.novelia.app.ui.reader
 
+import androidx.compose.ui.text.AnnotatedString
+import cc.novelia.app.reader.fontLanguage
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -86,7 +88,7 @@ internal fun NavGraphBuilder.cachedChapterDestinations(c: AppController) {
     val bookGenerations by c.store.bookCacheGenerations.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val typography = settings.readerTypography(density)
-    val family = rememberReaderFont(settings).family
+    val fonts = rememberReaderFont(settings)
     Screen("缓存章节", c::back) { padding ->
         AsyncContent(listOf(ref, file, generation, bookGenerations[ref?.key], settings), load = {
             val chapter = withContext(Dispatchers.IO) { c.store.readCachedChapterFile(ref, file) }
@@ -114,7 +116,7 @@ internal fun NavGraphBuilder.cachedChapterDestinations(c: AppController) {
                     else SelectionContainer {
                         Column { paragraph.parts.forEach { part ->
                             val size = typography.partFontSize(part.secondary)
-                            Text(part.text, fontFamily = family, fontSize = with(density) { size.dp.toSp() },
+                            Text(remember(part, fonts) { fonts.style(AnnotatedString(part.text), part.fontLanguage) }, fontFamily = fonts.chinese.family, fontSize = with(density) { size.dp.toSp() },
                                 lineHeight = (1f + typography.lineSpacing / size).em,
                                 color = foreground.copy(alpha = if(part.secondary) settings.secondaryAlpha else 1f))
                         } }

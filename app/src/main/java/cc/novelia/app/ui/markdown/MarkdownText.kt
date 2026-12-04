@@ -2,6 +2,7 @@
 
 package cc.novelia.app.ui.markdown
 
+import cc.novelia.app.ui.theme.LocalInterfaceFaces
 import android.text.Spanned
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,6 +92,12 @@ import org.commonmark.node.Node
         if (scroll != null) scroll(top)
         else bringIntoView.bringIntoView(Rect(0f, top.toFloat(), view.width.toFloat(), (view.totalPaddingTop + layout.getLineBottom(line)).toFloat()))
     }
+    val fonts = LocalInterfaceFaces.current
+    val renderKey = document ?: text
+    fun styled(value: CharSequence): Spanned {
+        if (!fonts.needsInterfaceStyles(value)) return if (value is Spanned) value else android.text.SpannedString(value)
+        return android.text.SpannableStringBuilder(value).apply { fonts.applyTo(this) }
+    }
     val movement = remember { TableAwareMovementMethod.wrap(SpoilerMovementMethod()) }
     var expandedImage by remember(text) { mutableStateOf<String?>(null) }
     AndroidView(factory = { SpoilerTextView(it).apply {
@@ -111,19 +118,19 @@ import org.commonmark.node.Node
         if (view.linkTextColors.defaultColor != linkColor) view.setLinkTextColor(linkColor)
         view.refreshMarkdown = {
             try {
-                if (document == null) view.text = text
-                else markwon.setParsedMarkdown(view, markwon.render(document))
+                if (document == null) view.text = styled(text)
+                else markwon.setParsedMarkdown(view, styled(markwon.render(document)))
             } catch (_: RuntimeException) {
                 // 解析和插件渲染分别处理失败，避免单个边界出错使整页不可读。
-                view.text = text
+                view.text = styled(text)
             }
             view.movementMethod = movement
         }
         view.openImage = { expandedImage = it }
-        val renderKey = document ?: text
-        if (view.tag !== renderKey) {
+        if (view.tag !== renderKey || view.renderedFonts != fonts) {
             view.refreshMarkdown?.invoke()
             view.tag = renderKey
+            view.renderedFonts = fonts
         }
         view.movementMethod = movement
     })

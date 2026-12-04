@@ -1,6 +1,9 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package cc.novelia.app.ui.reader
 
+import cc.novelia.app.data.model.headingLanguage
+import cc.novelia.app.data.model.FontLanguage
+import androidx.compose.ui.text.AnnotatedString
 import cc.novelia.app.sharing.ShareCard
 import cc.novelia.app.sharing.ShareCardDialog
 import cc.novelia.app.sharing.excerptCard
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -391,7 +395,7 @@ import kotlinx.serialization.encodeToString
         val fixedPager = remember { EInkPageState(position) }
         val rowPager = remember { RowPagingState(position) }
         val eInk: ReaderPager = if(settings.rowPagination) rowPager else fixedPager
-        val positionLayout = rememberReaderPositionLayout(position, paragraphs, settings, scroll, eInk, readerFont.typeface)
+        val positionLayout = rememberReaderPositionLayout(position, paragraphs, settings, scroll, eInk, readerFont)
         val positionState = positionLayout.state
         val layoutGeneration = positionLayout.layoutGeneration
         val scrollLayouts = positionLayout.scrollLayouts
@@ -991,7 +995,7 @@ import kotlinx.serialization.encodeToString
                     background = background, foreground = foreground, activeMatch = if(search) activeMatch else spokenMatch ?: activeMatch, annotations = annotations,
                     highlightLayers = highlightLayers,
                     interactionEnabled = bodyInputEnabled, contentPadding = PaddingValues(horizontal = settings.resolvedHorizontalMargin.dp, vertical = settings.resolvedVerticalMargin.dp), onNavigate = openToc,
-                    onNote = { pauseReadingAutomation(); epubNote = it }, chapterTitle = chapter.title, onLink = ::openEpubLink,
+                    onNote = { pauseReadingAutomation(); epubNote = it }, chapterTitle = chapter.title, titleLanguage = chapter.headingLanguage, onLink = ::openEpubLink,
                     onSavePosition = { savePosition() }, chapterPull = chapterPull,
                     onNextChapter = chapter.nextId?.let { id -> { openChapter(id, inline = true) } }, chapterEnd = chapterEnd)
                 else EInkPage(paragraphs, settings, fixedPager, bodyModifier,
@@ -1000,7 +1004,7 @@ import kotlinx.serialization.encodeToString
                 background = background, foreground = foreground, activeMatch = if(search) activeMatch else spokenMatch ?: activeMatch, annotations = annotations,
                 highlightLayers = highlightLayers,
                 interactionEnabled = bodyInputEnabled, contentPadding = PaddingValues(horizontal = settings.resolvedHorizontalMargin.dp, vertical = settings.resolvedVerticalMargin.dp), onNavigate = openToc,
-                onNote = { pauseReadingAutomation(); epubNote = it }, chapterTitle = chapter.title, onLink = ::openEpubLink,
+                onNote = { pauseReadingAutomation(); epubNote = it }, chapterTitle = chapter.title, titleLanguage = chapter.headingLanguage, onLink = ::openEpubLink,
                 pageColumns = if(dualPage) 2 else 1, verticalFolds = verticalFolds)
             } else LazyColumn(state = scroll, overscrollEffect = null, modifier = Modifier.testTag("reader-scroll")
                 .then(readerInteractionModifier { recordReadingInteraction(); pauseReadingAutomation() }).align(Alignment.TopCenter).fillMaxHeight()
@@ -1026,11 +1030,11 @@ import kotlinx.serialization.encodeToString
                         interactionSource = remember { MutableInteractionSource() }, indication = null,
                         onClickLabel = "显示或收起阅读工具栏", onClick = tapNavigation::click)) {
                         if(chapterHeading(chapter.title, paragraphs) != null) {
-                            Text(chapter.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium.copy(lineHeightStyle = ReaderLineHeightStyle),
+                            Text(remember(readerFont, chapter.title, chapter.headingLanguage) { readerFont.style(AnnotatedString(chapter.title), chapter.headingLanguage) }, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium.copy(lineHeightStyle = ReaderLineHeightStyle),
                                 fontSize = with(density) { (settings.typographyDp!!.fontSize * 1.25f).dp.toSp() },
                                 lineHeight = (1f + settings.typographyDp!!.lineSpacing / (settings.typographyDp!!.fontSize * 1.25f)).em,
                                 letterSpacing = (settings.typographyDp!!.letterSpacing / (settings.typographyDp!!.fontSize * 1.25f)).em,
-                                color = foreground, fontFamily = readerFont.family)
+                                color = foreground, fontFamily = readerFont.chinese.family)
                             Spacer(Modifier.height(12.dp))
                         }
                         Text(if(ref.isLocal) "本地小说" else (providers[ref.provider].orEmpty() + " · " + if(settings.mode == "jp") "日文原文" else "机翻阅读"), style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = .65f))
@@ -1047,7 +1051,7 @@ import kotlinx.serialization.encodeToString
                     }
                     if(image != null) ReaderIllustration(image, foreground, paragraph.imageDescription,
                         onExpand = { openImage(paragraph) }, onToggleMenu = tapNavigation::click)
-                    else ReaderTextParagraph(paragraph, settings, layoutGeneration, foreground, tapNavigation::click, { selected = paragraph }, (if(search) activeMatch else spokenMatch ?: activeMatch)?.takeIf { it.paragraph == paragraphIndex }, fontFamily = readerFont.family,
+                    else ReaderTextParagraph(paragraph, settings, layoutGeneration, foreground, tapNavigation::click, { selected = paragraph }, (if(search) activeMatch else spokenMatch ?: activeMatch)?.takeIf { it.paragraph == paragraphIndex }, fonts = readerFont,
                         annotations = annotations.filter { it.paragraph == paragraphIndex },
                         onNote = { if (bodyInputEnabled) { tapNavigation.cancel(); pauseReadingAutomation(); epubNote = it } },
                         onLink = { if(bodyInputEnabled) { tapNavigation.cancel(); openEpubLink(it) } },

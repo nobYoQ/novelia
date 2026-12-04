@@ -1,5 +1,6 @@
 package cc.novelia.app.ui.theme
 
+import cc.novelia.app.data.model.LanguageFonts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -145,6 +146,7 @@ internal fun appColorScheme(monochrome: Boolean, preset: ThemePreset?, dark: Boo
 @Composable fun NoveliaTheme(theme: String, squareCorners: Boolean = false, amoledBlack: Boolean = false,
     preset: ThemePreset? = null, imageFile: File? = null, squareCornerTargets: Set<SquareCornerTarget> = SquareCornerTarget.defaults,
     eInk: Boolean = LocalEInkMode.current, reducedMotion: Boolean = LocalReducedMotion.current,
+    interfaceFonts: LanguageFonts = LocalInterfaceFonts.current,
     content: @Composable () -> Unit) {
     val dark = theme == "dark" || (theme == "system" && isSystemInDarkTheme())
     val monochrome = theme == MONOCHROME_APP_THEME
@@ -159,14 +161,33 @@ internal fun appColorScheme(monochrome: Boolean, preset: ThemePreset?, dark: Boo
     val activity = LocalContext.current.activityOrNull()
     SideEffect { activity?.let { WindowCompat.getInsetsController(it.window, view).apply { isAppearanceLightStatusBars = lightBars; isAppearanceLightNavigationBars = lightBars } } }
     val activeCorners = if(squareCorners) squareCornerTargets else emptySet()
-    CompositionLocalProvider(LocalSquareCornerTargets provides activeCorners, LocalAmoledBlack provides black,
+    val faces = rememberLanguageFaces(interfaceFonts)
+    CompositionLocalProvider(LocalInterfaceFonts provides interfaceFonts, LocalInterfaceFaces provides faces,
+        LocalSquareCornerTargets provides activeCorners, LocalAmoledBlack provides black,
         LocalAppDark provides dark, LocalThemePreset provides custom, LocalThemeWallpaper provides wallpaper) {
-        MaterialTheme(colorScheme = colors, shapes = if(SquareCornerTarget.Cards in activeCorners) SquareShapes else DefaultShapes, typography = Typography(
-            headlineLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 40.sp),
-            titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp),
-            bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 26.sp), bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 22.sp)
-        )) {
+        val typography = remember(faces.chinese.family) {
+            val base = Typography(
+                headlineLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 40.sp),
+                titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 30.sp),
+                bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 26.sp),
+                bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 22.sp)
+            )
+            if (faces.chinese.typeface == android.graphics.Typeface.DEFAULT) base else base.withFamily(faces.chinese.family)
+        }
+        MaterialTheme(colorScheme = colors, shapes = if(SquareCornerTarget.Cards in activeCorners) SquareShapes else DefaultShapes, typography = typography) {
             AppInteractionMode(eInk, reducedMotion, content)
         }
     }
+}
+
+
+private fun Typography.withFamily(family: FontFamily): Typography {
+    fun TextStyle.applyFamily() = copy(fontFamily = family)
+    return copy(
+        displayLarge = displayLarge.applyFamily(), displayMedium = displayMedium.applyFamily(), displaySmall = displaySmall.applyFamily(),
+        headlineLarge = headlineLarge.applyFamily(), headlineMedium = headlineMedium.applyFamily(), headlineSmall = headlineSmall.applyFamily(),
+        titleLarge = titleLarge.applyFamily(), titleMedium = titleMedium.applyFamily(), titleSmall = titleSmall.applyFamily(),
+        bodyLarge = bodyLarge.applyFamily(), bodyMedium = bodyMedium.applyFamily(), bodySmall = bodySmall.applyFamily(),
+        labelLarge = labelLarge.applyFamily(), labelMedium = labelMedium.applyFamily(), labelSmall = labelSmall.applyFamily(),
+    )
 }

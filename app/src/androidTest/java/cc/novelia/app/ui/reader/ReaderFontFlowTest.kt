@@ -36,16 +36,17 @@ class ReaderFontFlowTest {
             val anchor = app.store.state.value.positions.getValue(ref.key).let { it.index to it.textOffset }
             compose.onNodeWithContentDescription("阅读设置").performClick()
             compose.onNodeWithTag("reader-font-settings").performScrollTo().performClick()
+            compose.onNodeWithTag("font-language-en").performScrollTo().performClick()
             listOf("等宽" to "monospace", "衬线" to "serif").forEach { (label, family) ->
                 compose.onNodeWithTag("reader-font-option-$family").performScrollTo().performClick()
                 compose.waitForIdle()
-                compose.waitUntil(10_000) { app.store.state.value.reader.fontFamily == family }
+                compose.waitUntil(10_000) { app.store.state.value.reader.readingFonts.english?.family == family }
                 assertEquals(anchor, app.store.state.value.positions.getValue(ref.key).let { it.index to it.textOffset })
             }
             compose.onNodeWithText("完成").performClick()
             compose.onNodeWithText("关闭面板").performClick()
             compose.onNodeWithContentDescription("阅读设置").performClick()
-            compose.onNodeWithTag("reader-font-settings").assertTextContains("衬线")
+            compose.onNodeWithTag("reader-font-settings").assertTextContains("英文 衬线", substring = true)
         } finally { compose.runOnIdle { app.store.update { previous } } }
     }
 }

@@ -1,11 +1,13 @@
 package cc.novelia.app.ui.book
 
+import cc.novelia.app.data.model.translatedTitleLanguage
 import cc.novelia.app.ui.theme.appPanelShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.*
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -155,7 +157,7 @@ internal fun WenkuEditorVolumes(
                 Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(volume.titleZh ?: volume.title, style = MaterialTheme.typography.titleSmall,
+                        Text(volume.titleZh ?: volume.title, language = translatedTitleLanguage(volume.titleZh), style = MaterialTheme.typography.titleSmall,
                             maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Text(volume.asin, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

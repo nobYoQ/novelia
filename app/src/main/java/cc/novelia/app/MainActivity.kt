@@ -1,5 +1,6 @@
 package cc.novelia.app
 
+import cc.novelia.app.data.model.LanguageFonts
 import android.net.Uri
 import cc.novelia.app.data.community.ForumLinks
 
@@ -123,7 +124,7 @@ import cc.novelia.app.startup.StartupScreen
 private data class AppAppearance(val theme: String, val amoledBlack: Boolean, val squareCorners: Boolean, val squareCornerTargets: Set<SquareCornerTarget>,
     val reducedMotion: Boolean, val textInputMotion: Boolean, val eInk: Boolean, val eInkBooks: Set<String>,
     val screenButtons: Boolean, val hideStatusBar: Boolean, val bookStatusBars: Map<String, Boolean>,
-    val readerOrientation: String, val bookOrientations: Map<String, String>, val stickerPackId: String, val preset: ThemePreset?)
+    val readerOrientation: String, val bookOrientations: Map<String, String>, val stickerPackId: String, val preset: ThemePreset?, val interfaceFonts: LanguageFonts)
 
 /** 冷启动或切回前台时，返回栈可能已存在而首屏尚未恢复；此时应保留待处理的分享。 */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -132,7 +133,7 @@ private suspend fun NavHostController.awaitResumedPage() {
 }
 private fun LibraryState.appearance() = AppAppearance(theme, amoledBlack, squareCorners, squareCornerTargets, reducedMotion || reader.eInkMode, textInputMotion, reader.eInkMode,
     bookSettings.filterValues { it.eInkMode }.keys, reader.showEInkScreenButtons, reader.hideStatusBar, bookSettings.mapValues { it.value.hideStatusBar },
-    reader.resolvedOrientation, bookSettings.mapValues { it.value.resolvedOrientation }, stickerPackId, themePresets.active)
+    reader.resolvedOrientation, bookSettings.mapValues { it.value.resolvedOrientation }, stickerPackId, themePresets.active, interfaceFonts)
 
 /**
  * Android 生命周期与 Compose 界面的连接点：等待应用初始化，装配主题、控制器和导航图。
@@ -188,7 +189,7 @@ class MainActivity : ComponentActivity() {
             val stickerPacks = remember(localStickers) { StickerPacks.all + localStickers.map { it.asStickerPack() } }
             NoveliaTheme(appearance.theme, squareCorners = appearance.squareCorners, squareCornerTargets = appearance.squareCornerTargets,
                 amoledBlack = appearance.amoledBlack, eInk = appearance.eInk, reducedMotion = appearance.reducedMotion,
-                preset = appearance.preset, imageFile = appearance.preset?.image?.let(app.store.customThemes::imageFile)) {
+                interfaceFonts = appearance.interfaceFonts, preset = appearance.preset, imageFile = appearance.preset?.image?.let(app.store.customThemes::imageFile)) {
                 val nav = rememberNavController(); val scope = rememberCoroutineScope(); val snackbar = remember { SnackbarHostState() }
                 val source by app.bookSources.state.collectAsStateWithLifecycle()
                 val controller = remember(source.revision) { AppController(app, nav, scope, snackbar) }

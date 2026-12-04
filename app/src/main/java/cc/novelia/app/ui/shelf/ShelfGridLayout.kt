@@ -1,5 +1,6 @@
 package cc.novelia.app.ui.shelf
 
+import cc.novelia.app.data.model.displayLanguage
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -10,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.*
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -144,7 +146,7 @@ internal class ShelfLayoutState(val list: LazyListState, val grid: LazyListState
                     val solidLabel = LocalEInkMode.current || monochrome
                     val backdrop = if(solidLabel) Modifier.background(Color.Black) else Modifier.background(
                         Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .9f))))
-                    ShelfGridCaption(book.title, status, compact, fullCover = false,
+                    ShelfGridCaption(book, status, compact, fullCover = false,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(backdrop)
                             .padding(start = if(compact) 6.dp else 10.dp, end = if(compact) 6.dp else 10.dp,
                                 top = if(compact) 4.dp else if(solidLabel) 8.dp else 32.dp, bottom = if(compact) 4.dp else 10.dp))
@@ -155,14 +157,14 @@ internal class ShelfLayoutState(val list: LazyListState, val grid: LazyListState
                     AppCheckbox(selected, { onToggle() }, enabled = enabled, modifier = Modifier.semantics { contentDescription = "选择${book.title}" })
                 }
             }
-            if(fullCover) ShelfGridCaption(book.title, status, compact, fullCover = true,
+            if(fullCover) ShelfGridCaption(book, status, compact, fullCover = true,
                 modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 6.dp))
         }
         footer?.invoke()
     }
 }
 
-@Composable private fun ShelfGridCaption(title: String, status: BookRowStatus, compact: Boolean, fullCover: Boolean, modifier: Modifier) {
+@Composable private fun ShelfGridCaption(book: BookCard, status: BookRowStatus, compact: Boolean, fullCover: Boolean, modifier: Modifier) {
     val percent = status.progress?.let { (it * 100).toInt() }
     val label = when {
         status.progress == 0f -> "未读"
@@ -172,7 +174,7 @@ internal class ShelfLayoutState(val list: LazyListState, val grid: LazyListState
     val titleColor = if(fullCover) MaterialTheme.colorScheme.onSurface else Color.White
     val progressColor = if(fullCover) MaterialTheme.colorScheme.onSurfaceVariant else Color.White.copy(alpha = if(isMonochromeTheme()) 1f else .9f)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if(compact) 2.dp else 4.dp)) {
-        Text(title, color = titleColor, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+        Text(book.title, language = book.displayLanguage, color = titleColor, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
             maxLines = if(fullCover || compact || LocalDensity.current.fontScale > 1.3f) 2 else 3,
             overflow = TextOverflow.Ellipsis)
         if(fullCover && percent != null) {

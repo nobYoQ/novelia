@@ -1,5 +1,6 @@
 package cc.novelia.app.ui.reader
 
+import cc.novelia.app.data.model.FontLanguage
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -12,7 +13,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
+import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +73,7 @@ private class RowMeasurement(val input: RowMeasureInput, val chapter: MeasuredEI
     activeMatch: ReadingTextMatch? = null, annotations: List<ReadingTextMatch> = emptyList(),
     highlightLayers: List<ReaderHighlightLayer> = listOfNotNull(activeMatch?.let { ReaderHighlightLayer(it, 1f) }),
     interactionEnabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(0.dp),
-    onNavigate: () -> Unit = {}, onNote: (String) -> Unit = {}, chapterTitle: String = "", onLink: (String) -> Unit = {},
+    onNavigate: () -> Unit = {}, onNote: (String) -> Unit = {}, chapterTitle: String = "", titleLanguage: FontLanguage? = null, onLink: (String) -> Unit = {},
     onSavePosition: () -> Unit = {},
     chapterPull: ReaderChapterOverscrollGesture = rememberReaderChapterOverscrollGesture(),
     onNextChapter: (() -> Unit)? = null, chapterEnd: (@Composable () -> Unit)? = null,
@@ -121,7 +122,7 @@ private class RowMeasurement(val input: RowMeasureInput, val chapter: MeasuredEI
         val height = if(constraints.hasBoundedHeight) (constraints.maxHeight - verticalPadding).coerceAtLeast(1) else Constraints.Infinity
         val gap = with(density) { settings.resolvedParagraphSpacing.dp.toPx() }.roundToInt()
         val typography = listOf(settings.readerTypography(density), settings.paragraphSpacing, settings.weight,
-            settings.resolvedIndentSize, settings.parallel, settings.underline, settings.secondaryAlpha, font.typeface, font.loading,
+            settings.resolvedIndentSize, settings.parallel, settings.underline, settings.secondaryAlpha, font, titleLanguage?.tag.orEmpty(),
             settings.showEpubRuby, settings.epubFootnotePopup, settings.showEpubStyles)
         val input = RowMeasureInput(paragraphs, chapterTitle, typography, width, height, density.density, density.fontScale)
         val measured by produceState<RowMeasurement?>(null, input) {
@@ -130,7 +131,7 @@ private class RowMeasurement(val input: RowMeasureInput, val chapter: MeasuredEI
                 val next = withContext(Dispatchers.Default) {
                     val coroutine = currentCoroutineContext()
                     val checkCancelled = { coroutine.ensureActive() }
-                    val measuredLines = measureChapterLines(paragraphs, settings, width, height, density, font.typeface, chapterTitle, checkCancelled)
+                    val measuredLines = measureChapterLines(paragraphs, settings, width, height, density, font, chapterTitle, titleLanguage, checkCancelled)
                     val geometry = RowPaginationLayout(measuredLines.lines, height, gap, checkCancelled)
                     RowMeasurement(input, MeasuredEInkChapter(paragraphs, measuredLines.layouts, geometry.pages), geometry)
                 }

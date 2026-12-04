@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import android.util.LruCache
 import android.util.AtomicFile
 import cc.novelia.app.data.model.ReaderCustomFont
+import cc.novelia.app.data.model.FontChoice
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.data.model.resolvedFontFamily
 import cc.novelia.app.data.storage.appJson
@@ -105,20 +106,22 @@ internal object ReaderFontStore {
         }
     }
 
-    fun cached(context: Context, settings: ReaderSettings): Typeface? = when(settings.resolvedFontFamily) {
+    fun cached(context: Context, choice: FontChoice): Typeface? = when (choice.family) {
         "serif" -> Typeface.SERIF
         "monospace" -> Typeface.MONOSPACE
         "sans-serif" -> Typeface.SANS_SERIF
-        "custom" -> cache.get(file(context, settings.customFont!!).absolutePath)
+        "custom" -> choice.custom?.takeIf { it.valid }?.let { cache.get(file(context, it).absolutePath) }
         else -> Typeface.DEFAULT
     }
 
-    fun load(context: Context, settings: ReaderSettings): Typeface? = synchronized(lock) {
-        cached(context, settings) ?: settings.customFont?.takeIf { it.valid }?.let { font ->
-            val source = file(context, font)
-            runCatching { Typeface.createFromFile(source) }.getOrNull()?.also { cache.put(source.absolutePath, it) }
+    fun load(context: Context, choice: FontChoice): Typeface? = synchronized(lock) {
+        cached(context, choice) ?: choice.custom?.takeIf { it.valid }?.let {
+            val source = file(context, it)
+            runCatching { Typeface.createFromFile(source) }.getOrNull()?.also { face -> cache.put(source.absolutePath, face) }
         }
     }
+
+    fun load(context: Context, settings: ReaderSettings) = load(context, FontChoice(settings.resolvedFontFamily, settings.customFont))
 
     private fun metadata(context: Context, font: ReaderCustomFont) = AtomicFile(File(directory(context), "${font.id}.json"))
     private fun writeMetadata(context: Context, font: ReaderCustomFont) {

@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package cc.novelia.app.ui.reader
 
+import cc.novelia.app.ui.theme.LanguageFontFaces
 import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.StaticLayout
@@ -59,21 +60,21 @@ import kotlin.math.roundToInt
 @Composable internal fun ReaderInlineText(part: TextPart, settings: ReaderSettings, foreground: Color,
     onToggleMenu: () -> Unit, onSelect: () -> Unit, onNote: (String) -> Unit,
     annotations: List<ReadingTextMatch>, highlights: List<ReaderHighlightLayer>, onLink: (String) -> Unit = {},
-    onLayout: (StaticLayout, Int) -> Unit) {
+    font: LanguageFontFaces = rememberReaderFont(settings), onLayout: (StaticLayout, Int) -> Unit) {
     val density = LocalDensity.current
-    val font = rememberReaderFont(settings)
     val typography = settings.readerTypography(density)
     var top by remember { mutableIntStateOf(0) }
     val latestLayout by rememberUpdatedState(onLayout)
     BoxWithConstraints(Modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInParent().y.roundToInt() }) {
         val indent = settings.indentText
-        val layout = remember(part, typography, settings.weight, indent, font.typeface, constraints.maxWidth, density.density) {
+        val layout = remember(part, typography, settings.weight, indent, font, constraints.maxWidth, density.density) {
             val text = SpannableStringBuilder(indent + part.text)
-            text.addReaderInline(part, indent.length, constraints.maxWidth)
+            font.applyTo(text, hint = part.fontLanguage)
+            text.addReaderInline(part, indent.length, constraints.maxWidth, font)
             val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 textSize = with(density) { typography.partFontSize(part.secondary).dp.toPx() }
                 letterSpacing = typography.letterSpacing / typography.partFontSize(part.secondary)
-                typeface = Typeface.create(font.typeface, if (settings.weight) Typeface.BOLD else Typeface.NORMAL)
+                typeface = Typeface.create(font.chinese.typeface, if (settings.weight) Typeface.BOLD else Typeface.NORMAL)
             }
             readerNativeLayout(text, paint, constraints.maxWidth, with(density) { typography.lineSpacing.dp.toPx() })
         }

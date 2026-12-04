@@ -1,5 +1,6 @@
 package cc.novelia.app.ui.discover
 
+import cc.novelia.app.ui.theme.LocalInterfaceFaces
 import cc.novelia.app.ui.components.base.AppLinearProgressIndicator
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -38,6 +39,7 @@ private data class MeasuredKeyword(val entry: KeywordEntry, val width: Int)
 ) {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
+    val faces = LocalInterfaceFaces.current
     val fonts = LocalFontFamilyResolver.current
     val style = MaterialTheme.typography.labelLarge
     val includedSet = remember(included) { included.toSet() }
@@ -48,7 +50,7 @@ private data class MeasuredKeyword(val entry: KeywordEntry, val width: Int)
         val spacing = with(density) { ChipSpacing.roundToPx() }
         val horizontalPadding = with(density) { 32.dp.roundToPx() }
         val minimumWidth = with(density) { 48.dp.roundToPx() }
-        val rows by produceState<List<List<MeasuredKeyword>>?>(null, entries, available, density, direction, fonts, style) {
+        val rows by produceState<List<List<MeasuredKeyword>>?>(null, entries, available, density, direction, fonts, style, faces) {
             value = null
             value = withContext(Dispatchers.Default) {
                 // 每轮任务独享测量器，取消或替换的搜索不共享可变测量缓存。
@@ -58,7 +60,7 @@ private data class MeasuredKeyword(val entry: KeywordEntry, val width: Int)
                 var used = 0
                 entries.forEach { entry ->
                     ensureActive()
-                    val width = (measurer.measure(entry.label, style, softWrap = false).size.width + horizontalPadding + 1)
+                    val width = (measurer.measure(faces.interfaceText(entry.label), style, softWrap = false).size.width + horizontalPadding + 1)
                         .coerceAtLeast(minimumWidth).coerceAtMost(available)
                     if(row.isNotEmpty() && used + spacing + width > available) {
                         packed += row; row = mutableListOf(); used = 0
