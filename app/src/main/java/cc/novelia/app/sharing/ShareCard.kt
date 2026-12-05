@@ -19,6 +19,7 @@ internal data class ShareCard(
     val linkLabel: String,
     val tags: List<String> = emptyList(),
     val cover: Any? = null,
+    val continuousQuote: Boolean = false,
 )
 
 /** 本地分卷可以回到已挂载的在线文库；本地总集与文件 ID 仅在本机有效。 */
@@ -38,11 +39,12 @@ internal fun BookCard.shareCard(description: String, customCover: File?, parentK
     "书籍推荐", bookShareLink(ref, parentKey), "扫码看书籍", tags, customCover ?: cover,
 )
 
-internal fun paragraphCard(ref: BookRef, parentKey: String?, chapterId: String, title: String, chapterTitle: String, quote: String): ShareCard {
+internal fun paragraphCard(ref: BookRef, parentKey: String?, chapterId: String, title: String, chapterTitle: String, quote: String,
+    continuousQuote: Boolean = false): ShareCard {
     val url = bookShareLink(ref, parentKey, chapterId)
     val chapterLink = url?.let(BookLinks::parse) as? SiteLink.Book
     return ShareCard(CardKind.Quote, title.ifBlank { "未命名作品" }, quote, chapterTitle,
-        "阅读摘录", url, if (chapterLink?.chapterId != null) "扫码读本章" else "扫码看书籍")
+        "阅读摘录", url, if (chapterLink?.chapterId != null) "扫码读本章" else "扫码看书籍", continuousQuote = continuousQuote)
 }
 
 internal fun Note.excerptCard(bookTitle: String, chapterTitle: String, parentKey: String?): ShareCard =

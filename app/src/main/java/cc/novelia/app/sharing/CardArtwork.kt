@@ -15,6 +15,7 @@ import kotlin.math.min
 
 private const val WIDTH = 1080
 private const val HEIGHT = 1350
+private const val QUOTE_BODY_HEIGHT = 620
 private const val LEFT = 76
 private const val RIGHT = WIDTH - LEFT
 private const val COLUMN = RIGHT - LEFT
@@ -69,22 +70,32 @@ internal class CardArtwork(private val card: ShareCard, private val sticker: Bit
     private val qr = card.url?.let(::cardQr)
     private val quote = if (card.kind == CardKind.Quote)
         layout(card.body, 58, COLUMN, ink, Typeface.SERIF, 18, Int.MAX_VALUE) else null
+    private val extraHeight = if (card.continuousQuote && quote != null) (quote.height - QUOTE_BODY_HEIGHT).coerceAtLeast(0) else 0
+    val width = WIDTH
+    val height = HEIGHT + extraHeight
+    // 预览和 PNG 编码都按小块绘制，共用整张卡片的排版坐标。
+    val sectionCount get() = (height - 1) / HEIGHT + 1
+    fun sectionHeight(section: Int) = minOf(HEIGHT, height - section * HEIGHT)
+
     // 以实际排版行分页，原文换行、代理对与双向文字都交给 StaticLayout。
     private val pageStarts = buildList {
         add(0)
         val block = quote ?: return@buildList
+        if (card.continuousQuote) return@buildList
         var start = 0
         for (line in 1 until block.lineCount) {
-            if (block.getLineBottom(line) - block.getLineTop(start) > 620) { add(line); start = line }
+            if (block.getLineBottom(line) - block.getLineTop(start) > QUOTE_BODY_HEIGHT) { add(line); start = line }
         }
     }
     val pageCount get() = pageStarts.size
 
-    fun render(page: Int, showQr: Boolean): Bitmap {
-        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+    @Synchronized
+    fun renderSection(page: Int, showQr: Boolean, section: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(WIDTH, sectionHeight(section), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paper = card.kind == CardKind.Quote
         with(canvas) {
+            translate(0f, -(section * HEIGHT).toFloat())
             drawColor(if (paper) Color.rgb(244, 236, 216) else Color.rgb(241, 244, 236))
             rect(LEFT, 84, 7, 43, if (paper) muted else green, 3)
             text(card.heading, LEFT + 27, 77, 36, color = if (paper) muted else green, font = bold)
@@ -123,6 +134,7 @@ internal class CardArtwork(private val card: ShareCard, private val sticker: Bit
                     translate(LEFT.toFloat(), 277f - start)
                     block.draw(this)
                     restore()
+                    translate(0f, extraHeight.toFloat())
                     rect(LEFT, 924, 64, 4, muted)
                     text("《${card.title}》", LEFT, 949, 39, font = bold)
                     text(card.byline, LEFT, 1017, 33, color = muted)

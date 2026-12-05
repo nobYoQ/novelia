@@ -45,7 +45,7 @@ internal fun shareableParagraphs(versions: List<ReadingParagraph>, visible: List
     ReaderSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.8f).padding(horizontal = 20.dp)) {
             Text("选择要分享的段落", style = MaterialTheme.typography.titleLarge)
-            Text("勾选本章段落，图片会按正文顺序排版。", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+            Text("勾选的段落会按正文顺序生成一张长图。", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
             if (paragraphs == null) {
                 Text("正在整理本章段落…", Modifier.weight(1f))
             } else {

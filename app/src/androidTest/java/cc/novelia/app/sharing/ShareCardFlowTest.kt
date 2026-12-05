@@ -3,6 +3,7 @@ package cc.novelia.app.sharing
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -57,7 +58,7 @@ class ShareCardFlowTest {
     }
 
     private fun screenshot(card: ShareCard, withCode: Boolean): Pair<File, Intent> = runBlocking {
-        val original = loadArtwork(app, card).render(0, withCode)
+        val original = loadArtwork(app, card).renderSection(0, withCode, 0)
         val screen = Bitmap.createBitmap(864, 1536, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(screen)
         canvas.drawColor(Color.LTGRAY)
@@ -118,6 +119,41 @@ class ShareCardFlowTest {
             assertNull(local.url)
             assertNull(readCardLink(app.contentResolver, image.clipData!!.getItemAt(0).uri))
         } finally { file.delete() }
+    }
+
+    @Test fun multipleParagraphsShareOnePngMatchingTheWholePreview() = runBlocking {
+        val text = (1..24).joinToString("\n\n") { "第 ${it} 段。$quote" }
+        val card = paragraphCard(ref, null, chapterId, "雾岛邮局", "第七章", text, continuousQuote = true)
+        val art = loadArtwork(app, card)
+        assertEquals(1, art.pageCount)
+        assertTrue(art.sectionCount > 2)
+        val chooser = shareImages(app, art, card, true)
+        val payload = requireNotNull(IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java))
+        assertEquals(Intent.ACTION_SEND, payload.action)
+        val uri = requireNotNull(IntentCompat.getParcelableExtra(payload, Intent.EXTRA_STREAM, Uri::class.java))
+        assertEquals(1, payload.clipData!!.itemCount)
+        assertEquals(uri, payload.clipData!!.getItemAt(0).uri)
+        assertEquals(card.url, readCardLink(app.contentResolver, uri))
+        val png = app.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it)!! }
+        try {
+            assertEquals(art.width, png.width)
+            assertEquals(art.height, png.height)
+            val expectedRow = IntArray(png.width)
+            val savedRow = IntArray(png.width)
+            var top = 0
+            for (section in 0 until art.sectionCount) {
+                val preview = art.renderSection(0, true, section)
+                try {
+                    for (y in 0 until preview.height) {
+                        preview.getPixels(expectedRow, 0, png.width, 0, y, png.width, 1)
+                        png.getPixels(savedRow, 0, png.width, 0, top + y, png.width, 1)
+                        assertArrayEquals(expectedRow, savedRow)
+                    }
+                    top += preview.height
+                } finally { preview.recycle() }
+            }
+            assertEquals(png.height, top)
+        } finally { png.recycle() }
     }
 
     @Test fun forumExcerptPreservesMarkdownFormattingAndOnlyShowsLinkLabels() = runBlocking {

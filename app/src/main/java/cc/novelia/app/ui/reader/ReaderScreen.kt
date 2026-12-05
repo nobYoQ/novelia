@@ -450,8 +450,9 @@ import kotlinx.serialization.encodeToString
         }
         val versions = remember(allVersions, selected) { selected?.let { allVersions?.let { list -> list.versionsAt(chapter, it.index) ?: it } } }
         fun previewExcerpt(text: String) {
-            sharedQuote = paragraphCard(ref, shelfEntry?.parentWenkuKey, coordinates.at(selected?.index ?: paragraphs.getOrNull(firstParagraph)?.index).id,
-                bookTitle, chapter.title, text)
+            val index = multiQuote?.index ?: selected?.index ?: paragraphs.getOrNull(firstParagraph)?.index
+            sharedQuote = paragraphCard(ref, shelfEntry?.parentWenkuKey, coordinates.at(index).id,
+                bookTitle, chapter.title, text, continuousQuote = multiQuote != null)
             selected = null
             multiQuote = null
         }

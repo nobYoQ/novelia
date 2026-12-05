@@ -16,8 +16,12 @@ import java.io.OutputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal fun CardArtwork.writePng(page: Int, qr: Boolean, output: OutputStream) {
-    val bitmap = render(page, qr)
+internal suspend fun CardArtwork.writePng(page: Int, qr: Boolean, output: OutputStream) {
+    if (sectionCount > 1) {
+        writeLongPng(page, qr, output)
+        return
+    }
+    val bitmap = renderSection(page, qr, 0)
     try { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) { "图片生成失败" } }
     finally { bitmap.recycle() }
 }

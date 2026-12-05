@@ -3,6 +3,8 @@ package cc.novelia.app.sharing
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
 import android.net.Uri
 import cc.novelia.app.data.catalog.BookLinks
 import com.google.zxing.BinaryBitmap
@@ -47,13 +49,31 @@ internal fun readCardLink(resolver: ContentResolver, uri: Uri): String? {
             while (maxOf(w, h) / inSampleSize > 8192 || (w / inSampleSize) * (h / inSampleSize) > 4_000_000L)
                 inSampleSize *= 2
         }
-        val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
-        try {
-            val pixels = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            readCardLink(bitmap.width, bitmap.height, pixels)
-        } finally { bitmap.recycle() }
+        // 整张长图缩略后，底部的二维码可能只剩几个像素。先按页脚宽度解码。
+        if (w >= 2 && h > w * 2 && options.inSampleSize > 1) {
+            val side = (w / 2).toInt()
+            val footer = Rect(w.toInt() - side, h.toInt() - side, w.toInt(), h.toInt())
+            val footerOptions = BitmapFactory.Options().apply {
+                inSampleSize = 1
+                while (side / inSampleSize > 1024) inSampleSize *= 2
+            }
+            val cropped = try {
+                resolver.openInputStream(uri)?.use {
+                    @Suppress("DEPRECATION")
+                    val decoder = BitmapRegionDecoder.newInstance(it, false) ?: return@use null
+                    try { decoder.decodeRegion(footer, footerOptions) } finally { decoder.recycle() }
+                }
+            } catch (_: IOException) { null }
+            cropped?.scanCardLink()?.let { return it }
+        }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }?.scanCardLink()
     } catch (e: CancellationException) { throw e }
     catch (_: IOException) { null }
     catch (_: RuntimeException) { null } // 外部文档提供器可能已经撤销授权或在两次打开之间移除了文件。
 }
+
+private fun Bitmap.scanCardLink(): String? = try {
+    val pixels = IntArray(width * height)
+    getPixels(pixels, 0, width, 0, 0, width, height)
+    readCardLink(width, height, pixels)
+} finally { recycle() }

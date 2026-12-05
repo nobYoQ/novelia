@@ -22,12 +22,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.ui.components.base.AppAlertDialog
 import cc.novelia.app.ui.components.base.AppButton
 import cc.novelia.app.ui.components.base.AppIconButton
+import cc.novelia.app.ui.components.base.AppLazyColumn
 import cc.novelia.app.ui.components.base.AppOutlinedButton
 import cc.novelia.app.ui.components.base.AppTextButton
 import kotlinx.coroutines.CancellationException
@@ -41,7 +45,6 @@ import kotlinx.coroutines.withContext
     var qr by rememberSaveable(card) { mutableStateOf(card.url != null) }
     var page by rememberSaveable(card) { mutableIntStateOf(0) }
     var artwork by remember(card) { mutableStateOf<CardArtwork?>(null) }
-    var bitmap by remember(card, qr, page) { mutableStateOf<Bitmap?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember(card) { mutableStateOf("") }
     LaunchedEffect(card) {
@@ -50,9 +53,6 @@ import kotlinx.coroutines.withContext
         catch (e: Exception) { message = e.message ?: "无法生成分享卡片" }
     }
     val art = artwork
-    LaunchedEffect(art, page, qr) {
-        if (art != null) bitmap = withContext(Dispatchers.Default) { art.render(page, qr) }
-    }
     fun runAction(action: suspend () -> Unit) {
         if (busy) return
         busy = true
@@ -71,7 +71,7 @@ import kotlinx.coroutines.withContext
             message = "图片已保存"
         }
     }
-    val canExport = art != null && bitmap != null && !busy
+    val canExport = art != null && !busy
     AppAlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("分享预览", Modifier.weight(1f))
@@ -80,10 +80,16 @@ import kotlinx.coroutines.withContext
     }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val preview = bitmap
-            if (preview != null) Image(preview.asImageBitmap(), "分享图片预览",
-                Modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(.8f))
-            else if (message.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (art == null) {
+                if (message.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else if (art.sectionCount == 1) {
+                CardPreviewSection(art, page, qr, 0)
+            } else {
+                AppLazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)
+                    .semantics { contentDescription = "分享图片预览" }, fillHeight = false) {
+                    items(art.sectionCount) { section -> CardPreviewSection(art, page, qr, section) }
+                }
+            }
             if (art != null && art.pageCount > 1) Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 AppTextButton({ page-- }, enabled = page > 0 && !busy) { Text("上一张") }
@@ -126,4 +132,21 @@ import kotlinx.coroutines.withContext
             }
         }
     })
+}
+
+@Composable private fun CardPreviewSection(art: CardArtwork, page: Int, qr: Boolean, section: Int) {
+    val preview by key(art, page, qr, section) {
+        produceState<Bitmap?>(null) {
+            value = withContext(Dispatchers.Default) { art.renderSection(page, qr, section) }
+        }
+    }
+    val single = art.sectionCount == 1
+    val modifier = Modifier.fillMaxWidth().then(if (single) Modifier.heightIn(max = 360.dp) else Modifier)
+        .aspectRatio(art.width.toFloat() / art.sectionHeight(section))
+    Box(modifier, contentAlignment = Alignment.Center) {
+        preview?.let {
+            Image(it.asImageBitmap(), if (single) "分享图片预览" else null, Modifier.fillMaxSize(),
+                contentScale = if (single) ContentScale.Fit else ContentScale.FillBounds)
+        }
+    }
 }
