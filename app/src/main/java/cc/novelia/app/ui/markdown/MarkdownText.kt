@@ -3,7 +3,9 @@
 package cc.novelia.app.ui.markdown
 
 import cc.novelia.app.ui.theme.LocalInterfaceFaces
+import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.style.ReplacementSpan
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -96,7 +98,16 @@ import org.commonmark.node.Node
     val renderKey = document ?: text
     fun styled(value: CharSequence): Spanned {
         if (!fonts.needsInterfaceStyles(value)) return if (value is Spanned) value else android.text.SpannedString(value)
-        return android.text.SpannableStringBuilder(value).apply { fonts.applyTo(this) }
+        return SpannableStringBuilder(value).apply {
+            // 评分和图片由 ReplacementSpan 整体绘制。内部出现字体边界时，Android 会按段重复绘制它。
+            var start = 0
+            for (replacement in getSpans(0, length, ReplacementSpan::class.java).sortedBy(::getSpanStart)) {
+                val replacementStart = getSpanStart(replacement)
+                if (start < replacementStart) fonts.applyTo(this, start, replacementStart)
+                start = maxOf(start, getSpanEnd(replacement))
+            }
+            if (start < length) fonts.applyTo(this, start, length)
+        }
     }
     val movement = remember { TableAwareMovementMethod.wrap(SpoilerMovementMethod()) }
     var expandedImage by remember(text) { mutableStateOf<String?>(null) }

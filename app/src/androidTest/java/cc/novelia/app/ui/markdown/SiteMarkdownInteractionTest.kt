@@ -93,7 +93,7 @@ class SiteMarkdownInteractionTest {
                 nav = rememberNavController()
                 val scope = rememberCoroutineScope()
                 val c = remember { AppController(app, nav, scope, SnackbarHostState()) }
-                val standard = rememberMarkdownRenderer(c)
+                val standard = rememberMarkdownRenderer(c, documentUrl)
                 val renderer = remember(standard, localImageFixture) {
                     if (!localImageFixture && imageHandler == null) standard else Markwon.builderNoCore(app).usePlugins(standard.plugins.map {
                         // 使用生产渲染器，并通过文件加载器提供离线测试资源。
@@ -366,6 +366,33 @@ class SiteMarkdownInteractionTest {
         compose.onNodeWithTag("site-markdown").performTouchInput {
             advanceEventTime(android.view.ViewConfiguration.getDoubleTapTimeout().toLong() + 50)
             click(offset)
+        }
+    }
+
+    @Test fun forumRatingsOccupyOneRowOfFiveStarsWithDefaultFonts() = checkRatingWidths(LanguageFonts())
+
+    @Test fun forumRatingsOccupyOneRowOfFiveStarsWithSystemFonts() =
+        checkRatingWidths(LanguageFonts(english = FontChoice("system")), body = "书评：かな")
+
+    @Test fun forumRatingsOccupyOneRowOfFiveStarsWithCustomFonts() =
+        checkRatingWidths(LanguageFonts(english = FontChoice("serif")))
+
+    private fun checkRatingWidths(fonts: LanguageFonts, body: String = "书评") {
+        show("::: star 5\n\n$body\n\n::: star 4.5",
+            documentUrl = "https://forum.novelia.cc/p/123", fonts = fonts)
+        compose.runOnIdle {
+            val view = textView()
+            val text = view.text as Spanned
+            val ratings = text.getSpans(0, text.length, RatingSpan::class.java).sortedBy(text::getSpanStart)
+            assertEquals(listOf(5.0, 4.5), ratings.map { it.value })
+            for (rating in ratings) {
+                val start = text.getSpanStart(rating)
+                val end = text.getSpanEnd(rating)
+                val line = view.layout.getLineForOffset(start)
+                assertEquals(line, view.layout.getLineForOffset(end - 1))
+                val fiveStarWidth = rating.getSize(view.paint, text, start, end, null).toFloat()
+                assertEquals(fiveStarWidth, view.layout.getLineWidth(line), 1f)
+            }
         }
     }
 
