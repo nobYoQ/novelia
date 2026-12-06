@@ -530,7 +530,7 @@ class ReaderAdaptiveUiTest {
         "multi-share-ui", "测试读本", "txt", listOf(LocalChapter("first", "第一章", listOf("第一段正文。", "第二段正文。", "第三段正文。".repeat(40))))),
     ) { _, _, _ ->
         compose.onNodeWithText("第二段正文。", substring = true).performSemanticsAction(SemanticsActions.OnLongClick) { it() }
-        compose.onNodeWithText("选择多段").performScrollTo().performClick()
+        compose.onNodeWithText("选择多段").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("第一段正文。").fetchSemanticsNodes().any { it.config.contains(SemanticsProperties.ToggleableState) } }
         compose.onNode(hasText("第三段正文。", substring = true) and isToggleable()).performClick().assertIsOn()
         compose.onNode(hasText("第一段正文。") and isToggleable()).performClick().assertIsOn()

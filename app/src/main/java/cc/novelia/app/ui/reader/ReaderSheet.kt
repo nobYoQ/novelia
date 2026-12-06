@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -43,12 +44,14 @@ import cc.novelia.app.ui.theme.monochromeBorder
 
 /** 阅读偏好和选文面板共用两档高度，内容变化只影响内部滚动区域。 */
 @Composable internal fun ResizableReaderSheet(onDismissRequest: () -> Unit, initiallyExpanded: Boolean = false,
+    minCollapsedHeight: Dp = 0.dp,
     content: @Composable ColumnScope.(expanded: Boolean, onExpandedChange: (Boolean) -> Unit) -> Unit) {
     var expanded by remember { mutableStateOf(initiallyExpanded) }
     val session = remember { Any() }
     val reducedMotion = appReducedMotion()
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val targetHeight = if(expanded) screenHeight * .85f else screenHeight * .48f
+    val targetHeight = if(expanded) screenHeight * .85f else
+        (screenHeight * .48f).coerceAtLeast(minCollapsedHeight.coerceAtMost(screenHeight * .72f))
     val animatedHeight by animateDpAsState(targetHeight,
         if(reducedMotion) snap() else spring(dampingRatio = .72f, stiffness = 280f), label = "reader panel height")
     val sheetHeight = if(reducedMotion) targetHeight else animatedHeight

@@ -1,6 +1,12 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package cc.novelia.app.ui.reader
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -31,9 +37,11 @@ import cc.novelia.app.data.model.NoteSelection
 import cc.novelia.app.reader.*
 import cc.novelia.app.ui.components.base.*
 import cc.novelia.app.ui.components.base.AppText as Text
+import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.DefaultShapes
 import cc.novelia.app.ui.theme.appControlShape
 import cc.novelia.app.ui.theme.appRoundedCornerShape
+import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.monochromeBorder
 
 @Composable internal fun ReaderParagraphSheet(
@@ -56,7 +64,12 @@ import cc.novelia.app.ui.theme.monochromeBorder
     val partText = part?.text.orEmpty()
     var value by remember(content.index, selectedPart, partText) { mutableStateOf(TextFieldValue(partText)) }
     var showRecords by remember(paragraph.index) { mutableStateOf(false) }
-    ResizableReaderSheet(onDismissRequest = onDismiss) { expanded, setExpanded ->
+    // 提前给选文工具和三行正文留出空间，拖动选区时保持面板高度稳定。
+    val typography = MaterialTheme.typography
+    val minCollapsedHeight = with(LocalDensity.current) {
+        328.dp + typography.bodyLarge.lineHeight.toDp() * 3 + typography.labelLarge.lineHeight.toDp() * 2
+    }
+    ResizableReaderSheet(onDismissRequest = onDismiss, minCollapsedHeight = minCollapsedHeight) { expanded, setExpanded ->
         val scrollState = rememberContentScrollState()
         val focus = LocalFocusManager.current
         Column(Modifier.fillMaxSize().testTag("reader-paragraph-sheet").onParagraphBackgroundTap {
@@ -103,7 +116,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
             val selectedNote = notesByRange[TextRange(start, end)]
             val hasNoteText = !selectedNote?.text.isNullOrBlank()
             val shareActions = buildList {
-                if (selection != null) add(ParagraphAction("分享选文", Icons.Outlined.Share) { onShare(quote) })
+                add(ParagraphAction("分享文本", Icons.Outlined.Share, excerpt.isNotBlank()) { onShare(excerpt) })
                 if (onShareCard != null) add(ParagraphAction("生成段落卡", Icons.Outlined.Image, excerpt.isNotBlank()) {
                     onShareCard(excerpt)
                 })
@@ -113,83 +126,86 @@ import cc.novelia.app.ui.theme.monochromeBorder
                     onShareMultiple(ParagraphShareStart(content.index, excerpt, source, occurrence))
                 })
             }
-            AppScrollColumn(Modifier.fillMaxWidth().weight(1f), state = scrollState,
-                contentModifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Surface(shape = appRoundedCornerShape(16.dp), color = colors.surfaceContainerHigh,
-                    border = monochromeBorder()) {
-                    Column(Modifier.fillMaxWidth()) {
-                        ParagraphVersions(content, selectedPart) { selectedPart = it }
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
-                        key(selectedPart, partText) {
-                            AppTextField(value, { value = value.copy(selection = it.selection) }, readOnly = true,
-                                minLines = 1, maxLines = if (expanded) 12 else 4,
-                                textStyle = MaterialTheme.typography.bodyLarge,
-                                colors = appTextFieldColors().copy(focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent),
-                                textOverlay = selectionUnderlines(notesByRange.keys, colors.primary),
-                                tapSelectionRanges = notesByRange.keys,
-                                modifier = Modifier.fillMaxWidth().testTag("reader-selection-text"))
+            Column(Modifier.fillMaxWidth().weight(1f)) {
+                AppScrollColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = scrollState,
+                    contentModifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                    Surface(shape = appRoundedCornerShape(16.dp), color = colors.surfaceContainerHigh, border = monochromeBorder()) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ParagraphVersions(content, selectedPart, Modifier.weight(1f)) { selectedPart = it }
+                                AppTextButton({ value = value.copy(selection = TextRange(0, partText.length)) },
+                                    enabled = partText.isNotEmpty()) { Text("全选") }
+                            }
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+                            key(selectedPart, partText) {
+                                AppTextField(value, { value = value.copy(selection = it.selection) }, readOnly = true,
+                                    minLines = 1, maxLines = if (expanded) 12 else 4,
+                                    textStyle = MaterialTheme.typography.bodyLarge,
+                                    colors = appTextFieldColors().copy(focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent),
+                                    textOverlay = selectionUnderlines(notesByRange.keys, colors.primary),
+                                    tapSelectionRanges = notesByRange.keys,
+                                    modifier = Modifier.fillMaxWidth().testTag("reader-selection-text"))
+                            }
                         }
-                        Text(if (selection == null) "长按并拖动选取文字" else "已选择 ${quote.codePointCount(0, quote.length)} 字",
-                            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).testTag("reader-selection-count"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selection == null) colors.onSurfaceVariant else colors.primary)
+                    }
+                    if (quote.length > 2000) Text("查词请选取不超过 2000 字的文字。", style = MaterialTheme.typography.bodySmall)
+                }
+                ParagraphActionBar { showIcons ->
+                    Text(if (selection == null) "长按并拖动选取文字" else "已选择 ${quote.codePointCount(0, quote.length)} 字",
+                        Modifier.weight(1f).padding(vertical = 6.dp).testTag("reader-selection-count"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selection == null) colors.onSurfaceVariant else colors.primary)
+                    if (selection == null) return@ParagraphActionBar
+                    if (selectedNote == null) {
+                        AppTextButton({ onAnnotate(quote, selection, false) },
+                            Modifier.weight(1f), enabled = canAnnotate, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            ToolLabel("划线", Icons.Outlined.FormatUnderlined, showIcons)
+                        }
+                    } else {
+                        AppTextButton({ onDeleteNote(selectedNote) }, Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+                            contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            ToolLabel(if (hasNoteText) "删除笔记" else "取消划线", Icons.Outlined.DeleteOutline, showIcons)
+                        }
+                    }
+                    AppFilledTonalButton({
+                        if (selectedNote != null) onEditNote(selectedNote) else onAnnotate(quote, selection, true)
+                    }, Modifier.weight(1f), enabled = selectedNote != null || canAnnotate, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        ToolLabel(if (hasNoteText) "编辑笔记" else "写批注", Icons.Outlined.EditNote, showIcons)
                     }
                 }
-                if (selection != null) {
+                AnimatedVisibility(visible = selection != null, modifier = Modifier.padding(horizontal = 16.dp).testTag("reader-selection-tools"),
+                    enter = if (appReducedMotion()) EnterTransition.None else
+                        expandVertically(tween(AppMotion.Standard), expandFrom = Alignment.Top) + fadeIn(tween(AppMotion.Quick)),
+                    exit = ExitTransition.None) {
+                    if (selection == null) return@AnimatedVisibility
                     ParagraphActions("选文工具", buildList {
                         add(ParagraphAction("复制选文", Icons.Outlined.ContentCopy) { onCopy(quote) })
-                        add(ParagraphAction("查词 / 翻译", Icons.Outlined.Translate, quote.length <= 2000) { onLookup(quote) })
+                        add(ParagraphAction("查词翻译", Icons.Outlined.Translate, quote.length <= 2000) { onLookup(quote) })
                         if (onSpeak != null) add(ParagraphAction("朗读选文", Icons.AutoMirrored.Outlined.VolumeUp, canAnnotate) {
                             onSpeak(quote, selection)
                         })
                         if (onReplace != null) add(ParagraphAction("替换选文", Icons.Outlined.FindReplace,
                             quote.length <= MAX_READER_REPLACEMENT_LENGTH) { onReplace(quote) })
                     })
-                    if (quote.length > 2000) Text("查词请选取不超过 2000 字的文字。", style = MaterialTheme.typography.bodySmall)
-                    ParagraphActions("分享", shareActions)
                 }
             }
             HorizontalDivider(color = colors.outlineVariant)
             ParagraphActionBar { showIcons ->
-                AppTextButton({ value = value.copy(selection = TextRange(0, partText.length)) },
-                    enabled = partText.isNotEmpty(), contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    ToolLabel("全选", Icons.Outlined.SelectAll, showIcons)
-                }
-                Spacer(Modifier.width(4.dp))
-                if (selection == null) {
-                    shareActions.forEach { action ->
-                        AppTextButton(action.onClick, Modifier.weight(1f), enabled = action.enabled,
-                            contentPadding = PaddingValues(horizontal = 4.dp)) { ToolLabel(action.label, action.icon, showIcons) }
-                    }
-                    return@ParagraphActionBar
-                }
-                if (selectedNote == null) {
-                    AppTextButton({ onAnnotate(quote, selection, false) },
-                        Modifier.weight(1f), enabled = canAnnotate, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                        ToolLabel("划线", Icons.Outlined.FormatUnderlined, showIcons)
-                    }
-                } else {
-                    AppTextButton({ onDeleteNote(selectedNote) }, Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
-                        contentPadding = PaddingValues(horizontal = 4.dp)) {
-                        ToolLabel(if (hasNoteText) "删除笔记" else "取消划线", Icons.Outlined.DeleteOutline, showIcons)
-                    }
-                }
-                AppFilledTonalButton({
-                    if (selectedNote != null) onEditNote(selectedNote) else onAnnotate(quote, selection, true)
-                }, Modifier.weight(1f), enabled = selectedNote != null || canAnnotate, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    ToolLabel(if (hasNoteText) "编辑笔记" else "写批注", Icons.Outlined.EditNote, showIcons)
+                shareActions.forEach { action ->
+                    AppTextButton(action.onClick, Modifier.weight(1f), enabled = action.enabled,
+                        contentPadding = PaddingValues(0.dp)) { ToolLabel(action.label, action.icon, showIcons) }
                 }
             }
         }
     }
 }
 
-@Composable private fun ParagraphVersions(content: ReadingParagraph, selected: Int, onSelect: (Int) -> Unit) {
+@Composable private fun ParagraphVersions(content: ReadingParagraph, selected: Int, modifier: Modifier, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    FlowRow(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 12.dp),
+    FlowRow(modifier.selectableGroup().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         content.parts.forEachIndexed { index, version ->
             val occurrence = content.parts.take(index).count { annotationSource(it) == annotationSource(version) }
@@ -210,22 +226,14 @@ private data class ParagraphAction(val label: String, val icon: ImageVector, val
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
         Surface(shape = appRoundedCornerShape(16.dp), color = colors.surfaceContainer, border = monochromeBorder()) {
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(4.dp)) {
-                val columns = (maxWidth / (72.dp * LocalDensity.current.fontScale)).toInt().coerceIn(1, actions.size)
-                Column {
-                    actions.chunked(columns).forEach { row ->
-                        Row(Modifier.fillMaxWidth()) {
-                            row.forEach { action ->
-                                AppTextButton(action.onClick, Modifier.weight(1f), enabled = action.enabled,
-                                    shape = DefaultShapes.medium, contentPadding = PaddingValues(4.dp)) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Icon(action.icon, null, Modifier.size(20.dp))
-                                        Text(action.label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
-                                            color = if (action.enabled) colors.onSurface else Color.Unspecified)
-                                    }
-                                }
-                            }
-                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            Row(Modifier.fillMaxWidth().padding(4.dp)) {
+                actions.forEach { action ->
+                    AppTextButton(action.onClick, Modifier.weight(1f), enabled = action.enabled,
+                        shape = DefaultShapes.medium, contentPadding = PaddingValues(vertical = 4.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(action.icon, null, Modifier.size(20.dp))
+                            Text(action.label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+                                color = if (action.enabled) colors.onSurface else Color.Unspecified)
                         }
                     }
                 }
