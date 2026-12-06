@@ -1,5 +1,9 @@
 package cc.novelia.app.ui.reader
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -9,7 +13,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -19,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.reader.SpeechPlayback
 import cc.novelia.app.ui.components.base.*
@@ -74,7 +82,7 @@ import java.util.Locale
                         style = MaterialTheme.typography.titleMedium)
                     if (playback == null) {
                         AppButton(onClick = onStart, enabled = !preparing, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Icon(Icons.Outlined.PlayArrow, null)
+                            SpeechPlayPauseIcon(showPause = false)
                             Spacer(Modifier.width(8.dp))
                             Text("从这里开始朗读")
                         }
@@ -203,15 +211,48 @@ import java.util.Locale
             modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(8.dp)) {
             Icon(Icons.Outlined.SkipPrevious, "上一句")
         }
-        AppButton(onClick = if(playback.playing || preparing) onPause else onResume,
+        val showPause = playback.playing || preparing
+        AppButton(onClick = if(showPause) onPause else onResume,
             modifier = Modifier.weight(1.4f).heightIn(min = 52.dp), contentPadding = PaddingValues(8.dp)) {
-            Icon(if(playback.playing || preparing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, null)
-            Spacer(Modifier.width(4.dp)); Text(if(playback.playing || preparing) "暂停" else "继续", maxLines = 1)
+            SpeechPlayPauseIcon(showPause)
+            Spacer(Modifier.width(4.dp)); Text(if(showPause) "暂停" else "继续", maxLines = 1)
         }
         AppFilledTonalButton(onClick = onNext, enabled = !preparing && playback.index + 1 < playback.count,
             modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(8.dp)) {
             Icon(Icons.Outlined.SkipNext, "下一句")
         }
         if (onStop != null) AppIconButton(onClick = onStop) { Icon(Icons.Outlined.Stop, "停止朗读") }
+    }
+}
+
+private val speechIconEasing = CubicBezierEasing(.2f, .7f, .3f, 1f)
+
+@Composable internal fun SpeechPlayPauseIcon(showPause: Boolean, modifier: Modifier = Modifier) {
+    val target = if (showPause) 1f else 0f
+    val motion = if (appReducedMotion()) null else
+        animateFloatAsState(target, tween(140, easing = speechIconEasing), label = "speech play/pause")
+    val color = LocalContentColor.current
+    val path = remember { Path() }
+    Canvas(modifier.size(24.dp)) {
+        val t = motion?.value ?: target
+        // 两片共用三角形的中线，分开时各自伸展成一根竖线。
+        val leftInner = lerp(50f, 40f, t)
+        val rightInner = lerp(50f, 60f, t)
+        val innerTop = lerp(27f, 10f, t)
+        val leftTop = lerp(8f, 10f, t)
+        val tipX = lerp(90f, 82f, t)
+        val tipTop = lerp(50f, 10f, t)
+        path.reset()
+        path.moveTo(18f, leftTop)
+        path.lineTo(leftInner, innerTop)
+        path.lineTo(leftInner, 100f - innerTop)
+        path.lineTo(18f, 100f - leftTop)
+        path.close()
+        path.moveTo(rightInner, innerTop)
+        path.lineTo(tipX, tipTop)
+        path.lineTo(tipX, 100f - tipTop)
+        path.lineTo(rightInner, 100f - innerTop)
+        path.close()
+        scale(size.width / 100f, size.height / 100f, Offset.Zero) { drawPath(path, color) }
     }
 }

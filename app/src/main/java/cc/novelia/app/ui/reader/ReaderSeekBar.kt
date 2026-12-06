@@ -5,6 +5,7 @@ import cc.novelia.app.ui.components.base.AppTextButton
 import androidx.compose.material3.ButtonDefaults
 import cc.novelia.app.ui.components.base.AppSlider
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -21,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +51,7 @@ import kotlin.math.roundToInt
 @Composable internal fun ReaderSeekBar(
     progress: Float, pageCount: Int?, enabled: Boolean, foreground: Color,
     onSeek: (Float) -> Unit, modifier: Modifier = Modifier, onUndoSeek: (() -> Unit)? = null,
+    originFraction: Float? = null, trackBackground: Color = MaterialTheme.colorScheme.surface,
 ) {
     val eInk = LocalEInkMode.current
     val squareCorners = useSquareCorners(SquareCornerTarget.Navigation)
@@ -56,6 +60,12 @@ import kotlin.math.roundToInt
     val interaction = remember { MutableInteractionSource() }
     val dragging by interaction.collectIsDraggedAsState()
     val current = draft ?: progress.safeFraction()
+    // 电子纸拖动时尚未提交跳转，取消手势即可同时丢弃这个临时标记。
+    val origin = originFraction ?: progress.safeFraction().takeIf { eInk && draft != null }
+    var lastOrigin by remember { mutableStateOf<Float?>(null) }
+    SideEffect { if (origin != null) lastOrigin = origin }
+    val markerTarget = if (origin == null) 0f else 1f
+    val marker = if (reducedMotion) null else animateFloatAsState(markerTarget, tween(160), label = "seek origin")
     val latestSeek by rememberUpdatedState(onSeek)
     // 系统取消手势时，不能让墨水屏预览状态残留在进度控件上。
     LaunchedEffect(interaction) {
@@ -102,11 +112,21 @@ import kotlin.math.roundToInt
                     else drawCircle(color, r)
                 }
             }, track = { state ->
-                Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                Canvas(Modifier.fillMaxWidth().height(20.dp)) {
                     val middle = size.height / 2
                     val cap = if(squareCorners) StrokeCap.Butt else StrokeCap.Round
-                    drawLine(foreground.copy(alpha = if(eInk) .5f else .2f), Offset(0f, middle), Offset(size.width, middle), size.height, cap)
-                    drawLine(foreground.copy(alpha = if(enabled) 1f else .38f), Offset(0f, middle), Offset(size.width * state.value, middle), size.height, cap)
+                    fun trackX(fraction: Float) = size.width * if (layoutDirection == LayoutDirection.Rtl) 1f - fraction else fraction
+                    val rail = 4.dp.toPx()
+                    drawLine(foreground.copy(alpha = if(eInk) .5f else .2f), Offset(0f, middle), Offset(size.width, middle), rail, cap)
+                    drawLine(foreground.copy(alpha = if(enabled) 1f else .38f), Offset(trackX(0f), middle), Offset(trackX(state.value), middle), rail, cap)
+                    val visibility = marker?.value ?: markerTarget
+                    val mark = origin ?: lastOrigin
+                    if (visibility > 0f && mark != null) {
+                        val point = Offset(trackX(mark), middle)
+                        val r = if (origin != null) (3f + 2f * visibility).dp.toPx() else (6f + 3f * visibility).dp.toPx()
+                        if (origin != null) drawCircle(trackBackground, r, point, alpha = visibility)
+                        drawCircle(foreground, r, point, alpha = visibility, style = Stroke(1.5.dp.toPx()))
+                    }
                 }
             })
     }

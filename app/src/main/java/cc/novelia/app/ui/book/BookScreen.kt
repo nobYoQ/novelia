@@ -79,6 +79,7 @@ import cc.novelia.app.ui.components.documents.readDocument
 import cc.novelia.app.ui.components.base.rememberDebouncedQuery
 import cc.novelia.app.ui.components.book.rememberCachedChapterIds
 import cc.novelia.app.ui.components.book.CachedChapterStatus
+import cc.novelia.app.ui.components.book.ChapterOrderButton
 import cc.novelia.app.ui.components.book.ChapterStatus
 import cc.novelia.app.ui.components.book.rememberChapterCacheActions
 import cc.novelia.app.ui.downloads.DownloadSheet
@@ -483,7 +484,7 @@ import kotlinx.coroutines.withContext
     Column(Modifier.fillMaxSize()) {
         AppTextField(search, { search = it }, label = { Text("搜索章节") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) })
         FlowRow(Modifier.padding(horizontal = 12.dp)) {
-            AppTextButton(onClick = { reversed = !reversed }) { Text(if(reversed) "倒序" else "正序") }
+            ChapterOrderButton(reversed, { reversed = !reversed })
             AppTextButton(onClick = { scope.launch { if(reducedMotion || abs(currentIndex - scroll.firstVisibleItemIndex) > 100) scroll.scrollToItem(currentIndex) else scroll.animateScrollToItem(currentIndex) } }, enabled = currentIndex >= 0) { Text("定位当前") }
             if(!ref.isLocal) AppTextButton(onClick = { cacheDialog = true }, enabled = hasChapters) { Text("缓存章节") }
             if(!ref.isLocal && !ref.isWenku) AppTextButton(onClick = { cacheActions.request(ref) },

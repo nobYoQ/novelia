@@ -17,7 +17,7 @@ internal data class ChapterCacheKey(val book: BookRef, val binding: SessionBindi
 internal data class ChapterCacheRequest(val key: ChapterCacheKey, val generation: ChapterCacheGeneration,
     val first: Int, val ids: List<String>, val wifiOnly: Boolean, val detail: WebDetail? = null)
 internal data class ChapterCacheProgress(val first: Int, val total: Int, val wifiOnly: Boolean,
-    val completed: Int = 0, val result: String? = null)
+    val completed: Int = 0, val result: String? = null, val succeeded: Boolean = false)
 
 /** 同一本书同一会话只运行一批。弹窗订阅进度，只有显式取消才会停止应用级任务。 */
 internal class ChapterCacheQueue(private val scope: CoroutineScope,
@@ -48,7 +48,7 @@ internal class ChapterCacheQueue(private val scope: CoroutineScope,
                 is CancellationException -> "已取消，已完成的缓存会保留。"
                 else -> cause.message?.take(160) ?: "缓存中断，请稍后重试。"
             }
-            mutable.update { it + (key to it.getValue(key).copy(result = result)) }
+            mutable.update { it + (key to it.getValue(key).copy(result = result, succeeded = cause == null)) }
         } }
         job.start()
     }

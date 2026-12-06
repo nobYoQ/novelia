@@ -9,16 +9,16 @@ import org.junit.Test
 class DiscoverLayoutSettingsTest {
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
-    @Test fun searchTextMotionDefaultsOnAndCanBeRestoredDisabled() {
-        val legacy = json.decodeFromString<LibraryState>("{}")
-        assertTrue(legacy.textInputMotion)
-        assertFalse(json.decodeFromString<LibraryState>("""{"discoverSearchTextMotion":false}""").textInputMotion)
-        assertFalse(json.decodeFromString<SettingsBackup>("""{"discoverSearchTextMotion":false}""").textInputMotion)
-        assertTrue(json.decodeFromString<SettingsBackup>("{}").textInputMotion)
-        val disabled = legacy.copy(textInputMotion = false)
-        assertFalse(json.decodeFromString<LibraryState>(json.encodeToString(disabled)).textInputMotion)
-        val backup = json.decodeFromString<SettingsBackup>(json.encodeToString(disabled.settingsBackup()))
-        assertFalse(backup.applyTo(legacy).textInputMotion)
+    @Test fun legacyInputMotionIsIgnoredInLibraryAndSettingsBackups() {
+        for (reduced in listOf(true, false)) {
+            val old = """{"reducedMotion":$reduced,"discoverSearchTextMotion":$reduced}"""
+            val state = json.decodeFromString<LibraryState>(old)
+            val restored = json.decodeFromString<SettingsBackup>(old).applyTo(LibraryState())
+            assertEquals(reduced, state.reducedMotion)
+            assertEquals(reduced, restored.reducedMotion)
+            assertFalse(json.encodeToString(state).contains("discoverSearchTextMotion"))
+            assertFalse(json.encodeToString(restored.settingsBackup()).contains("discoverSearchTextMotion"))
+        }
     }
 
     @Test fun oldSettingsDefaultToGridAndBothChoicesSurviveBackup() {

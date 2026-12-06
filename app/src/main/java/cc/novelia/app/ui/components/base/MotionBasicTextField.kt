@@ -62,6 +62,7 @@ internal fun MotionBasicTextField(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     secure: Boolean = false,
     mask: Char? = null,
+    textOverlay: (DrawScope.(TextLayoutResult) -> Unit)? = null,
     decoration: @Composable (@Composable () -> Unit, () -> Boolean) -> Unit,
 ) {
     val faces = LocalInterfaceFaces.current
@@ -74,7 +75,7 @@ internal fun MotionBasicTextField(
             }
         }
     }
-    val animate = LocalTextInputMotion.current && !appReducedMotion()
+    val animate = !appReducedMotion()
     val scroll = rememberScrollState()
     var focused by remember { mutableStateOf(false) }
     val active = animate && enabled && !readOnly && focused && LocalWindowInfo.current.isWindowFocused
@@ -89,18 +90,20 @@ internal fun MotionBasicTextField(
     val singleLine = lineLimits == TextFieldLineLimits.SingleLine
     val decorator = androidx.compose.foundation.text.input.TextFieldDecorator { input ->
         decoration({
-            Box(Modifier.fillMaxWidth().then(if (motion == null) Modifier else Modifier.drawWithContent {
+            Box(Modifier.fillMaxWidth().then(if (motion == null && textOverlay == null) Modifier else Modifier.drawWithContent {
                 val layout = getLayout?.invoke()
-                val frame = layout?.let { displayedFrame(state, it, mask) }
-                if (layout == null || frame == null) drawContent() else {
-                    val horizontal = if (singleLine) scroll.value else 0
-                    val x = if (layoutDirection == LayoutDirection.Ltr) -horizontal.toFloat() else size.width - layout.size.width + horizontal
-                    val origin = Offset(x, if (singleLine) 0f else -scroll.value.toFloat())
+                if (layout == null) { drawContent(); return@drawWithContent }
+                val horizontal = if (singleLine) scroll.value else 0
+                val x = if (layoutDirection == LayoutDirection.Ltr) -horizontal.toFloat() else size.width - layout.size.width + horizontal
+                val origin = Offset(x, if (singleLine) 0f else -scroll.value.toFloat())
+                val frame = if (motion == null) null else displayedFrame(state, layout, mask)
+                if (motion == null || frame == null) drawContent() else {
                     with(motion) { drawField(frame, layout, origin, textStyle.color, singleLine) }
                     if (caret != null && frame.selection.collapsed && caret.matches(state)) with(caret) {
                         drawCaret(layout, frame.selection.start, origin, cursorColor, movingCaret)
                     }
                 }
+                if (textOverlay != null) clipRect { translate(origin.x, origin.y) { textOverlay(layout) } }
             }), propagateMinConstraints = true) { input() }
         }, { motion?.hasFallingText == true })
     }
@@ -120,8 +123,6 @@ internal fun MotionBasicTextField(
             onTextLayout = { getLayout = it }, decorator = decorator)
     }
 }
-
-internal val LocalTextInputMotion = staticCompositionLocalOf { true }
 
 private fun displayedFrame(state: TextFieldState, layout: TextLayoutResult, mask: Char?): TextInputFrame? {
     val displayed = layout.layoutInput.text.text

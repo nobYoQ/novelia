@@ -136,6 +136,7 @@ internal data class ReaderBottomToolbarState(
     val reading: ReaderBarState,
     val wide: Boolean,
     val cached: Boolean,
+    val seekOrigin: Float? = null,
 )
 
 @Composable internal fun ReaderBottomToolbar(
@@ -172,7 +173,9 @@ internal data class ReaderBottomToolbarState(
                     if(settings.showProgressBar) ReaderSeekBar(state.reading.progress,
                         pageCount = if(settings.staticPagination && state.reading.pageReady) state.reading.pageCount else null,
                         enabled = state.seekEnabled,
-                        foreground = foreground, onSeek = onSeek, onUndoSeek = onUndoSeek, modifier = Modifier.padding(top = 8.dp).onFocusChanged { onSeekFocusChanged(it.hasFocus) })
+                        foreground = foreground, onSeek = onSeek, onUndoSeek = onUndoSeek,
+                        originFraction = state.seekOrigin, trackBackground = toolbarBackground,
+                        modifier = Modifier.padding(top = 8.dp).onFocusChanged { onSeekFocusChanged(it.hasFocus) })
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         AppIconButton(onClick = onPreviousChapter, enabled = state.previousChapterEnabled) { Icon(Icons.Outlined.SkipPrevious, "上一章") }
                         AppTextButton(onClick = onToc, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Icon(Icons.Outlined.FormatListBulleted, null, Modifier.size(18.dp)); Text(if(state.wide && settings.showWideToc) " 收起目录" else " 目录") }

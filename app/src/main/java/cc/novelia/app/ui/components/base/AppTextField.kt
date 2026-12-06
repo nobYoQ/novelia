@@ -18,6 +18,8 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
@@ -102,6 +104,7 @@ internal fun AppTextField(
     shape: Shape = DefaultShapes.large,
     colors: TextFieldColors = appTextFieldColors(),
     controlledSelection: Boolean = true,
+    textOverlay: (DrawScope.(TextLayoutResult) -> Unit)? = null,
 ) {
     val input = rememberBoundInput(value, controlledSelection, onValueChange)
     val interaction = remember { MutableInteractionSource() }
@@ -122,7 +125,7 @@ internal fun AppTextField(
                 input.publish(onValueChange)
                 if (onKeyboardAction == null) performDefault() else onKeyboardAction.onKeyboardAction(performDefault)
             }, lineLimits = limits, enabled = enabled, readOnly = readOnly, interactionSource = interaction,
-            secure = secure, mask = if (obscurePassword) '•' else null
+            secure = secure, mask = if (obscurePassword) '•' else null, textOverlay = textOverlay,
         ) { inner, falling ->
             TextFieldDefaults.DecorationBox(value = value.text, innerTextField = inner, enabled = enabled, singleLine = singleLine,
                 visualTransformation = VisualTransformation.None, interactionSource = interaction, isError = isError, label = label,

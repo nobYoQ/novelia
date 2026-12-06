@@ -18,4 +18,17 @@ class ShelfRangeSelectionTest {
     @Test fun disappearingAnchorDoesNotSelectUnrelatedBooks() {
         assertEquals(setOf("a"), shelfRangeSelection(keys, setOf("a"), "removed", "e", true))
     }
+    @Test fun dropGapFollowsTheInsertionSideAndVisibleRowBoundaries() {
+        assertEquals(ShelfDropGap("c", "d", true), shelfDropGap(keys, "a", "c", 1))
+        assertEquals(ShelfDropGap("b", "c", true), shelfDropGap(keys, "e", "c", 2))
+        assertEquals(ShelfDropGap("b", "c", false), shelfDropGap(keys, "e", "c", 3))
+        assertEquals(ShelfDropGap(null, "a", false), shelfDropGap(keys, "d", "a", 3))
+        assertEquals(ShelfDropGap("e", null, true), shelfDropGap(keys, "b", "e", 1))
+    }
+    @Test fun dropGapClearsWhenThereIsNoValidMove() {
+        assertEquals(null, shelfDropGap(keys, "a", "a", 1))
+        assertEquals(null, shelfDropGap(keys, "removed", "c", 2))
+        assertEquals(null, shelfDropGap(keys, "a", "removed", 2))
+        assertEquals(null, shelfDropGap(keys, "a", null, 1))
+    }
 }

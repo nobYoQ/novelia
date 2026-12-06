@@ -71,8 +71,15 @@ import cc.novelia.app.ui.components.base.AppScrollColumn
                 val quote = part.text.substring(start, end)
                 val selection = selectionFor(content, selectedPart, start, end)
                 val excerpt = if (selection == null) part.text else quote
+                val markedRanges = remember(content, selectedPart, notes) {
+                    notes.mapNotNull { note ->
+                        noteMatch(note.copy(paragraph = content.index), content, content.index)
+                            ?.takeIf { it.part == selectedPart }?.let { TextRange(it.start, it.end) }
+                    }.toSet()
+                }
                 AppTextField(value, { value = value.copy(selection = it.selection) }, readOnly = true,
                     minLines = 3, maxLines = 9, textStyle = MaterialTheme.typography.bodyLarge,
+                    textOverlay = selectionUnderlines(markedRanges, MaterialTheme.colorScheme.primary),
                     modifier = Modifier.fillMaxWidth().testTag("reader-selection-text"))
                 Text(if(selection == null) "尚未选择文字" else "已选择 ${quote.codePointCount(0, quote.length)} 字",
                     style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("reader-selection-count"))

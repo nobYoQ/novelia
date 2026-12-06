@@ -4,7 +4,11 @@ package cc.novelia.app.ui.shelf
 import cc.novelia.app.ui.theme.DefaultShapes
 import cc.novelia.app.ui.theme.ThemeBar
 import cc.novelia.app.ui.theme.themeBarBackground
+import cc.novelia.app.ui.theme.AppMotion
+import cc.novelia.app.ui.theme.appReducedMotion
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
@@ -14,10 +18,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -29,14 +39,56 @@ import cc.novelia.app.ui.components.base.*
     Row(Modifier.fillMaxWidth().heightIn(min = minimumHeight).padding(horizontal = 20.dp).testTag("$tagPrefix-selection-header"),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            if(onReview == null) Text("已选 $count 本", style = MaterialTheme.typography.labelLarge)
+            if(onReview == null) SelectionCountText(count, MaterialTheme.typography.labelLarge)
             else AppTextButton(onClick = onReview, enabled = enabled && count > 0) {
-                Text("已选 $count 本")
+                SelectionCountText(count)
                 Icon(Icons.Outlined.ExpandMore, "查看所选书目", Modifier.size(18.dp))
             }
         }
         AppTextButton(onClick = onSelectAll, enabled = enabled, modifier = Modifier.testTag("$tagPrefix-select-all")) { Text(selectAllLabel) }
         AppTextButton(onClick = onFinish, enabled = enabled, modifier = Modifier.testTag("$tagPrefix-selection-done")) { Text("完成") }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun SelectionCountText(count: Int, style: TextStyle = LocalTextStyle.current) {
+    val label = "已选 $count 本"
+    if (appReducedMotion()) {
+        Text(label, style = style)
+        return
+    }
+    var lastCount by remember { mutableIntStateOf(count) }
+    val from = remember(count) { lastCount }
+    SideEffect { lastCount = count }
+    val progress = remember(count) { Animatable(if (from == count) 1f else 0f) }
+    LaunchedEffect(progress) {
+        if (from != count) progress.animateTo(1f, tween(AppMotion.Press))
+    }
+    val old = from.toString()
+    val digits = count.toString()
+    val digitStyle = style.copy(fontFeatureSettings = "tnum")
+    val direction = count.compareTo(from)
+    FlowRow(Modifier.clearAndSetSemantics { text = AnnotatedString(label) }) {
+        Text("已选 ", style = style)
+        Row {
+            digits.forEachIndexed { index, digit ->
+                val previous = old.getOrNull(old.length - digits.length + index)
+                Box(Modifier.clipToBounds(), contentAlignment = Alignment.Center) {
+                    if (digit == previous) Text(digit.toString(), style = digitStyle)
+                    else {
+                        Text(digit.toString(), style = digitStyle, modifier = Modifier.graphicsLayer {
+                            alpha = progress.value
+                            translationY = direction * 4.dp.toPx() * (1f - progress.value)
+                        })
+                        if (previous != null) Text(previous.toString(), style = digitStyle, modifier = Modifier.graphicsLayer {
+                            alpha = 1f - progress.value
+                            translationY = -direction * 4.dp.toPx() * progress.value
+                        })
+                    }
+                }
+            }
+        }
+        Text(" 本", style = style)
     }
 }
 

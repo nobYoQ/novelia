@@ -1,10 +1,13 @@
 package cc.novelia.app.ui.shelf
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,7 +26,36 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import cc.novelia.app.ui.theme.AppMotion
 import kotlin.math.roundToInt
+
+internal data class ShelfDropGap(val before: String?, val after: String?, val vertical: Boolean)
+
+/** 与松手提交使用相同的目标前后关系。相邻书目取自可见排序，包括筛选留下的分组。 */
+internal fun shelfDropGap(keys: List<String>, dragged: String?, target: String?, columns: Int): ShelfDropGap? {
+    if (dragged == null || target == null || dragged == target) return null
+    val from = keys.indexOf(dragged)
+    val to = keys.indexOf(target)
+    if (from < 0 || to < 0) return null
+    val boundary = if (to > from) to + 1 else to
+    val betweenRows = boundary in 1 until keys.size && boundary % columns == 0
+    return ShelfDropGap(keys.getOrNull(boundary - 1), keys.getOrNull(boundary), columns == 1 || betweenRows)
+}
+
+@Composable internal fun Modifier.shelfDropOffset(key: String, gap: ShelfDropGap?, enabled: Boolean, reducedMotion: Boolean): Modifier {
+    if (!enabled) return this
+    val distance = with(LocalDensity.current) { 3.dp.roundToPx() }
+    val shift = when (key) {
+        gap?.before -> -distance
+        gap?.after -> distance
+        else -> 0
+    }
+    val target = if (gap?.vertical == true) IntOffset(0, shift) else IntOffset(shift, 0)
+    val motion = if (reducedMotion) null else animateIntOffsetAsState(target, tween(AppMotion.Press), label = "shelf drop gap")
+    // offset 只移动内容，不改变列表的测量位置，命中和边缘滚动继续使用原坐标。
+    return offset { motion?.value ?: target }
+}
 
 /** 一次拖动以起点之前的选择为基准；回划时恢复离开区间的条目，保留原有选择。 */
 internal fun shelfRangeSelection(keys: List<String>, baseline: Set<String>, anchor: String, target: String, selecting: Boolean): Set<String> {

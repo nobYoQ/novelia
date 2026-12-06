@@ -203,6 +203,7 @@ import kotlinx.serialization.encodeToString
     }
     val returnPoint = remember(returnPointJson) { returnPointJson?.let { runCatching { appJson.decodeFromString<ReadingReturnPoint>(it) }.getOrNull() } }
     var seekOriginJson by rememberSaveable(ref.key, chapterId) { mutableStateOf<String?>(null) }
+    val seekOrigin = remember(seekOriginJson) { seekOriginJson?.let { appJson.decodeFromString<ReadingReturnPoint>(it) } }
     LaunchedEffect(menu) { if(!menu) seekOriginJson = null }
     var refreshAnchor by remember(ref, chapterId) { mutableStateOf<ReadingRestoreAnchor?>(null) }
     val cacheGeneration by c.store.cacheGeneration.collectAsStateWithLifecycle()
@@ -804,7 +805,7 @@ import kotlinx.serialization.encodeToString
                 (settings.staticPagination && !eInk.ready)) return
             if(seekOriginJson == null) {
                 val origin = currentReadingPlace() ?: return
-                seekOriginJson = appJson.encodeToString(origin)
+                seekOriginJson = appJson.encodeToString(origin.copy(seekFraction = readingProgress.safeFraction()))
                 seekOriginLayout = layoutGeneration
             }
             val generation = ++seekGeneration
@@ -1102,14 +1103,14 @@ import kotlinx.serialization.encodeToString
                     nextIsVolume = chapter.nextId == null && nextVolume != null,
                     bookmarkEnabled = paragraphs.isNotEmpty(),
                     bookmarked = notesBySource[paragraphs.getOrNull(firstParagraph)?.index].orEmpty().any { it.bookmarked },
-                    reading = barState, wide = wideDirectory, cached = cached,
+                    reading = barState, wide = wideDirectory, cached = cached, seekOrigin = seekOrigin?.seekFraction,
                 ),
                 settings = settings, menu = menu, reducedMotion = reducedMotion, toolbarBackground = toolbarBackground,
                 foreground = foreground, readingStatusBarHeight = readingStatusBarHeight, statusColumns = statusColumns, devices = devices, modifier = Modifier.align(Alignment.BottomCenter),
                 onChapterTitle = showChapterTitle,
                 onHeightChanged = { bottomOverlayHeight = it }, onPage = { page(it) }, onSeek = { seekChapter(it) },
-                onUndoSeek = seekOriginJson?.let { origin ->
-                    { returnToReadingPlace(appJson.decodeFromString<ReadingReturnPoint>(origin), fromSeek = true) }
+                onUndoSeek = seekOrigin?.let { origin ->
+                    { returnToReadingPlace(origin, fromSeek = true) }
                 },
                 onSeekFocusChanged = { seekFocused = it }, onPreviousChapter = { chapter.prevId?.let { openChapter(it) } },
                 onNextChapter = { if(chapter.nextId != null) openChapter(chapter.nextId) else promptNextVolume() },

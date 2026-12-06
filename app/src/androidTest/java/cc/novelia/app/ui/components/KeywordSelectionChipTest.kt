@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -26,6 +27,43 @@ class KeywordSelectionChipTest {
         val pixels = compose.onNodeWithTag("tag").captureToImage().toPixelMap()
         // 标签左侧内边距，不采样边框或文字。
         return pixels[pixels.width / 20, pixels.height / 2].toArgb()
+    }
+
+    @Test fun strikeGrowsAcrossTheLabelAndStaticModesFinishItImmediately() {
+        var state by mutableStateOf(KeywordSelectionState.Included)
+        fun label() = (if (state == KeywordSelectionState.Excluded) "排除" else "包含") + "：　　　　　乙"
+        var reduced by mutableStateOf(false)
+        var eInk by mutableStateOf(false)
+        compose.setContent { NoveliaTheme("light") { AppInteractionMode(eInk, reduced) {
+            KeywordSelectionChip(label(), state, {}, Modifier.testTag("tag"))
+        } } }
+        // 在两个字中间的全角空格取样，不会把字形或标签边框当作删除线。
+        fun crosses(fraction: Float): Boolean {
+            val pixels = compose.onNodeWithText(label(), useUnmergedTree = true).captureToImage().toPixelMap()
+            val x = (pixels.width * fraction).toInt()
+            val surface = pixels[x, 1].luminance()
+            return (pixels.height / 4..pixels.height * 3 / 4).any { y ->
+                kotlin.math.abs(pixels[x, y].luminance() - surface) > .12f
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { state = KeywordSelectionState.Excluded }
+            val sawPartialStrike = (1..10).any {
+                compose.mainClock.advanceTimeByFrame()
+                crosses(.4f) && !crosses(.8f)
+            }
+            assertTrue("删除线应先经过标签前半段，再到达末端", sawPartialStrike)
+            compose.runOnIdle { reduced = true }
+            compose.mainClock.advanceTimeByFrame()
+            assertTrue(crosses(.8f))
+            compose.runOnIdle { reduced = false; eInk = true; state = KeywordSelectionState.Unselected }
+            compose.mainClock.advanceTimeByFrame()
+            assertFalse(crosses(.4f))
+            compose.runOnIdle { state = KeywordSelectionState.Excluded }
+            compose.mainClock.advanceTimeByFrame()
+            assertTrue(crosses(.8f))
+        } finally { compose.mainClock.autoAdvance = true }
     }
 
     @Test fun allThreeColorsAnimateWithoutResizingInLightAndDarkThemes() {

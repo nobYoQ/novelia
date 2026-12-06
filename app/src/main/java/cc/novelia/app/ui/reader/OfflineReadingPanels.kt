@@ -57,7 +57,12 @@ import kotlinx.coroutines.withContext
     var last by remember(key) { mutableStateOf((task?.let { it.first + it.total - 1 } ?: (firstChapter + 19).coerceAtMost(count)).toString()) }
     var wifiOnly by remember(key) { mutableStateOf(task?.wifiOnly ?: c.store.state.value.wifiOnly) }
     var error by remember(key) { mutableStateOf<String?>(null) }
-    AppAlertDialog(onDismissRequest = onDismiss, title = { Text("选择离线缓存范围") }, text = {
+    AppAlertDialog(onDismissRequest = onDismiss, title = {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            key(key) { ChapterCacheResultIcon(task?.succeeded == true && error == null, Modifier.testTag("chapter-cache-icon")) }
+            Text("选择离线缓存范围")
+        }
+    }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("共 $count 章，按目录正序编号。每批最多 200 章，已有缓存会跳过；总缓存预算 256 MB，超出时较旧内容会自动清理。")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

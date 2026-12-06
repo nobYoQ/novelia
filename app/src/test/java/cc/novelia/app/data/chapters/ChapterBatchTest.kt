@@ -57,8 +57,38 @@ class ChapterBatchTest {
         val results = queue.progress.value
         assertTrue(results.getValue(first.key).completed < ids.size)
         assertTrue(results.getValue(first.key).result!!.contains("取消"))
+        assertFalse(results.getValue(first.key).succeeded)
         assertEquals(ids.size, results.getValue(second.key).completed)
         assertTrue(results.getValue(second.key).result!!.contains("完成"))
+        assertTrue(results.getValue(second.key).succeeded)
+    }
+
+    @Test fun successRequiresTheBatchToReturnNormallyEvenAfterTheLastProgressUpdate() = runTest {
+        val request = ChapterCacheRequest(ChapterCacheKey(BookRef("syosetu", "finish"), SessionBinding(null, 1)),
+            ChapterCacheGeneration(1, 1), 1, listOf("only"), false)
+        val scope = kotlinx.coroutines.CoroutineScope(coroutineContext + kotlinx.coroutines.SupervisorJob())
+        val finish = CompletableDeferred<Unit>()
+        var failSave = true
+        val queue = ChapterCacheQueue(scope) { _, progress ->
+            progress(1, 1)
+            finish.await()
+            if (failSave) throw IOException("写入失败")
+        }
+        try {
+            fun status() = queue.progress.value.getValue(request.key)
+            queue.start(request)
+            runCurrent()
+            assertEquals(1, status().completed)
+            assertFalse(status().succeeded)
+            finish.complete(Unit)
+            runCurrent()
+            assertEquals("写入失败", status().result)
+            assertFalse(status().succeeded)
+            failSave = false
+            queue.start(request)
+            runCurrent()
+            assertTrue(status().succeeded)
+        } finally { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
     }
 
     @Test fun parallelBatchIsBoundedDeduplicatedAndReportsMonotonicProgress() = runTest {

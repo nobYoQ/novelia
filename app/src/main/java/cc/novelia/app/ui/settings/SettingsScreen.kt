@@ -173,10 +173,7 @@ private enum class SettingsSection(val title: String, val summary: String) {
         item { LauncherIconPreference(c.app.launcherIcons) }
         item { StickerPackPreference(c.app.stickerPacks, state.stickerPackId) { c.go("sticker-packs") } }
         item { ProfileSectionTitle("形状与动效") }
-        item { ProfileToggle("减少动态效果", "关闭页面转场与连续动画反馈", state.reducedMotion) { value -> c.store.update { it.copy(reducedMotion = value) } } }
-        item { ProfileToggle("输入框文字动效", "输入时文字淡入，删除时文字下落，光标随编辑平滑移动", state.textInputMotion) { value ->
-            c.store.update { it.copy(textInputMotion = value) }
-        } }
+        item { ProfileToggle("减少动态效果", "关闭页面转场、输入框文字和控件动效", state.reducedMotion) { value -> c.store.update { it.copy(reducedMotion = value) } } }
         item { ProfileToggle("fuck 圆角", "为选中的界面元素使用直角", state.squareCorners) { value -> c.store.update { it.copy(squareCorners = value) } } }
         if(state.squareCorners) {
             item { ProfileSectionTitle("应用直角的元素") }

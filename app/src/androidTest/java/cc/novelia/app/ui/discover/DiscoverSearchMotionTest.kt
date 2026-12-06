@@ -18,7 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
-import cc.novelia.app.ui.components.base.LocalTextInputMotion
+import cc.novelia.app.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.*
 import org.junit.Rule
@@ -29,7 +29,7 @@ class DiscoverSearchMotionTest {
     @get:Rule val compose = createComposeRule()
     private val field = TextFieldState()
     private var connection: InputConnection? = null
-    private var enabled by mutableStateOf(true)
+    private var reducedMotion by mutableStateOf(false)
 
     private fun show() {
         compose.setContent {
@@ -39,7 +39,7 @@ class DiscoverSearchMotionTest {
             }) {
                 MaterialTheme(colorScheme = lightColorScheme(onSurface = Color.Black, onSurfaceVariant = Color.Blue, primary = Color.Red)) {
                     Box(Modifier.size(180.dp, 60.dp).background(Color.White).testTag("motion-frame")) {
-                        CompositionLocalProvider(LocalTextInputMotion provides enabled) {
+                        CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
                             DiscoverSearchInput(field, {}, Modifier.testTag("input"))
                         }
                     }
@@ -57,14 +57,16 @@ class DiscoverSearchMotionTest {
         compose.waitForIdle()
     }
 
-    // 只计黑色字形的墨量和纵向重心，排除红色光标、蓝色提示和白色背景。
+    // 在白底上，红色光标和蓝色提示边缘叠加会出现紫色。按三个通道分离黑色字形的覆盖率。
+    private fun blackInk(color: Color) = (1f - color.red - color.blue + color.green).coerceIn(0f, 1f)
+
     private fun ink(): Pair<Float, Float> {
         val pixels = compose.onNodeWithTag("motion-frame").captureToImage().toPixelMap()
         var weight = 0f
         var moment = 0f
         for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
             val pixel = pixels[x, y]
-            val darkness = 1f - maxOf(pixel.red, pixel.green, pixel.blue)
+            val darkness = blackInk(pixel)
             weight += darkness
             moment += y * darkness
         }
@@ -130,7 +132,7 @@ class DiscoverSearchMotionTest {
         compose.mainClock.advanceTimeBy(32)
         val moving = caretX()
         assertTrue(start < moving && moving < end)
-        compose.runOnIdle { enabled = false }
+        compose.runOnIdle { reducedMotion = true }
         compose.mainClock.advanceTimeByFrame()
         assertEquals(end, caretX(), 1f)
     }
@@ -169,7 +171,7 @@ class DiscoverSearchMotionTest {
         val full = ink().first
         ime { deleteSurroundingText(1, 0) }
         assertTrue(ink().first > 0f)
-        compose.runOnIdle { enabled = false }
+        compose.runOnIdle { reducedMotion = true }
         compose.mainClock.advanceTimeByFrame()
         assertEquals(empty, ink().first, 1f)
         ime { commitText("书", 1) }
@@ -180,23 +182,25 @@ class DiscoverSearchMotionTest {
         show()
         ime { commitText("　".repeat(40) + "书", 1) }
         compose.mainClock.advanceTimeBy(200)
-        fun rightEdge(): Int {
+        fun glyphCenterX(): Float {
             val pixels = compose.onNodeWithTag("motion-frame").captureToImage().toPixelMap()
-            return (pixels.width - 1 downTo 0).firstOrNull { x ->
-                (0 until pixels.height).any { y ->
-                    val pixel = pixels[x, y]
-                    maxOf(pixel.red, pixel.green, pixel.blue) < 0.7f
-                }
-            } ?: -1
+            var weight = 0f
+            var moment = 0f
+            for (x in 0 until pixels.width) for (y in 0 until pixels.height) {
+                val darkness = blackInk(pixels[x, y])
+                moment += x * darkness
+                weight += darkness
+            }
+            assertTrue("末尾字形应可见", weight > 0f)
+            return moment / weight
         }
-        val oldEdge = rightEdge()
-        assertTrue(oldEdge > 0)
+        val oldCenter = glyphCenterX()
         val oldCaret = caretX()
         ime { deleteSurroundingText(1, 0) }
         compose.mainClock.advanceTimeBy(16)
         val movingCaret = caretX()
         compose.mainClock.advanceTimeBy(64)
-        assertEquals(oldEdge.toDouble(), rightEdge().toDouble(), 2.0)
+        assertEquals(oldCenter, glyphCenterX(), 2f)
         val finalCaret = caretX()
         assertTrue("滚动时光标应在可见起点和终点之间：$oldCaret → $movingCaret → $finalCaret",
             movingCaret in (minOf(oldCaret, finalCaret) - 1)..(maxOf(oldCaret, finalCaret) + 1))

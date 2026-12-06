@@ -1,18 +1,26 @@
 package cc.novelia.app.ui.components.keywords
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.catalog.KeywordSelectionState
@@ -50,8 +58,7 @@ import cc.novelia.app.ui.theme.isMonochromeTheme
         KeywordSelectionState.Excluded -> scheme.error
     }, reducedMotion, "keyword outline")
     AppSelectionChip(state != KeywordSelectionState.Unselected, onClick,
-        label = { Text(label, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
-            textDecoration = if(state == KeywordSelectionState.Excluded) TextDecoration.LineThrough else null) },
+        label = { KeywordLabel(label, state == KeywordSelectionState.Excluded, maxLines, reducedMotion) },
         modifier = modifier.semantics {
             stateDescription = when(state) {
                 KeywordSelectionState.Unselected -> "未选择"
@@ -64,6 +71,34 @@ import cc.novelia.app.ui.theme.isMonochromeTheme
             labelColor = foreground, selectedLabelColor = foreground,
             iconColor = foreground, selectedLeadingIconColor = foreground, selectedTrailingIconColor = foreground),
         border = BorderStroke(if(monochrome) 1.dp else 1.5.dp, outline))
+}
+
+@Composable private fun KeywordLabel(label: String, excluded: Boolean, maxLines: Int, reducedMotion: Boolean) {
+    val target = if (excluded) 1f else 0f
+    val progress = if (reducedMotion) null else animateFloatAsState(target, tween(AppMotion.Press), label = "keyword strike")
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val ink = LocalContentColor.current
+    Text(label, maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
+        modifier = Modifier.drawWithContent {
+            drawContent()
+            val fraction = progress?.value ?: target
+            val lines = layout ?: return@drawWithContent
+            if (fraction <= 0f) return@drawWithContent
+            for (line in 0 until lines.lineCount) {
+                val part = (fraction * lines.lineCount - line).coerceIn(0f, 1f)
+                if (part == 0f) break
+                val left = lines.getLineLeft(line)
+                val right = lines.getLineRight(line)
+                if (right <= left) continue
+                val rtl = lines.getParagraphDirection(lines.getLineStart(line)) == ResolvedTextDirection.Rtl
+                val start = if (rtl) right else left
+                val width = if (rtl) left - right else right - left
+                val baseline = lines.getLineBaseline(line)
+                val ascent = baseline - lines.getLineTop(line)
+                val y = baseline - ascent * .33f
+                drawLine(ink, Offset(start, y), Offset(start + width * part, y), (ascent / 14f).coerceAtLeast(1f))
+            }
+        })
 }
 
 @Composable private fun selectionColor(target: Color, reducedMotion: Boolean, label: String): Color {

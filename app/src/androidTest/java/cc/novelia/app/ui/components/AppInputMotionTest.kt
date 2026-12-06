@@ -24,7 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.ui.components.base.AppTextField
-import cc.novelia.app.ui.components.base.LocalTextInputMotion
+import cc.novelia.app.ui.theme.LocalEInkMode
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.*
 import org.junit.Rule
@@ -112,10 +112,10 @@ class AppInputMotionTest {
         assertEquals(wide.height, narrow.height, 2f)
     }
 
-    @Test fun multilineCaretSlidesBetweenRowsAndTheGlobalSwitchSnapsIt() {
-        var enabled by mutableStateOf(true)
+    @Test fun multilineCaretSlidesBetweenRowsAndEInkSnapsIt() {
+        var eInk by mutableStateOf(false)
         var value by mutableStateOf("")
-        show { CompositionLocalProvider(LocalTextInputMotion provides enabled) {
+        show { CompositionLocalProvider(LocalEInkMode provides eInk) {
             AppTextField(value, { value = it }, Modifier.width(200.dp).testTag("field"), minLines = 3,
                 colors = TextFieldDefaults.colors(cursorColor = Color.Red, focusedIndicatorColor = Color.Transparent))
         } }
@@ -136,7 +136,7 @@ class AppInputMotionTest {
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(32)
         val middle = caretY()
-        compose.runOnIdle { enabled = false }
+        compose.runOnIdle { eInk = true }
         compose.mainClock.advanceTimeByFrame()
         val end = caretY()
         assertTrue("跨行光标：$first → $middle → $end", first < middle && middle < end)

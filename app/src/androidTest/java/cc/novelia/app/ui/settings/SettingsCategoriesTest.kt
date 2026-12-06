@@ -116,18 +116,19 @@ class SettingsCategoriesTest {
         }
     }
 
-    @Test fun inputMotionSwitchUpdatesThePreference() {
+    @Test fun appearanceOffersOneMotionPreference() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
         runBlocking { app.initialization.await() }
-        val original = app.store.state.value.textInputMotion
+        val original = app.store.state.value.reducedMotion
         try {
             compose.setContent { NoveliaTheme("light") {
                 SettingsScreen(AppController(app, rememberNavController(), rememberCoroutineScope(), remember { SnackbarHostState() }), "APPEARANCE")
             } }
-            option("输入框文字动效").performClick()
-            compose.runOnIdle { assertEquals(!original, app.store.state.value.textInputMotion) }
+            option("减少动态效果").performClick()
+            compose.onNodeWithText("输入框文字动效").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(!original, app.store.state.value.reducedMotion) }
         } finally {
-            app.store.update { it.copy(textInputMotion = original) }
+            app.store.update { it.copy(reducedMotion = original) }
         }
     }
 

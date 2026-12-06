@@ -303,6 +303,11 @@ import kotlinx.coroutines.withContext
                     onReorder = { key, target, after -> c.store.update { it.withShelfBookMoved(key, target, after) } })
                 val dropColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .8f)
                 val dropOutline = MaterialTheme.colorScheme.primary
+                val dropGap by remember(dragSelection, groupKeys, grid, columns) {
+                    derivedStateOf {
+                        shelfDropGap(groupKeys, dragSelection.draggedBook, dragSelection.dropTarget, if (grid) columns else 1)
+                    }
+                }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val filterHeight = maxHeight * .9f
                     Column(Modifier.fillMaxSize()) {
@@ -369,7 +374,9 @@ import kotlinx.coroutines.withContext
                                                 catch(_: Exception) { /* 离线保留已有进度。 */ }
                                             }
                                         }
-                                        ShelfCoverCard(saved.book, status, open, Modifier.weight(1f).testTag("shelf-book-$key").drawWithContent {
+                                        ShelfCoverCard(saved.book, status, open, Modifier.weight(1f)
+                                            .shelfDropOffset(key, dropGap, reorderBooks && showGrid == grid, reducedMotion)
+                                            .testTag("shelf-book-$key").drawWithContent {
                                             drawContent()
                                             if(dragSelection.dropTarget == key) drawRect(dropOutline, style = Stroke(3.dp.toPx()))
                                         }.semantics {
@@ -426,7 +433,8 @@ import kotlinx.coroutines.withContext
                                         if(!dragSelection.dragging) selection = if(checked) selection + saved.book.ref.key else selection - saved.book.ref.key
                                     }, enabled = selectable && !batchWorking) else AppIconButton(onClick = { if(!dragSelection.dragging) selected = saved }) { Icon(Icons.Outlined.MoreVert, "管理 ${saved.book.title}") }
                                 }
-                                Column(itemMotion.testTag("shelf-book-${saved.book.ref.key}").drawBehind {
+                                Column(itemMotion.shelfDropOffset(saved.book.ref.key, dropGap, reorderBooks && showGrid == grid, reducedMotion)
+                                    .testTag("shelf-book-${saved.book.ref.key}").drawBehind {
                                     drawRect(if(dragSelection.dropTarget == saved.book.ref.key) dropColor else selectionColor.value)
                                 }
                                     .semantics { if(!pageManaging && saved.book.ref.key == selectedBookKey) stateDescription = "已选中" }) {
