@@ -278,7 +278,7 @@ class ContinueReadingButtonTest {
         var current by mutableStateOf(position.copy(title = ""))
         compose.setContent {
             AppInteractionMode(eInk = false, reducedMotion = true) {
-                NoveliaTheme("light") { ContinueReadingButton(recent, current, {}) }
+                NoveliaTheme("light") { ContinueReadingButton(recent, current.continueChapterLabel, {}) }
             }
         }
         compose.onNodeWithTag("shelf-continue-chapter", true).assertTextEquals("第 12 章")
@@ -297,7 +297,7 @@ class ContinueReadingButtonTest {
                     background = MaterialTheme.colorScheme.secondaryContainer
                     pixelDensity = LocalDensity.current.density
                     Box(Modifier.size(260.dp, 200.dp).background(Color.White)) {
-                        ContinueReadingButton(recent, position, { clicks++ },
+                        ContinueReadingButton(recent, position.continueChapterLabel, { clicks++ },
                             Modifier.align(Alignment.BottomEnd), expanded = expanded)
                     }
                 }

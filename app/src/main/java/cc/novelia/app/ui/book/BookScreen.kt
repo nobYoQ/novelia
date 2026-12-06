@@ -89,6 +89,7 @@ import cc.novelia.app.ui.reader.ChapterCacheDialog
 import cc.novelia.app.ui.reader.CachedChapterList
 import cc.novelia.app.ui.reader.rememberCachedChapterList
 import cc.novelia.app.ui.shelf.FavoriteSheet
+import cc.novelia.app.ui.shelf.ContinueReadingOverlay
 import cc.novelia.app.ui.components.book.LocalBookListPresentation
 import cc.novelia.app.ui.shelf.bookFavoriteState
 import cc.novelia.app.ui.shelf.WenkuSiteOrderActions
@@ -289,6 +290,7 @@ import kotlinx.coroutines.withContext
                         1 -> {
                             if(!cachedWithoutToc.isNullOrEmpty()) CachedChapterList(c, ref, cachedWithoutToc, retry = refresh) { read(it) }
                             else TocPanel(c, ref, detail.toc, start, onContinue = continueReading, detail = detail,
+                                continueCard = destination?.let { book to it.title.ifBlank { "第 ${it.number} 章" } },
                                 locateChapter = locateChapter, onLocated = onLocated) { id -> read(id) }
                         }
                         2 -> NovelCommentsPanel(c, "web-${ref.provider}-${ref.id}")
@@ -451,7 +453,8 @@ import kotlinx.coroutines.withContext
 }
 @Composable fun TocPanel(c: AppController, ref: BookRef, toc: List<TocItem>, current: String?,
     onContinue: (() -> Unit)? = null, onNavigateToEntry: ((TocItem) -> Unit)? = null,
-    locateChapter: String? = null, onLocated: () -> Unit = {}, detail: WebDetail? = null, onRead: (String) -> Unit) {
+    locateChapter: String? = null, onLocated: () -> Unit = {}, detail: WebDetail? = null,
+    continueCard: Pair<BookCard, String>? = null, onRead: (String) -> Unit) {
     var search by rememberSaveable(ref.key) { mutableStateOf("") }; var reversed by rememberSaveable(ref.key) { mutableStateOf(false) }
     var cacheDialog by remember(ref.key) { mutableStateOf(false) }
     val cacheActions = rememberChapterCacheActions(c)
@@ -477,7 +480,6 @@ import kotlinx.coroutines.withContext
         if (index >= 0) scroll.scrollToItem(index)
         onLocated()
     }
-    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         AppTextField(search, { search = it }, label = { Text("搜索章节") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) })
         FlowRow(Modifier.padding(horizontal = 12.dp)) {
@@ -488,7 +490,11 @@ import kotlinx.coroutines.withContext
                 enabled = cachedIds.isNotEmpty() && !cacheActions.busy) { Text("清理缓存") }
         }
         if(!ref.isLocal) Text(remember(toc, cachedIds) { offlineRangeLabel(toc, cachedIds) }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
-        AppLazyColumn(state = scroll, modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 88.dp)) {
+        BookContentsList(scroll, current != null, Modifier.weight(1f), listModifier = Modifier.testTag("book-toc-list"), button = { placement, expanded ->
+            val resume: () -> Unit = { if(onContinue != null) onContinue() else if(current != null) onRead(current) }
+            if(current != null && continueCard == null) TocContinueButton(resume, placement)
+            else ContinueReadingOverlay(continueCard, resume, placement, expanded, tagPrefix = "toc-continue")
+        }) {
             items(list, key = { if(ref.isLocal) "entry-${it.index}" else it.value.chapterId?.let { id -> "chapter-$id" } ?: "section-${it.index}" }, contentType = { if(it.value.chapterId == null) "section" else "chapter" }) { entry ->
                 val item = entry.value
                 val itemMotion = if(reducedMotion) Modifier else Modifier.animateItem(fadeInSpec = tween(AppMotion.Release), placementSpec = tween(AppMotion.Standard), fadeOutSpec = tween(AppMotion.Exit))
@@ -517,9 +523,6 @@ import kotlinx.coroutines.withContext
             }
             if(list.isEmpty()) item { EmptyState("没有匹配的章节", "可以修改搜索词，或刷新书籍目录。") }
         }
-    }
-    if(current != null) TocContinueButton(onClick = { if(onContinue != null) onContinue() else onRead(current) },
-        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp))
     }
     if(cacheDialog) ChapterCacheDialog(c, ref, toc, current, detail = detail, onDismiss = { cacheDialog = false })
 }
