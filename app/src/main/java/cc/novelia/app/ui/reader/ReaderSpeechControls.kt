@@ -198,30 +198,37 @@ import java.util.Locale
                 }
                 AppIconButton(onClick = onExpand) { Icon(Icons.Outlined.Tune, "朗读选项") }
             }
-            ReaderSpeechTransport(playback, speechStatus == "正在准备下一章…", onPrevious, onNext, onPause, onResume, onStop)
+            ReaderSpeechTransport(playback, speechStatus == "正在准备下一章…", onPrevious, onNext, onPause, onResume, onStop,
+                playPauseColors = ButtonDefaults.buttonColors(
+                    containerColor = contentColor.copy(alpha = .24f), contentColor = contentColor),
+                skipColors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = contentColor.copy(alpha = .12f), contentColor = contentColor,
+                    disabledContainerColor = contentColor.copy(alpha = .06f), disabledContentColor = contentColor.copy(alpha = .38f)))
         }
     }
 }
 
 @Composable private fun ReaderSpeechTransport(playback: SpeechPlayback, preparing: Boolean,
     onPrevious: () -> Unit, onNext: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onStop: (() -> Unit)? = null,
+    playPauseColors: ButtonColors = ButtonDefaults.buttonColors(),
+    skipColors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppFilledTonalButton(onClick = onPrevious, enabled = !preparing && playback.index in 1 until playback.count,
+        AppFilledTonalButton(onClick = onPrevious, enabled = !preparing && playback.index in 1 until playback.count, colors = skipColors,
             modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(8.dp)) {
             Icon(Icons.Outlined.SkipPrevious, "上一句")
         }
         val showPause = playback.playing || preparing
-        AppButton(onClick = if(showPause) onPause else onResume,
+        AppButton(onClick = if(showPause) onPause else onResume, colors = playPauseColors,
             modifier = Modifier.weight(1.4f).heightIn(min = 52.dp), contentPadding = PaddingValues(8.dp)) {
             SpeechPlayPauseIcon(showPause)
             Spacer(Modifier.width(4.dp)); Text(if(showPause) "暂停" else "继续", maxLines = 1)
         }
-        AppFilledTonalButton(onClick = onNext, enabled = !preparing && playback.index + 1 < playback.count,
+        AppFilledTonalButton(onClick = onNext, enabled = !preparing && playback.index + 1 < playback.count, colors = skipColors,
             modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(8.dp)) {
             Icon(Icons.Outlined.SkipNext, "下一句")
         }
-        if (onStop != null) AppIconButton(onClick = onStop) { Icon(Icons.Outlined.Stop, "停止朗读") }
+        if (onStop != null) AppIconButton(onClick = onStop) { Icon(Icons.Outlined.Close, "停止朗读") }
     }
 }
 
