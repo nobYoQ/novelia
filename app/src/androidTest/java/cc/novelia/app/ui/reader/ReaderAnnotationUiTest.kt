@@ -1,9 +1,14 @@
 package cc.novelia.app.ui.reader
 
+import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.dp
+import cc.novelia.app.data.model.Note
 import cc.novelia.app.data.model.NoteSelection
 import cc.novelia.app.reader.ReadingParagraph
 import cc.novelia.app.reader.TextPart
@@ -19,6 +24,93 @@ class ReaderAnnotationUiTest {
     @Test fun backgroundTapClearsSelectionInBottomSheet() = checkBackgroundTap(reducedMotion = false)
 
     @Test fun backgroundTapClearsSelectionInReducedMotionDialog() = checkBackgroundTap(reducedMotion = true)
+
+    @Test fun paragraphLengthAndSavingDoNotMoveThePanelOrItsActions() {
+        val paragraph = ReadingParagraph(4, listOf(TextPart("短句", "日文")))
+        var versions by mutableStateOf<ReadingParagraph?>(null)
+        var notes by mutableStateOf(emptyList<Note>())
+        compose.setContent {
+            NoveliaTheme("light") { AppInteractionMode(false, true) {
+                ReaderParagraphSheet(paragraph, versions, notes, {}, {}, {}, {}, {},
+                    onAnnotate = { quote, selection, _ ->
+                        notes = listOf(Note("mark", "book", "chapter", 4, quote, "", bookmarked = false, selection = selection))
+                    }, onEditNote = {}, onDeleteNote = { notes = emptyList() }, onNotes = {})
+            } }
+        }
+        val panel = compose.onNodeWithTag("reader-paragraph-sheet")
+        val half = panel.getUnclippedBoundsInRoot()
+        compose.runOnIdle {
+            versions = paragraph.copy(parts = paragraph.parts + TextPart("另一种译文，".repeat(100), "gpt"))
+        }
+        assertEquals(half, panel.getUnclippedBoundsInRoot())
+        compose.onNodeWithTag("reader-version-1").performClick()
+        assertEquals(half, panel.getUnclippedBoundsInRoot())
+        val field = compose.onNodeWithTag("reader-selection-text")
+        field.performTextInputSelection(TextRange(0, 3))
+        val underline = compose.onNodeWithText("划线")
+        val actionBounds = underline.getUnclippedBoundsInRoot()
+        val textBounds = field.getUnclippedBoundsInRoot()
+        underline.assertIsDisplayed().performClick()
+        assertEquals(textBounds, field.getUnclippedBoundsInRoot())
+        assertEquals(actionBounds, compose.onNodeWithText("取消划线").getUnclippedBoundsInRoot())
+        assertEquals(half, panel.getUnclippedBoundsInRoot())
+        compose.onNodeWithText("删除记录").assertDoesNotExist()
+        compose.onNodeWithText("本段记录").performClick()
+        compose.onNodeWithText("另一种").assertIsDisplayed()
+        compose.onNodeWithText("删除记录").performClick()
+        compose.onNodeWithText("本段暂无书签与批注").assertIsDisplayed()
+        compose.onNodeWithText("选文与对照").performClick()
+        compose.onNodeWithTag("reader-selection-count").assertTextEquals("已选择 3 字")
+        compose.onNodeWithContentDescription("展开面板").performClick()
+        val expanded = panel.getUnclippedBoundsInRoot()
+        assertTrue(expanded.bottom - expanded.top > half.bottom - half.top)
+        compose.onNodeWithContentDescription("收起面板").performClick()
+        assertEquals(half, panel.getUnclippedBoundsInRoot())
+    }
+
+    @Test fun tappingMarkedTextSelectsTheMatchingRecordAndRemovesOnlyThatRecord() = checkMarkedTextTap(false)
+
+    @Test fun eInkTapsCanSelectAndRemoveMarkedText() = checkMarkedTextTap(true)
+
+    private fun checkMarkedTextTap(eInk: Boolean) {
+        val text = "正文开头\n甲乙丙丁戊己"
+        val paragraph = ReadingParagraph(4, listOf(TextPart(text, "gpt")))
+        val start = text.indexOf('甲')
+        // 旧笔记按唯一摘录重定位，与包含它的一条较长划线重叠。
+        val underline = Note("line", "book", "chapter", 4, "甲乙丙丁戊", "", bookmarked = false,
+            selection = NoteSelection("gpt", start = start, end = start + 5))
+        val note = underline.copy(id = "note", quote = "乙丙丁", text = "笔记正文", selection = NoteSelection("gpt", start = 0, end = 3))
+        var notes by mutableStateOf(listOf(underline, note))
+        var editing: Note? = null
+        compose.setContent {
+            NoveliaTheme("light") { AppInteractionMode(eInk, eInk) {
+                ReaderParagraphSheet(paragraph, paragraph, notes, {}, {}, {}, {}, {}, { _, _, _ -> },
+                    onEditNote = { editing = it }, onDeleteNote = { removed -> notes = notes.filterNot { it.id == removed.id } },
+                    onNotes = {})
+            } }
+        }
+        val field = compose.onNodeWithTag("reader-selection-text")
+        fun tapCharacter(offset: Int) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val glyph = layouts.single().getBoundingBox(offset).center
+            field.performTouchInput { click(glyph + Offset(16.dp.toPx(), 16.dp.toPx())) }
+        }
+        tapCharacter(start + 2)
+        compose.onNodeWithTag("reader-selection-count").assertTextEquals("已选择 3 字")
+        compose.onNodeWithText("编辑笔记").performClick()
+        compose.runOnIdle { assertEquals(note.id, editing?.id) }
+        compose.onNodeWithText("删除笔记").performClick()
+        compose.runOnIdle { assertEquals(listOf(underline), notes) }
+        tapCharacter(start + 4)
+        compose.onNodeWithTag("reader-selection-count").assertTextEquals("已选择 5 字")
+        tapCharacter(start + 5)
+        compose.onNodeWithText("取消划线").assertDoesNotExist()
+        tapCharacter(start)
+        compose.onNodeWithText("取消划线").performClick()
+        compose.runOnIdle { assertTrue(notes.isEmpty()) }
+        compose.onNodeWithText("划线").assertIsEnabled()
+    }
 
     private fun checkBackgroundTap(reducedMotion: Boolean) {
         val text = "前文 喜欢的句子 后文"
@@ -41,20 +133,20 @@ class ReaderAnnotationUiTest {
         sheet.performTouchInput { swipe(Offset(4f, centerY), Offset(4f, centerY / 2)) }
         count.assertTextEquals("已选择 5 字")
         sheet.performTouchInput { click(Offset(4f, centerY)) }
-        count.assertTextEquals("尚未选择文字")
+        count.assertTextEquals("长按并拖动选取文字")
         compose.onNodeWithText("划线").assertIsNotEnabled()
         compose.onNodeWithText("生成段落卡").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(text, cardText) }
 
-        compose.onNodeWithText("全选").performScrollTo().performTouchInput { click() }
+        compose.onNodeWithText("全选").performTouchInput { click() }
         count.assertTextEquals("已选择 ${text.length} 字")
         sheet.performTouchInput { click(Offset(4f, centerY)) }
-        count.assertTextEquals("尚未选择文字")
+        count.assertTextEquals("长按并拖动选取文字")
         compose.onNodeWithText("复制选文").assertIsNotEnabled()
 
-        compose.onNodeWithText("全选").performScrollTo().performTouchInput { click() }
+        compose.onNodeWithText("全选").performTouchInput { click() }
         field.performScrollTo().performTouchInput { click(Offset(width * .8f, height * .8f)) }
-        count.assertTextEquals("尚未选择文字")
+        count.assertTextEquals("长按并拖动选取文字")
     }
 
     @Test fun exactSelectionAndVersionSwitchUseTheChosenText() {
@@ -79,7 +171,7 @@ class ReaderAnnotationUiTest {
         compose.onNodeWithText("分享选文").performScrollTo().performClick()
         compose.onNodeWithText("生成段落卡").performScrollTo().performClick()
         compose.onNodeWithText("查词 / 翻译").performScrollTo().performClick()
-        compose.onNodeWithText("划线").performScrollTo().performClick()
+        compose.onNodeWithText("划线").performClick()
         compose.onNodeWithText("朗读选文").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals("喜欢的句子", shared)
@@ -88,6 +180,7 @@ class ReaderAnnotationUiTest {
             assertEquals(shared to NoteSelection("gpt", start = 3, end = 8), saved)
             assertEquals(saved, spoken)
         }
+        compose.onNodeWithTag("reader-version-0").performScrollTo()
         val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
         val screenshot = java.io.File(instrumentation.targetContext.getExternalFilesDir("reader-screenshots"), "selection-panel.png")
         instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
@@ -98,7 +191,7 @@ class ReaderAnnotationUiTest {
         compose.onNodeWithTag("reader-selection-text").assertTextContains("日本語の原文")
         compose.onNodeWithText("写批注").assertIsNotEnabled()
         compose.onNodeWithTag("reader-selection-text").performTextInputSelection(TextRange(0, 3))
-        compose.onNodeWithText("写批注").performScrollTo().performClick()
+        compose.onNodeWithText("写批注").performClick()
         compose.onNodeWithText("生成段落卡").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("日本語", cardText) }
         compose.runOnIdle { assertEquals("日本語" to NoteSelection("original", start = 0, end = 3), saved) }

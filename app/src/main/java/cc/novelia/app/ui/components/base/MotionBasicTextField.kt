@@ -8,6 +8,8 @@ import androidx.compose.animation.core.EaseOutQuad
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,6 +24,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -35,6 +39,8 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.withSaveLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -63,6 +69,7 @@ internal fun MotionBasicTextField(
     secure: Boolean = false,
     mask: Char? = null,
     textOverlay: (DrawScope.(TextLayoutResult) -> Unit)? = null,
+    tapSelectionRanges: Set<TextRange> = emptySet(),
     decoration: @Composable (@Composable () -> Unit, () -> Boolean) -> Unit,
 ) {
     val faces = LocalInterfaceFaces.current
@@ -88,14 +95,35 @@ internal fun MotionBasicTextField(
     val movingCaret = caret?.moving == true
     var getLayout by remember { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
     val singleLine = lineLimits == TextFieldLineLimits.SingleLine
+    val tapFocus = if (readOnly && enabled && tapSelectionRanges.isNotEmpty()) remember { FocusRequester() } else null
+    val rangeTap = if (tapFocus == null) Modifier else Modifier.pointerInput(state, tapSelectionRanges, singleLine, scroll) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.position.x < 0 || down.position.x >= size.width || down.position.y < 0 || down.position.y >= size.height) return@awaitEachGesture
+            val layout = getLayout?.invoke() ?: return@awaitEachGesture
+            val origin = textViewportOrigin(layout, size.width.toFloat(), scroll.value, singleLine)
+            val offset = layout.characterAt(down.position - origin) ?: return@awaitEachGesture
+            val range = tapSelectionRanges.asSequence().filter { offset >= it.min && offset < it.max }.minByOrNull { it.length }
+                ?: return@awaitEachGesture
+            // 只接管短按抬手。按住、拖动手柄和滚动继续交给原生选区及外层列表。
+            do {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: return@awaitEachGesture
+                if (change.isConsumed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop ||
+                    change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) return@awaitEachGesture
+                if (!change.pressed) {
+                    change.consume()
+                    tapFocus.requestFocus()
+                    state.edit { selection = range }
+                }
+            } while (change.pressed)
+        }
+    }
     val decorator = androidx.compose.foundation.text.input.TextFieldDecorator { input ->
         decoration({
-            Box(Modifier.fillMaxWidth().then(if (motion == null && textOverlay == null) Modifier else Modifier.drawWithContent {
+            Box(Modifier.fillMaxWidth().then(rangeTap).then(if (motion == null && textOverlay == null) Modifier else Modifier.drawWithContent {
                 val layout = getLayout?.invoke()
                 if (layout == null) { drawContent(); return@drawWithContent }
-                val horizontal = if (singleLine) scroll.value else 0
-                val x = if (layoutDirection == LayoutDirection.Ltr) -horizontal.toFloat() else size.width - layout.size.width + horizontal
-                val origin = Offset(x, if (singleLine) 0f else -scroll.value.toFloat())
+                val origin = textViewportOrigin(layout, size.width, scroll.value, singleLine)
                 val frame = if (motion == null) null else displayedFrame(state, layout, mask)
                 if (motion == null || frame == null) drawContent() else {
                     with(motion) { drawField(frame, layout, origin, textStyle.color, singleLine) }
@@ -107,7 +135,8 @@ internal fun MotionBasicTextField(
             }), propagateMinConstraints = true) { input() }
         }, { motion?.hasFallingText == true })
     }
-    val fieldModifier = modifier.onFocusChanged { focused = it.isFocused }
+    val fieldModifier = modifier.then(if (tapFocus != null) Modifier.focusRequester(tapFocus) else Modifier)
+        .onFocusChanged { focused = it.isFocused }
     val brush = SolidColor(if (movingCaret) Color.Transparent else cursorColor)
     if (secure) {
         BasicSecureTextField(state, modifier = fieldModifier, enabled = enabled, readOnly = readOnly,
@@ -122,6 +151,20 @@ internal fun MotionBasicTextField(
             lineLimits = lineLimits, cursorBrush = brush, scrollState = scroll,
             onTextLayout = { getLayout = it }, decorator = decorator)
     }
+}
+
+private fun textViewportOrigin(layout: TextLayoutResult, width: Float, scroll: Int, singleLine: Boolean): Offset {
+    val horizontal = if (singleLine) scroll else 0
+    val x = if (layout.layoutInput.layoutDirection == LayoutDirection.Ltr) -horizontal.toFloat() else width - layout.size.width + horizontal
+    return Offset(x, if (singleLine) 0f else -scroll.toFloat())
+}
+
+private fun TextLayoutResult.characterAt(point: Offset): Int? {
+    // 光标位置可能落在字形的任一端，检查实际字框以排除行尾和段落下方的留白。
+    val caret = getOffsetForPosition(point)
+    val length = layoutInput.text.length
+    if (caret < length && getBoundingBox(caret).contains(point)) return caret
+    return (caret - 1).takeIf { it >= 0 && getBoundingBox(it).contains(point) }
 }
 
 private fun displayedFrame(state: TextFieldState, layout: TextLayoutResult, mask: Char?): TextInputFrame? {

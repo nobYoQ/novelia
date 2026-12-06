@@ -1292,10 +1292,10 @@ import kotlinx.serialization.encodeToString
                     bookTitle = local.books.firstOrNull { it.book.ref == ref }?.book?.title
                         ?: chapter.novelTitleZh?.takeIf(String::isNotBlank) ?: chapter.novelTitleJp.orEmpty(),
                     chapterTitle = chapter.title, bookmarked = false, selection = selection)
-                if(edit) { note = candidate; selected = null }
+                if(edit) { note = candidate }
                 else { if(existing == null) c.store.update { it.copy(notes = it.notes + candidate) }; c.message(if(existing == null) "划线已保存" else "此选文已保存") }
             },
-            onEditNote = { note = it; selected = null },
+            onEditNote = { note = it },
             onNotes = { selected = null; c.go("notes"); c.nav.currentBackStackEntry?.savedStateHandle?.set("notesBookKey", ref.key) },
             onDeleteNote = { removed ->
                 c.store.update { it.copy(notes = it.notes.filterNot { n -> n.id == removed.id }) }
@@ -1317,7 +1317,7 @@ import kotlinx.serialization.encodeToString
         }
     }
     preferenceState?.let { panel ->
-        ReaderPreferencesSheet(onDismissRequest = { preferenceState = null }, initiallyExpanded = panel.openSpeech) { expanded, onExpandedChange ->
+        ResizableReaderSheet(onDismissRequest = { preferenceState = null }, initiallyExpanded = panel.openSpeech) { expanded, onExpandedChange ->
             ReaderPreferences(storedSettings, local.bookSettings.containsKey(ref.key), { perBook -> c.store.update { it.copy(bookSettings = if(perBook) it.bookSettings + (ref.key to storedSettings) else it.bookSettings - ref.key) } },
                 state = panel, modifier = Modifier.fillMaxSize(), livePreview = true, defaultSettings = local.reader, readingWidth = readingWidth,
                 epubTocIncludeUnlisted = epubTocIncludeUnlisted.takeIf { ref.isLocal && tocState.hasUnlistedEntries },

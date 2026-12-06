@@ -110,13 +110,13 @@ class ReaderPanelSessionTest {
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalReducedMotion provides reduced) {
-                    ReaderPreferencesSheet({}) { expanded, setExpanded ->
+                    ResizableReaderSheet({}) { expanded, setExpanded ->
                         Button(onClick = { setExpanded(!expanded) }) { Text("切换高度") }
                     }
                 }
             }
         }
-        fun height() = compose.onNodeWithTag("reader-preferences-panel").getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
+        fun height() = compose.onNodeWithTag("reader-resizable-panel").getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
         val compact = height()
         compose.mainClock.autoAdvance = false
         try {
@@ -150,7 +150,7 @@ class ReaderPanelSessionTest {
             MaterialTheme {
                 CompositionLocalProvider(LocalReducedMotion provides reduced) {
                     state = rememberReaderPreferencesState(open)
-                    if(open) ReaderPreferencesSheet({ open = false }) { expanded, setExpanded ->
+                    if(open) ResizableReaderSheet({ open = false }) { expanded, setExpanded ->
                         ReaderPreferences(settings, state = state, modifier = Modifier.fillMaxSize(), headerActions = {
                             Button(onClick = { setExpanded(!expanded) }) { Text(if(expanded) "收起面板" else "展开面板") }
                         }) { settings = it }
@@ -158,10 +158,10 @@ class ReaderPanelSessionTest {
                 }
             }
         }
-        fun height() = compose.onNodeWithTag("reader-preferences-panel").getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
+        fun height() = compose.onNodeWithTag("reader-resizable-panel").getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
         fun drag(distanceDp: Float) {
             val distance = with(compose.density) { distanceDp.dp.toPx() }
-            val target = if(reduced) compose.onNodeWithText("阅读偏好") else compose.onNodeWithTag("reader-preferences-drag-handle", useUnmergedTree = true)
+            val target = if(reduced) compose.onNodeWithText("阅读偏好") else compose.onNodeWithTag("reader-sheet-drag-handle", useUnmergedTree = true)
             target.performTouchInput { swipe(center, center + Offset(0f, distance), durationMillis = 300) }
             compose.waitForIdle()
         }
@@ -202,7 +202,7 @@ class ReaderPanelSessionTest {
         assertEquals(halfHeight, height(), 1f)
         compose.runOnIdle { assertTrue(settings.resolvedToolbarTransparency > .25f) }
         drag(100f)
-        compose.onNodeWithTag("reader-preferences-panel").assertDoesNotExist()
+        compose.onNodeWithTag("reader-resizable-panel").assertDoesNotExist()
         compose.runOnIdle { assertFalse(open) }
     }
 }

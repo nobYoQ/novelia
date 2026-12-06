@@ -376,15 +376,35 @@ class ReaderAdaptiveUiTest {
         compose.onNode(hasText("第1段", substring = true) and hasClickAction()).performSemanticsAction(SemanticsActions.OnLongClick)
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("reader-selection-text").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("reader-selection-text").performTextInputSelection(androidx.compose.ui.text.TextRange(0, 3))
-        compose.onNodeWithText("划线").performScrollTo().performClick()
+        compose.onNodeWithText("划线").performClick()
         compose.waitUntil(5_000) { app.store.state.value.notes.any { it.key == ref.key && it.quote == "第1段" } }
         compose.onNodeWithTag("reader-selection-text").performScrollTo().performTextInputSelection(androidx.compose.ui.text.TextRange(4, 8))
-        compose.onNodeWithText("划线").performScrollTo().performClick()
+        compose.onNodeWithText("划线").performClick()
         compose.waitUntil(5_000) { app.store.state.value.notes.count { it.key == ref.key && it.selection != null } == 2 }
         compose.onNodeWithTag("reader-selection-text").performScrollTo().performTextInputSelection(androidx.compose.ui.text.TextRange(9, 12))
-        compose.onNodeWithText("写批注").performScrollTo().performClick()
+        compose.onNodeWithText("写批注").performClick()
         compose.onNodeWithText("取消").performClick()
         compose.runOnIdle { assertEquals(2, app.store.state.value.notes.count { it.key == ref.key && it.selection != null }) }
+        compose.onNodeWithTag("reader-selection-count").assertTextEquals("已选择 3 字")
+        compose.onNodeWithText("写批注").performClick()
+        compose.onNodeWithText("笔记内容").performTextInput("记下这一句")
+        compose.onNodeWithText("保存笔记").performClick()
+        compose.onNodeWithText("选文与对照").assertIsSelected()
+        compose.onNodeWithText("记下这一句").assertDoesNotExist()
+        saveTestScreenshot("reader-paragraph-panel.png")
+        compose.onNodeWithText("本段记录").performClick()
+        compose.onNodeWithTag("reader-paragraph-records").performScrollToNode(hasText("记下这一句"))
+        compose.onNodeWithText("记下这一句").assertIsDisplayed()
+        compose.onNodeWithText("选文与对照").performClick()
+        compose.onNodeWithText("编辑笔记").performClick()
+        compose.onNodeWithText("记下这一句").assertIsDisplayed()
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithText("删除笔记").assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            val remaining = app.store.state.value.notes.filter { it.key == ref.key && it.selection != null }
+            assertEquals(2, remaining.size)
+            assertTrue(remaining.none { it.text == "记下这一句" })
+        }
     }
 
     @Test fun nextChapterAndLayoutChangesReuseTheLoadedDirectory() = verifyDirectoryReuse(eInk = false)

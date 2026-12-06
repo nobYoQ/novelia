@@ -37,7 +37,7 @@ class ReaderFontPanelLayoutTest {
         try {
             compose.setContent {
                 MaterialTheme {
-                    ReaderPreferencesSheet({}) { _, _ ->
+                    ResizableReaderSheet({}) { _, _ ->
                         // 在父弹层的新窗口内提供上下文，并给内容足够高度以暴露 wrap_content 回跳。
                         val configuration = Configuration(LocalConfiguration.current).apply { screenHeightDp = 1000 }
                         CompositionLocalProvider(LocalContext provides context, LocalConfiguration provides configuration) {

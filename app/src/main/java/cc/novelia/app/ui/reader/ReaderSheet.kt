@@ -11,8 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material3.Icon
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -30,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import cc.novelia.app.ui.components.base.AppDialog
+import cc.novelia.app.ui.components.base.AppOverlayPresence
 import cc.novelia.app.ui.components.base.AppSheet
 import cc.novelia.app.ui.components.base.LocalInAppSheet
 import cc.novelia.app.ui.components.base.LocalPanelSession
@@ -42,8 +41,8 @@ import cc.novelia.app.ui.theme.monochromeBorder
     AppSheet(onDismissRequest, rememberModalBottomSheetState(skipPartiallyExpanded = true), content)
 }
 
-/** 调整外观时保留大部分正文可见，其他阅读器弹层仍采用完整高度。 */
-@Composable internal fun ReaderPreferencesSheet(onDismissRequest: () -> Unit, initiallyExpanded: Boolean = false,
+/** 阅读偏好和选文面板共用两档高度，内容变化只影响内部滚动区域。 */
+@Composable internal fun ResizableReaderSheet(onDismissRequest: () -> Unit, initiallyExpanded: Boolean = false,
     content: @Composable ColumnScope.(expanded: Boolean, onExpandedChange: (Boolean) -> Unit) -> Unit) {
     var expanded by remember { mutableStateOf(initiallyExpanded) }
     val session = remember { Any() }
@@ -53,25 +52,26 @@ import cc.novelia.app.ui.theme.monochromeBorder
     val animatedHeight by animateDpAsState(targetHeight,
         if(reducedMotion) snap() else spring(dampingRatio = .72f, stiffness = 280f), label = "reader panel height")
     val sheetHeight = if(reducedMotion) targetHeight else animatedHeight
-    val resizeGesture = Modifier.readerPreferencesResizeGesture(expanded, { expanded = it }, onDismissRequest)
+    val resizeGesture = Modifier.readerSheetResizeGesture(expanded, { expanded = it }, onDismissRequest)
+    AppOverlayPresence(!reducedMotion)
     if(!reducedMotion) ModalBottomSheet(onDismissRequest = onDismissRequest, shape = appBottomSheetShape(),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        // 高度切换由阅读偏好管理，避免大半屏下拖直接触发底层弹层关闭。
+        // 面板自行处理高度切换，避免大半屏下拖直接关闭。
         sheetGesturesEnabled = false,
         scrimColor = Color.Transparent, dragHandle = {
-            Box(Modifier.fillMaxWidth().then(resizeGesture).testTag("reader-preferences-drag-handle"), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().then(resizeGesture).testTag("reader-sheet-drag-handle"), contentAlignment = Alignment.Center) {
                 AppSheetDragHandle()
             }
         }) {
         cc.novelia.app.ui.theme.ApplyReaderDialogBrightness()
         CompositionLocalProvider(LocalInAppSheet provides true, LocalPanelSession provides session) {
-            Column(Modifier.fillMaxWidth().height(sheetHeight).then(resizeGesture).testTag("reader-preferences-panel")) { content(expanded) { expanded = it } }
+            Column(Modifier.fillMaxWidth().height(sheetHeight).then(resizeGesture).testTag("reader-resizable-panel")) { content(expanded) { expanded = it } }
         }
     } else AppDialog(onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.setDimAmount(0f) }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Surface(Modifier.fillMaxWidth().height(sheetHeight).then(resizeGesture).testTag("reader-preferences-panel"),
+            Surface(Modifier.fillMaxWidth().height(sheetHeight).then(resizeGesture).testTag("reader-resizable-panel"),
                 shape = appPanelShape(), border = monochromeBorder()) {
                 CompositionLocalProvider(LocalInAppSheet provides true, LocalPanelSession provides session) {
                     Column { content(expanded) { expanded = it } }
@@ -82,7 +82,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
 }
 
 /** 子级列表和滑条优先处理手势，仅接管标题、拖动条等未消费的竖向拖动。 */
-@Composable private fun Modifier.readerPreferencesResizeGesture(
+@Composable private fun Modifier.readerSheetResizeGesture(
     expanded: Boolean, onExpandedChange: (Boolean) -> Unit, onDismissRequest: () -> Unit
 ): Modifier {
     val latestExpanded by rememberUpdatedState(expanded)

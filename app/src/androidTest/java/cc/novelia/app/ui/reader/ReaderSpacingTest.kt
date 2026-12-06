@@ -144,7 +144,7 @@ class ReaderSpacingTest {
     @Test fun eInkSpacingButtonsRespondToTouchInCompactPreferences() {
         var settings by mutableStateOf(ReaderSettings().withEInkMode(true))
         compose.setContent { AppInteractionMode(eInk = true, reducedMotion = true) { NoveliaTheme("light") {
-            ReaderPreferencesSheet({}) { _, _ ->
+            ResizableReaderSheet({}) { _, _ ->
                 ReaderPreferences(settings, perBook = true, defaultSettings = ReaderSettings(),
                     modifier = Modifier.fillMaxSize()) { settings = it }
             }
