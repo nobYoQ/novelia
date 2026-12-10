@@ -136,13 +136,14 @@ import kotlin.math.roundToInt
 internal suspend fun LazyListState.seekChapter(
     progress: Float, index: ChapterSeekIndex, paragraphs: List<ReadingParagraph>,
     layouts: Map<Int, ParagraphScrollLayout>, animate: Boolean,
+    chapterStart: Int = 0, lastItem: Int = layoutInfo.totalItemsCount - 1,
 ) {
     if(layoutInfo.totalItemsCount == 0) return
     val fraction = progress.safeFraction()
     val previousItem = firstVisibleItemIndex
     val previousOffset = firstVisibleItemScrollOffset
     val anchor = index.anchorAt(fraction)
-    val item = when { fraction <= 0f -> 0; fraction >= 1f -> layoutInfo.totalItemsCount - 1; else -> anchor.paragraph + 1 }
+    val item = when { fraction <= 0f -> chapterStart; fraction >= 1f -> lastItem; else -> chapterStart + anchor.paragraph + 1 }
     var offset = 0
     if(fraction > 0f && fraction < 1f) {
         val paragraph = paragraphs.getOrNull(anchor.paragraph)

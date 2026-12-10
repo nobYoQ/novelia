@@ -40,6 +40,7 @@ import kotlinx.serialization.Serializable
     val paragraphSpacing: Float? = null,
     val showScrollPageButtons: Boolean? = null,
     val pullToNextChapter: Boolean? = null,
+    val continuousChapters: Boolean? = null,
     val showProgressBar: Boolean? = null,
     val showReadingStatusBar: Boolean? = null,
     val speechContinueChapters: Boolean? = null,
@@ -103,6 +104,7 @@ import kotlinx.serialization.Serializable
     val showScrollPageButtons: Boolean = true,
     // 连续滚动与行带分页的章末上拉，独立于章末按钮。
     val pullToNextChapter: Boolean = true,
+    val continuousChapters: Boolean = false,
     // 章节进度条独立于翻页按钮。
     val showProgressBar: Boolean = true,
     // 两种阅读模式共用的常驻底栏，独立于展开工具栏时的进度滑条。
@@ -256,6 +258,7 @@ import kotlinx.serialization.Serializable
         paragraphSpacing = paragraphSpacing,
         showScrollPageButtons = showScrollPageButtons,
         pullToNextChapter = pullToNextChapter,
+        continuousChapters = continuousChapters,
         showProgressBar = showProgressBar,
         showReadingStatusBar = showReadingStatusBar,
         speechContinueChapters = speechContinueChapters,
@@ -322,6 +325,7 @@ import kotlinx.serialization.Serializable
         paragraphSpacing = state.paragraphSpacing ?: paragraphSpacing,
         showScrollPageButtons = state.showScrollPageButtons ?: showScrollPageButtons,
         pullToNextChapter = state.pullToNextChapter ?: pullToNextChapter,
+        continuousChapters = state.continuousChapters ?: continuousChapters,
         showProgressBar = state.showProgressBar ?: showProgressBar,
         showReadingStatusBar = state.showReadingStatusBar ?: showReadingStatusBar,
         speechContinueChapters = state.speechContinueChapters ?: speechContinueChapters,

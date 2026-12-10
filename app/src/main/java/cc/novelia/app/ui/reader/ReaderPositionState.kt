@@ -38,15 +38,18 @@ internal class ReaderPositionLayout(
     val state: ReaderPositionState, val initialPosition: Position?, val paragraphs: List<ReadingParagraph>,
     val settings: ReaderSettings, val scroll: LazyListState, val eInk: ReaderPager,
     val layoutGeneration: Any, val scrollLayouts: SnapshotStateMap<Int, ParagraphScrollLayout>,
-    val fontKey: Any,
+    val fontKey: Any, val chapterStart: Int,
 ) {
+    val localItemIndex get() = (scroll.firstVisibleItemIndex - chapterStart).coerceAtLeast(0)
+    val localItemOffset get() = if (scroll.firstVisibleItemIndex >= chapterStart) scroll.firstVisibleItemScrollOffset else 0
+
     fun scrollTextOffset(source: Int?): Int {
-        if(scroll.firstVisibleItemIndex == 0) return 0
+        if(localItemIndex == 0) return 0
         val restored = state.restoredScrollAnchor
         // 两种渲染器可能把同一字符排到不同的行；在用户实际移动前，
         // 保留原请求字符，避免从起点略早于锚点的行切回另一模式时，
         // 阅读位置退回整整一页。
-        if(restored != null && restored.layoutGeneration === layoutGeneration && restored.itemIndex == scroll.firstVisibleItemIndex && restored.pixelOffset == scroll.firstVisibleItemScrollOffset)
+        if(restored != null && restored.layoutGeneration === layoutGeneration && restored.itemIndex == localItemIndex && restored.pixelOffset == scroll.firstVisibleItemScrollOffset)
             return restored.textOffset
         return source?.let { scrollLayouts[it]?.textOffsetAt(scroll.firstVisibleItemScrollOffset) } ?: 0
     }
@@ -55,7 +58,7 @@ internal class ReaderPositionLayout(
 @Composable internal fun rememberReaderPositionLayout(
     position: Position?, paragraphs: List<ReadingParagraph>, settings: ReaderSettings,
     scroll: LazyListState, eInk: ReaderPager,
-    fontKey: Any = settings.readingFonts,
+    fontKey: Any = settings.readingFonts, chapterStart: Int = 0,
 ): ReaderPositionLayout {
     val state = remember { ReaderPositionState(position, paragraphs, settings) }
     val generation = remember(paragraphs, settings.typographyDp, settings.fontSize, settings.lineHeight, settings.letterSpacing, settings.paragraphSpacing,
@@ -64,7 +67,7 @@ internal class ReaderPositionLayout(
         settings.showEpubRuby, settings.epubFootnotePopup, settings.showEpubStyles) { Any() }
     val layouts = remember(generation) { mutableStateMapOf<Int, ParagraphScrollLayout>() }
     return ReaderPositionLayout(state, position, paragraphs, settings, scroll, eInk, generation, layouts,
-        listOf(fontKey, settings.resolvedHorizontalMargin, settings.resolvedVerticalMargin, settings.showWideToc))
+        listOf(fontKey, settings.resolvedHorizontalMargin, settings.resolvedVerticalMargin, settings.showWideToc), chapterStart)
 }
 
 /** 保留原有 effect keys、保存时机和字符锚点恢复顺序；页面提供最新的保存回调。 */
@@ -80,6 +83,7 @@ internal class ReaderPositionLayout(
     val eInk = layout.eInk
     val layoutGeneration = layout.layoutGeneration
     val scrollLayouts = layout.scrollLayouts
+    val chapterStart = layout.chapterStart
     val lifecycleOwner = LocalLifecycleOwner.current
     // 局部函数引用按声明比较，rememberUpdatedState 可能因此保留
     // 捕获了上一阅读模式设置的旧引用。
@@ -90,10 +94,10 @@ internal class ReaderPositionLayout(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer); latestSavePosition() }
     }
-    LaunchedEffect(scroll, chapterId, settings.staticPagination) {
+    LaunchedEffect(scroll, chapterId, settings.staticPagination, chapterStart) {
         if(!settings.staticPagination) snapshotFlow {
             if(scroll.isScrollInProgress || !state.initialAnchorRestored || state.restoringAnchor) null else SettledReadingScroll(
-                scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset, scroll.canScrollForward,
+                layout.localItemIndex, scroll.firstVisibleItemScrollOffset, scroll.canScrollForward,
                 scroll.layoutInfo.totalItemsCount, scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index)
         }.distinctUntilChanged().collectLatest { settled ->
             if(settled != null) { delay(500); latestSavePosition() }
@@ -101,15 +105,15 @@ internal class ReaderPositionLayout(
     }
     // 滚动布局仍挂载时持续捕获锚点；切换模式后其测量数据会消失，
     // 不能等布局销毁后再尝试读取。
-    LaunchedEffect(scroll, scrollLayouts, settings.staticPagination) {
+    LaunchedEffect(scroll, scrollLayouts, settings.staticPagination, chapterStart) {
         if(!settings.staticPagination) snapshotFlow {
-            val index = scroll.firstVisibleItemIndex - 1
+            val index = layout.localItemIndex - 1
             val paragraph = paragraphs.getOrNull(index)
             val source = paragraph?.index
             // 重排时等待新行数据，不能用空布局把已经捕获的字符锚点清零。
             val waitingForText = paragraph != null && paragraph.imageUrl == null && paragraph.localImageId == null &&
                 scrollLayouts[paragraph.index]?.parts?.size != paragraph.parts.size
-            if(state.previousLayoutGeneration !== layoutGeneration || state.previousFont != null && state.previousFont != layout.fontKey || scroll.firstVisibleItemIndex > 0 && waitingForText) null
+            if(state.previousLayoutGeneration !== layoutGeneration || state.previousFont != null && state.previousFont != layout.fontKey || layout.localItemIndex > 0 && waitingForText) null
             else Triple(index, layout.scrollTextOffset(source), source)
         }.collect { if(it != null && !state.restoringAnchor && state.pendingScrollRestore == null) state.scrollAnchor = it }
     }
@@ -131,20 +135,20 @@ internal class ReaderPositionLayout(
             } else if(!settings.staticPagination) {
                 if(state.pendingScrollRestore == null) state.pendingScrollRestore = if(changed && previousPager.pages.isNotEmpty()) previousPager.anchor.let { if(sourceChanged) it.copy(textOffset = 0) else it }
                     else if(sourceChanged) ReadingRestoreAnchor(state.scrollAnchor.first, state.scrollAnchor.third, 0)
-                    else if((fontChanged || layoutChanged) && scroll.firstVisibleItemIndex > 0) ReadingRestoreAnchor(state.scrollAnchor.first, state.scrollAnchor.third, state.scrollAnchor.second)
+                    else if((fontChanged || layoutChanged) && layout.localItemIndex > 0) ReadingRestoreAnchor(state.scrollAnchor.first, state.scrollAnchor.third, state.scrollAnchor.second)
                     // 新组合可能来自横竖屏重建；旧像素偏移不再对应同一行，始终优先恢复字符锚点。
                     else position?.takeIf { !state.initialAnchorRestored && it.textOffset > 0 }?.let { ReadingRestoreAnchor(it.index - 1, it.sourceParagraph, it.textOffset) }
                 val target = state.pendingScrollRestore
                 if(target != null) {
                     val index = (target.sourceIndex?.let { source -> paragraphs.indexOfFirst { it.index >= source }.takeIf { it >= 0 } }
                         ?: target.paragraph).coerceIn(CHAPTER_HEADING_PARAGRAPH, paragraphs.lastIndex.coerceAtLeast(0))
-                    scroll.scrollToItem(index + 1)
+                    scroll.scrollToItem(chapterStart + index + 1)
                     val paragraph = paragraphs.getOrNull(index)
                     if(target.textOffset > 0 && paragraph != null && paragraph.imageUrl == null && paragraph.localImageId == null) {
                         val layout = snapshotFlow { scrollLayouts[paragraph.index] }.first { it != null && it.parts.size == paragraph.parts.size }!!
-                        scroll.scrollToItem(index + 1, layout.scrollOffsetAt(target.textOffset))
+                        scroll.scrollToItem(chapterStart + index + 1, layout.scrollOffsetAt(target.textOffset))
                     }
-                    if(scroll.firstVisibleItemIndex == index + 1) {
+                    if(layout.localItemIndex == index + 1) {
                         state.restoredScrollAnchor = RestoredScrollAnchor(layoutGeneration, index + 1, scroll.firstVisibleItemScrollOffset, target.textOffset)
                         state.scrollAnchor = Triple(index, target.textOffset, paragraph?.index)
                     }

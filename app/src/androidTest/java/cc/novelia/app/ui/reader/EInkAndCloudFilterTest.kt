@@ -92,6 +92,14 @@ class EInkAndCloudFilterTest {
         var settings by mutableStateOf(ReaderSettings())
         compose.setContent { MaterialTheme { ReaderPreferences(settings) { settings = it } } }
         compose.onNodeWithText("翻页").performClick()
+        val modeOptions = hasAnyAncestor(hasTestTag("reader-pagination-options"))
+        fun option(label: String) = compose.onNode(hasText(label) and modeOptions)
+        compose.onNodeWithText("通用翻页设置").assertExists()
+        option("音量键翻页").assertDoesNotExist()
+        option("显示翻页按钮").assertDoesNotExist()
+        option("跨章连续阅读").performScrollTo().performClick()
+        option("上拉加载下一章").assertDoesNotExist()
+        option("章节末尾按钮").assertExists()
         compose.onNodeWithText("连续滚动").assertIsSelected()
         compose.onNodeWithText("显示底部不完整行").assertDoesNotExist()
         compose.onNodeWithText("滚动翻页").assertDoesNotExist()
@@ -99,9 +107,18 @@ class EInkAndCloudFilterTest {
         compose.onNodeWithText("显示翻页按钮").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(settings.showPageButtons); assertFalse(settings.staticPagination) }
         compose.onNodeWithText("横向分页").performScrollTo().performClick().assertIsSelected()
+        option("宽屏双页").assertExists()
+        compose.onNodeWithText("跨章连续阅读").assertDoesNotExist()
+        compose.onNodeWithText("章节末尾按钮").assertDoesNotExist()
+        compose.onNodeWithText("上拉加载下一章").assertDoesNotExist()
         compose.onNodeWithText("显示底部不完整行").assertDoesNotExist()
         compose.onNodeWithText("滚动翻页").assertDoesNotExist()
         compose.onNodeWithText("行带分页").performScrollTo().performClick().assertIsSelected()
+        option("上拉加载下一章").assertExists()
+        option("章节末尾按钮").assertExists()
+        option("显示底部不完整行").assertExists()
+        compose.onNodeWithText("跨章连续阅读").assertDoesNotExist()
+        compose.onNodeWithText("宽屏双页").assertDoesNotExist()
         compose.runOnIdle { assertTrue(settings.rowPagination); assertTrue(settings.rowShowPartialLines) }
         compose.onNodeWithText("显示底部不完整行").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertFalse(settings.rowShowPartialLines) }
@@ -109,6 +126,7 @@ class EInkAndCloudFilterTest {
         compose.onNodeWithText("显示翻页按钮").performScrollTo().performClick()
         compose.runOnIdle { assertFalse(settings.showPageButtons); assertTrue(settings.staticPagination) }
         compose.onNodeWithText("连续滚动").performScrollTo().performClick().assertIsSelected()
+        option("跨章连续阅读").assertIsOn()
         compose.onNodeWithText("显示底部不完整行").assertDoesNotExist()
         compose.onNodeWithText("滚动翻页").assertDoesNotExist()
         compose.onNodeWithText("左右翻页").assertDoesNotExist()

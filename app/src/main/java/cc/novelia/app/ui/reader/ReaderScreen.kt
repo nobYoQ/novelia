@@ -143,7 +143,7 @@ import kotlinx.serialization.encodeToString
  * 滚动和静态分页共享段落/字符锚点，恢复、拖动预览或重新测量期间不提交中间位置。
  * 已读状态独立于屏顶位置保存，工具栏、搜索框和键盘以浮层叠加，不参与正文分页。
  */
-@Composable private fun ReaderContent(c: AppController, ref: BookRef, chapterId: String, appColors: ColorScheme, wide: Boolean, availableWidth: androidx.compose.ui.unit.Dp) {
+@Composable private fun ReaderContent(c: AppController, ref: BookRef, routeChapterId: String, appColors: ColorScheme, wide: Boolean, availableWidth: androidx.compose.ui.unit.Dp) {
     val local by c.store.state.collectAsStateWithLifecycle()
     val persistedSettings = local.bookSettings[ref.key] ?: local.reader
     val typographyDensity = LocalDensity.current
@@ -172,7 +172,7 @@ import kotlinx.serialization.encodeToString
     }
     // 导航过渡期间，离开的阅读器仍可能处于组合中；此时完成的刷新
     // 不得消费新阅读器的搜索定位或章末跳转标记。
-    val readerEntry = remember(ref, chapterId) { c.nav.currentBackStackEntry }
+    val readerEntry = remember(ref, routeChapterId) { c.nav.currentBackStackEntry }
     var menu by rememberSaveable(ref.key) {
         mutableStateOf(readerEntry?.savedStateHandle?.remove<Boolean>("readerMenuVisible") ?: true)
     }
@@ -183,7 +183,7 @@ import kotlinx.serialization.encodeToString
     var autoReadSheet by remember { mutableStateOf(false) }
     var replacementsSheet by rememberSaveable { mutableStateOf(false) }
     var replacementSelection by rememberSaveable { mutableStateOf<String?>(null) }
-    var autoReading by remember(ref, chapterId) {
+    var autoReading by remember(ref, routeChapterId) {
         mutableStateOf(readerEntry?.savedStateHandle?.remove<Boolean>("readerAutoReading") ?: false)
     }
     var editingTapZones by remember { mutableStateOf(false) }
@@ -192,8 +192,8 @@ import kotlinx.serialization.encodeToString
     var tocLocated by rememberSaveable(ref.key) { mutableStateOf(readerEntry?.savedStateHandle?.remove<Boolean>("readerTocLocated") ?: false) }
     var tocLocateRequest by remember { mutableIntStateOf(if(tocLocated) 0 else 1) }
     val tocScroll = rememberLazyListState(
-        remember(ref, chapterId) { readerEntry?.savedStateHandle?.remove<Int>("readerTocIndex") ?: 0 },
-        remember(ref, chapterId) { readerEntry?.savedStateHandle?.remove<Int>("readerTocOffset") ?: 0 }
+        remember(ref, routeChapterId) { readerEntry?.savedStateHandle?.remove<Int>("readerTocIndex") ?: 0 },
+        remember(ref, routeChapterId) { readerEntry?.savedStateHandle?.remove<Int>("readerTocOffset") ?: 0 }
     )
     LaunchedEffect(toc, wideDirectory) {
         if(toc && !wideDirectory) {
@@ -202,14 +202,14 @@ import kotlinx.serialization.encodeToString
         }
     }
     var bookSearch by remember { mutableStateOf(false) }
-    var returnPointJson by rememberSaveable(ref.key, chapterId) {
+    var returnPointJson by rememberSaveable(ref.key, routeChapterId) {
         mutableStateOf(readerEntry?.savedStateHandle?.remove<String>("readerReturnPoint"))
     }
     val returnPoint = remember(returnPointJson) { returnPointJson?.let { runCatching { appJson.decodeFromString<ReadingReturnPoint>(it) }.getOrNull() } }
-    var seekOriginJson by rememberSaveable(ref.key, chapterId) { mutableStateOf<String?>(null) }
+    var seekOriginJson by rememberSaveable(ref.key, routeChapterId) { mutableStateOf<String?>(null) }
     val seekOrigin = remember(seekOriginJson) { seekOriginJson?.let { appJson.decodeFromString<ReadingReturnPoint>(it) } }
     LaunchedEffect(menu) { if(!menu) seekOriginJson = null }
-    var refreshAnchor by remember(ref, chapterId) { mutableStateOf<ReadingRestoreAnchor?>(null) }
+    var refreshAnchor by remember(ref, routeChapterId) { mutableStateOf<ReadingRestoreAnchor?>(null) }
     val cacheGeneration by c.store.cacheGeneration.collectAsStateWithLifecycle()
     val bookCacheGenerations by c.store.bookCacheGenerations.collectAsStateWithLifecycle()
     val bookCacheGeneration = bookCacheGenerations[ref.key] ?: 0L
@@ -217,8 +217,8 @@ import kotlinx.serialization.encodeToString
     val tocState = remember(c, ref, profile, c.session.capture(), cacheGeneration) { c.readerToc(ref) }
     val epubTocIncludeUnlisted = ref.isLocal && local.epubTocIncludeUnlisted[ref.key] == true
     val epubTocByReadingOrder = local.epubTocByReadingOrder[ref.key] == true
-    val enteredCacheGeneration = remember(ref, chapterId) { c.store.cacheGeneration.value }
-    val enteredBookCacheGeneration = remember(ref, chapterId) { bookCacheGeneration }
+    val enteredCacheGeneration = remember(ref, routeChapterId) { c.store.cacheGeneration.value }
+    val enteredBookCacheGeneration = remember(ref, routeChapterId) { bookCacheGeneration }
     val readingLifecycle = LocalLifecycleOwner.current
     val speechStatus by ReadAloudService.status.collectAsStateWithLifecycle()
     val speechPlayback by ReadAloudService.playback.collectAsStateWithLifecycle()
@@ -275,7 +275,26 @@ import kotlinx.serialization.encodeToString
         onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
     BackHandler(preferenceState != null || (toc && !wideDirectory) || search || bookSearch) { preferenceState = null; toc = false; search = false; bookSearch = false }
-    AsyncContent(listOf(ref, chapterId), load = { c.chapter(ref, chapterId, version > 0) }, refreshKey = version) { (chapter, cached), _ ->
+    var loadId by remember(ref, routeChapterId) {
+        mutableStateOf(readerEntry?.savedStateHandle?.get<String>("readerScrollChapter") ?: routeChapterId)
+    }
+    AsyncContent(listOf(ref, routeChapterId), load = {
+        val id = loadId
+        id to c.chapter(ref, id, version > 0)
+    }, refreshKey = version) { (initialId, initial), _ ->
+        val window = remember(ref, initialId, initial) {
+            ReaderChapterWindow(ScrollChapter(initialId, initial.first, initial.second))
+        }
+        val continuous = settings.continuousChapters && !settings.staticPagination
+        val section = window.current
+        val chapterId = section.id
+        val chapter = section.chapter
+        val cached = section.cached
+        val loadedSections = if (continuous) window.chapters else listOf(section)
+        for (loaded in loadedSections) key(loaded) { PrepareScrollChapter(loaded, settings) }
+        val sections = loadedSections.filter { it.paragraphs != null }
+        LaunchedEffect(continuous, window) { if (!continuous) window.collapse() }
+        SideEffect { readerEntry?.savedStateHandle?.set("readerScrollChapter", chapterId) }
         val shelfEntry = remember(local.books, ref) { local.books.firstOrNull { it.book.ref == ref } }
         val shelfBook = shelfEntry?.book
         val bookTitle = shelfBook?.title?.takeIf(String::isNotBlank) ?: chapter.novelTitleZh?.takeIf(String::isNotBlank)
@@ -290,16 +309,7 @@ import kotlinx.serialization.encodeToString
                 chapters.indexOf(chapterId).takeIf { it >= 0 }?.let { it to chapters.size }
             }
         }
-        // 只有内容和语言选择会改变投影；字号、段距等变化只触发后续重新排版。
-        // 在计算线程完成繁体转换，避免滚动重组重复处理整章文本。
-        var prepared by remember(ref, chapterId, chapter) { mutableStateOf<List<ReadingParagraph>?>(null) }
-        LaunchedEffect(chapter, settings.mode, settings.engines, settings.parallel, settings.traditional, settings.textReplacements, settings.textReplacementsEnabled) {
-            prepared = withContext(Dispatchers.Default) {
-                val jobContext = currentCoroutineContext()
-                prepareReadingParagraphs(chapter, settings) { jobContext.ensureActive() }
-            }
-        }
-        val paragraphs = prepared
+        val paragraphs = section.paragraphs
         if(paragraphs == null) {
             Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -311,7 +321,7 @@ import kotlinx.serialization.encodeToString
         }
         val coordinates = remember(chapter, chapterId, paragraphs) { ReaderChapterCoordinates(chapter, chapterId, paragraphs) }
         val entryPart = if (coordinates.contains(chapterId)) coordinates.part(chapterId) else coordinates.first
-        var illustration by rememberSaveable(ref.key, chapterId) { mutableStateOf<Int?>(null) }
+        var illustration by rememberSaveable(ref.key, initialId) { mutableStateOf<Int?>(null) }
         val imageOf: (ReadingParagraph) -> Any? = { c.store.readerImage(ref, it) }
         val paragraphTextHashes = remember(paragraphs) { mutableMapOf<Int, String>() }
         fun paragraphHash(paragraph: ReadingParagraph?): String? = paragraph?.let {
@@ -328,7 +338,7 @@ import kotlinx.serialization.encodeToString
         var cachedWrittenAt by remember(ref, chapterId, chapter, version) { mutableLongStateOf(Long.MAX_VALUE) }
         LaunchedEffect(ref, chapterId, chapter, version) { cachedWrittenAt = withContext(Dispatchers.IO) { chapterFreshness(c.store, ref, chapterId) } }
         val translationUpdate = local.bookUpdates[ref.key]?.takeIf { update -> cached && !ref.isLocal && cachedWrittenAt < update.latestTranslationAt(settings.engines) }
-        key(ref, chapterId, chapter) {
+        key(ref, initialId, initial) {
         val chapterNotes = remember(local.notes, ref, coordinates) {
             local.notes.filter { it.key == ref.key && coordinates.contains(it.chapterId) }
         }
@@ -341,14 +351,27 @@ import kotlinx.serialization.encodeToString
                 }
             }
         }
-        val noteArrival = remember { readerEntry?.savedStateHandle?.remove<String>("readerNoteId")?.let { id -> chapterNotes.firstOrNull { it.id == id } } }
-        val noteArrivalMatch = remember { noteArrival?.let { note ->
+        val noteArrival = remember(section) { readerEntry?.savedStateHandle?.remove<String>("readerNoteId")?.let { id -> chapterNotes.firstOrNull { it.id == id } } }
+        val noteArrivalMatch = remember(section) { noteArrival?.let { note ->
             paragraphs.withIndex().firstNotNullOfOrNull { (index, paragraph) -> noteMatch(note, paragraph, index, coordinates.part(note.chapterId).start) }
         } }
-        val annotations = remember(notesBySource, paragraphs) {
-            paragraphs.withIndex().flatMap { (index, paragraph) -> notesBySource[paragraph.index].orEmpty()
-                .mapNotNull { note -> noteMatch(note, paragraph, index, coordinates.part(note.chapterId).start)?.let { ReaderAnnotation(it, note.markColor) } } }
+        val annotationsByChapter = sections.associateWith { displayed ->
+            key(displayed) {
+                val body = displayed.paragraphs.orEmpty()
+                remember(local.notes, displayed, body) {
+                    val parts = ReaderChapterCoordinates(displayed.chapter, displayed.id, body)
+                    local.notes.filter { it.key == ref.key && parts.contains(it.chapterId) }.flatMap { note ->
+                        val base = parts.part(note.chapterId).start
+                        val sources = if (note.segments.isEmpty()) listOf(note.paragraph) else note.segments.map { it.paragraph }.distinct()
+                        sources.mapNotNull { source ->
+                            val index = body.binarySearchBy(base + source) { it.index }
+                            body.getOrNull(index)?.let { noteMatch(note, it, index, base) }?.let { ReaderAnnotation(it, note.markColor) }
+                        }
+                    }
+                }
+            }
         }
+        val annotations = annotationsByChapter[section].orEmpty()
         val spokenMatch = remember(speechPlayback, paragraphs, ref, chapterId) {
             speechPlayback?.takeIf { it.bookKey == ref.key && it.chapterId == coordinates.first.id }?.segment?.match(paragraphs)
         }
@@ -360,7 +383,7 @@ import kotlinx.serialization.encodeToString
             val end = state?.remove<Int>("readerSearchEnd") ?: start
             searchArrival?.let { ReadingTextMatch(it, part, start, end) }
         }
-        var activeMatch by remember { mutableStateOf(arrivalMatch ?: noteArrivalMatch) }
+        var activeMatch by remember(section) { mutableStateOf(arrivalMatch ?: noteArrivalMatch) }
         var chapterMatches by remember { mutableStateOf<List<ReadingTextMatch>>(emptyList()) }
         var matchedQuery by remember { mutableStateOf("") }
         var searchedParagraphs by remember { mutableStateOf(paragraphs) }
@@ -371,6 +394,7 @@ import kotlinx.serialization.encodeToString
             }
         }
         val position = remember(ref, chapterId) {
+            if (window.changedChapter) return@remember null
             val anchor = refreshAnchor
             val savedFile = readerEntry?.savedStateHandle?.get<String>("readerEpubPositionFile") ?: entryPart.id
             val epubFragment = readerEntry?.savedStateHandle?.remove<String>(READER_EPUB_FRAGMENT)
@@ -399,19 +423,26 @@ import kotlinx.serialization.encodeToString
                 ?.resolvedReadingPosition(paragraphs, settings)
                 ?: coordinates.localToReading(Position(entryPart.id)).takeIf { entryPart != coordinates.first }
         }
-        val scroll = rememberLazyListState(position?.index ?: 0, position?.offset ?: 0); val scope = rememberCoroutineScope(); val focus = remember { FocusRequester() }
+        val chapterStart = sections.takeWhile { it !== section }.sumOf { it.itemCount }
+        val scroll = rememberChapterListState(position?.index ?: 0, position?.offset ?: 0, chapterStart)
+        val scope = rememberCoroutineScope()
+        val focus = remember { FocusRequester() }
+        val previousBoundary = if (continuous) rememberChapterBoundary(window, scroll, true, sections) { c.chapter(ref, it) } else null
+        val nextBoundary = if (continuous) rememberChapterBoundary(window, scroll, false, sections) { c.chapter(ref, it) } else null
         val eInkInteraction = LocalEInkMode.current
         val chapterPull = rememberReaderChapterOverscrollGesture()
         val chapterPullOffset = rememberReaderChapterPullOffset(chapterPull, eInkInteraction)
-        val fixedPager = remember { EInkPageState(position) }
-        val rowPager = remember { RowPagingState(position) }
+        val fixedPager = remember(section) { EInkPageState(position) }
+        val rowPager = remember(section) { RowPagingState(position) }
         val eInk: ReaderPager = if(settings.rowPagination) rowPager else fixedPager
-        val positionLayout = rememberReaderPositionLayout(position, paragraphs, settings, scroll, eInk, readerFont)
+        val positionLayout = key(section) {
+            rememberReaderPositionLayout(position, paragraphs, settings, scroll, eInk, readerFont, chapterStart)
+        }
         val positionState = positionLayout.state
         val layoutGeneration = positionLayout.layoutGeneration
         val scrollLayouts = positionLayout.scrollLayouts
-        val firstParagraph by remember(settings.staticPagination, eInk, scroll) { derivedStateOf {
-            if(settings.staticPagination) eInk.paragraph.coerceAtLeast(0) else (scroll.firstVisibleItemIndex - 1).coerceAtLeast(0)
+        val firstParagraph by remember(settings.staticPagination, eInk, scroll, chapterStart) { derivedStateOf {
+            if(settings.staticPagination) eInk.paragraph.coerceAtLeast(0) else (positionLayout.localItemIndex - 1).coerceAtLeast(0)
         } }
         val currentPart = coordinates.at(paragraphs.getOrNull(firstParagraph.coerceAtMost(paragraphs.lastIndex))?.index)
         val seekIndex = remember(paragraphs, settings.resolvedIndentSize, settings.parallel) { ChapterSeekIndex(paragraphs, settings) }
@@ -420,12 +451,12 @@ import kotlinx.serialization.encodeToString
         var seekOriginLayout by remember { mutableStateOf<Any?>(null) }
         var seekTarget by remember { mutableStateOf<Float?>(null) }
         var seekFocused by remember { mutableStateOf(false) }
-        val readingProgress by remember(scroll, eInk, settings.staticPagination, seekIndex, scrollLayouts) { derivedStateOf {
+        val readingProgress by remember(scroll, eInk, settings.staticPagination, seekIndex, scrollLayouts, chapterStart) { derivedStateOf {
             if(settings.staticPagination) eInk.pageIndex.toFloat() / (eInk.pages.lastIndex / eInk.visiblePageCount * eInk.visiblePageCount).coerceAtLeast(1)
             else if(!scroll.canScrollForward && scroll.canScrollBackward) 1f
-            else if(scroll.firstVisibleItemIndex == 0) 0f
+            else if(positionLayout.localItemIndex == 0) 0f
             else {
-                val index = (scroll.firstVisibleItemIndex - 1).coerceIn(0, paragraphs.lastIndex.coerceAtLeast(0))
+                val index = (positionLayout.localItemIndex - 1).coerceIn(0, paragraphs.lastIndex.coerceAtLeast(0))
                 val offset = paragraphs.getOrNull(index)?.let { scrollLayouts[it.index]?.textOffsetAt(scroll.firstVisibleItemScrollOffset) } ?: 0
                 seekIndex.fractionAt(index, offset)
             }
@@ -433,7 +464,6 @@ import kotlinx.serialization.encodeToString
         DisposableEffect(layoutGeneration) {
             onDispose { seekGeneration++; seekJob?.cancel(); seekJob = null; seekTarget = null }
         }
-        val hasFallback = remember(paragraphs) { paragraphs.any { it.fallback } }
         val replacementsSkipped = remember(paragraphs) { paragraphs.any { it.replacementsSkipped } }
         LaunchedEffect(replacementsSkipped) { if(replacementsSkipped) c.message("部分段落替换后过长，已保留替换前的正文") }
         val replacementSample by produceState("", replacementsSheet, chapter, firstParagraph, settings.mode, settings.traditional) {
@@ -443,7 +473,7 @@ import kotlinx.serialization.encodeToString
                     .getOrNull(firstParagraph)?.parts?.firstOrNull()?.text.orEmpty().take(800)
             }
         }
-        var selectedIndex by rememberSaveable(ref, chapterId) { mutableStateOf<Int?>(null) }
+        var selectedIndex by rememberSaveable(ref, initialId) { mutableStateOf<Int?>(null) }
         val selected = selectedIndex?.let { index -> paragraphs.getOrNull(paragraphs.binarySearchBy(index) { it.index }) }
         val selectionDocument = remember(paragraphs, coordinates) { SelectionDocument(paragraphs, coordinates) }
         val selectionGeometry = remember(selectionDocument) { SelectionGeometry() }
@@ -639,23 +669,26 @@ import kotlinx.serialization.encodeToString
             if(settings.staticPagination) return eInk.ready && eInk.pages.isNotEmpty() && !eInk.canGoForward
             val layout = scroll.layoutInfo
             // 第 0 项是章标题，末段之后是按钮和留白。只检查末段是否已经读到视口内。
-            val lastParagraph = paragraphs.size
+            val lastParagraph = chapterStart + paragraphs.size
             val item = layout.visibleItemsInfo.firstOrNull { it.index >= lastParagraph } ?: return false
             return item.index > lastParagraph || item.offset + item.size <= layout.viewportEndOffset
         }
         // 恢复定位或重新分页期间的中间画面不能覆盖真实进度。两种模式统一保存正文下标 + 1，
         // 因为滚动列表的第 0 项是章标题；字符偏移支持重排，像素偏移用于恢复原滚动布局。
         fun savePosition() {
+            if(window.current !== section || (continuous && !settings.staticPagination &&
+                scrollChapterId(scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == scroll.firstVisibleItemIndex }?.key) != chapterId &&
+                (scroll.canScrollForward || section !== sections.lastOrNull()))) return
             if(bodySelection != null || leaving || readingLifecycle.lifecycle.currentState == Lifecycle.State.DESTROYED || seekTarget != null || !positionState.initialAnchorRestored || positionState.restoringAnchor || positionState.pendingScrollRestore != null || positionState.previousLayoutGeneration !== layoutGeneration || positionState.previousPagination != settings.staticPagination ||
                 (if(settings.staticPagination) !eInk.ready || eInk.pages.isEmpty() else scroll.layoutInfo.totalItemsCount == 0 || scroll.layoutInfo.visibleItemsInfo.isEmpty())) return
             val visible = if(settings.staticPagination) eInk.anchor.let { Position(chapterId, it.paragraph + 1, 0, chapter.title, textOffset = it.textOffset) }
                 else {
-                    val paragraph = paragraphs.getOrNull(scroll.firstVisibleItemIndex - 1)
+                    val paragraph = paragraphs.getOrNull(positionLayout.localItemIndex - 1)
                     // 页面销毁时文字测量可能已经卸载，不能把缺失几何当作字符 0 写回。
                     if(paragraph != null && paragraph.imageUrl == null && paragraph.localImageId == null &&
                         scrollLayouts[paragraph.index]?.parts?.size != paragraph.parts.size) return
                     val textOffset = positionLayout.scrollTextOffset(paragraph?.index)
-                    Position(chapterId, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset, chapter.title, textOffset = textOffset)
+                    Position(chapterId, positionLayout.localItemIndex, positionLayout.localItemOffset, chapter.title, textOffset = textOffset)
                 }
             val source = paragraphs.getOrNull(visible.index - 1)?.index
             val physical = coordinates.toLocal(visible, source, atEnd = visible.index > paragraphs.size)
@@ -673,17 +706,17 @@ import kotlinx.serialization.encodeToString
                 previous.chapterIndex != next.chapterIndex || previous.chapterCount != next.chapterCount || previous.paragraphCount != next.paragraphCount || previous.chapterCompleted != next.chapterCompleted ||
                 previous.sourceParagraph != next.sourceParagraph || previous.anchorSource != next.anchorSource || previous.anchorTextHash != next.anchorTextHash) {
                 c.store.savePosition(ref, next, bookTitle = chapter.novelTitleZh?.takeIf(String::isNotBlank) ?: chapter.novelTitleJp.orEmpty())
-                if (chapter.epubParts.isNotEmpty()) readerEntry?.savedStateHandle?.set("readerEpubPositionFile", next.chapterId)
+                readerEntry?.savedStateHandle?.set("readerEpubPositionFile", next.chapterId)
                 lastSavedPosition = next
             }
         }
         fun currentReadingPlace(): ReadingReturnPoint? {
             if(leaving || positionState.restoringAnchor || !positionState.initialAnchorRestored || (settings.staticPagination && !eInk.ready)) return null
-            val paragraph = if(settings.staticPagination) eInk.anchor.paragraph else (scroll.firstVisibleItemIndex - 1).coerceAtLeast(0)
-            val source = if(!settings.staticPagination && scroll.firstVisibleItemIndex == 0) null else paragraphs.getOrNull(paragraph)?.index
+            val paragraph = if(settings.staticPagination) eInk.anchor.paragraph else (positionLayout.localItemIndex - 1).coerceAtLeast(0)
+            val source = if(!settings.staticPagination && positionLayout.localItemIndex == 0) null else paragraphs.getOrNull(paragraph)?.index
             return ReadingReturnPoint(Position(coordinates.first.id,
-                index = if(settings.staticPagination) paragraph + 1 else scroll.firstVisibleItemIndex,
-                offset = if(settings.staticPagination) 0 else scroll.firstVisibleItemScrollOffset,
+                index = if(settings.staticPagination) paragraph + 1 else positionLayout.localItemIndex,
+                offset = if(settings.staticPagination) 0 else positionLayout.localItemOffset,
                 title = chapter.title, textOffset = if(settings.staticPagination) eInk.anchor.textOffset else positionLayout.scrollTextOffset(source),
                 sourceParagraph = source, anchorSource = WebDavProjection.anchorSource(settings),
                 anchorTextHash = if(source == null) null else paragraphHash(paragraphs.getOrNull(paragraph))), source)
@@ -810,7 +843,7 @@ import kotlinx.serialization.encodeToString
             val index = source?.let { anchor -> paragraphs.indexOfFirst { it.index >= anchor }.takeIf { it >= 0 } }
             scope.launch {
                 if(settings.staticPagination) eInk.find(index ?: 0, 0, source)
-                else scroll.scrollToItem(index?.plus(1) ?: 0)
+                else scroll.scrollToItem(chapterStart + (index?.plus(1) ?: 0))
                 savePosition()
             }
         }
@@ -846,11 +879,11 @@ import kotlinx.serialization.encodeToString
                     if(settings.staticPagination) eInk.find(paragraphIndex, resolved.textOffset, target.sourceIndex)
                     else {
                         val sameSeekLayout = fromSeek && seekOriginLayout === layoutGeneration
-                        scroll.scrollToItem(resolved.index, if(sameSeekLayout) target.position.offset else resolved.offset)
+                        scroll.scrollToItem(chapterStart + resolved.index, if(sameSeekLayout) target.position.offset else resolved.offset)
                         val paragraph = paragraphs.getOrNull(paragraphIndex)
                         if(!sameSeekLayout && resolved.index > 0 && resolved.textOffset > 0 && paragraph != null && paragraph.imageUrl == null && paragraph.localImageId == null) {
                             val layout = snapshotFlow { scrollLayouts[paragraph.index] }.first { it != null && it.parts.size == paragraph.parts.size }!!
-                            scroll.scrollToItem(resolved.index, layout.scrollOffsetAt(resolved.textOffset))
+                            scroll.scrollToItem(chapterStart + resolved.index, layout.scrollOffsetAt(resolved.textOffset))
                         }
                         positionState.restoredScrollAnchor = RestoredScrollAnchor(layoutGeneration, resolved.index, scroll.firstVisibleItemScrollOffset, resolved.textOffset)
                     }
@@ -870,6 +903,7 @@ import kotlinx.serialization.encodeToString
                     positionLayout.scrollTextOffset(paragraphs.getOrNull(firstParagraph)?.index), WebDavProjection.anchorSource(settings),
                     paragraphHash(paragraphs.getOrNull(firstParagraph)))
             savePosition()
+            loadId = chapterId
             version++
             scope.launch { tocState.ensureLoaded(chapterId, knownChapterCount, refresh = true) }
         }
@@ -931,7 +965,8 @@ import kotlinx.serialization.encodeToString
             seekJob = scope.launch {
                 try {
                     if(settings.staticPagination) eInk.seekPage(chapterSeekPage(target, eInk.pages.size))
-                    else scroll.seekChapter(target, seekIndex, paragraphs, scrollLayouts, animate = !reducedMotion)
+                    else scroll.seekChapter(target, seekIndex, paragraphs, scrollLayouts, animate = !reducedMotion,
+                        chapterStart = chapterStart, lastItem = if (section === sections.last()) scroll.layoutInfo.totalItemsCount - 1 else chapterStart + paragraphs.size)
                 } finally {
                     // 已取消的预览不得覆盖新一轮拖动的待定位目标。
                     if(seekGeneration == generation) { seekTarget = null; savePosition() }
@@ -945,7 +980,7 @@ import kotlinx.serialization.encodeToString
             if(settings.staticPagination) { eInk.find(match.paragraph, textOffset); savePosition() }
             else {
                 val overlay = if(menu) (topOverlayHeight - (if(topItems.isEmpty()) safeTop else 0)).coerceAtLeast(0) else 0
-                scroll.revealReadingLine(match.paragraph + 1, textOffset, paragraph.parts.size,
+                scroll.revealReadingLine(chapterStart + match.paragraph + 1, textOffset, paragraph.parts.size,
                     animate = !markSearch && !reducedMotion, overlay = overlay) { scrollLayouts[paragraph.index] }
                 savePosition()
             }
@@ -976,7 +1011,7 @@ import kotlinx.serialization.encodeToString
             if(menu || !panelsClosed || showTapTutorial || chapterLoad.error != null) autoReading = false
             if(!autoReading && chapterLoad.loading && chapterLoad.target?.automatic == true) chapterLoad.cancel()
         }
-        LaunchedEffect(autoReading, lifecycleState, layoutGeneration, chapterLoad.loading, panelsClosed, menu) {
+        LaunchedEffect(autoReading, lifecycleState, layoutGeneration, chapterLoad.loading, panelsClosed, menu, continuous, nextBoundary) {
             if(!autoReading || menu || !panelsClosed || chapterLoad.loading || leaving ||
                 !lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
             snapshotFlow { positionState.initialAnchorRestored && !positionState.restoringAnchor &&
@@ -989,7 +1024,13 @@ import kotlinx.serialization.encodeToString
                 delay(if(discrete || atEnd) settings.resolvedAutoReadIntervalSeconds * 1000L else 32L)
                 if(!autoReading || !readingLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
                 if(atEnd) {
-                    if(chapter.nextId != null) openChapter(chapter.nextId, automatic = true)
+                    if (continuous) {
+                        val tail = window.chapters.last()
+                        if (nextBoundary?.failure != null) { autoReading = false; return@LaunchedEffect }
+                        if (scroll.canScrollForward || tail.chapter.nextId != null ||
+                            scrollChapterId(scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.key) != tail.id) continue
+                    }
+                    if(!continuous && chapter.nextId != null) openChapter(chapter.nextId, automatic = true)
                     else {
                         autoReading = false
                         if(nextVolume != null) promptNextVolume() else c.message("已到末章，自动阅读已暂停")
@@ -1041,7 +1082,11 @@ import kotlinx.serialization.encodeToString
             if(chapterLoad.loading || chapterLoad.error != null) chapterLoad.cancel()
             else leaveReader(c::back)
         }
-        ReaderPositionEffects(positionLayout, ref, chapterId, chapterProgress) { savePosition() }
+        key(section) { ReaderPositionEffects(positionLayout, ref, chapterId, chapterProgress) { savePosition() } }
+        if (continuous && !selectingQuote && bodySelection == null && illustration == null &&
+            seekTarget == null && !leaving && !chapterLoad.loading && !positionState.restoringAnchor) {
+            TrackScrollChapter(window, scroll, sections)
+        }
         var arrivalApplied by remember { mutableStateOf(false) }
         LaunchedEffect(arrivalMatch, layoutGeneration) {
             if(arrivalMatch != null && !arrivalApplied) {
@@ -1098,15 +1143,16 @@ import kotlinx.serialization.encodeToString
                     illustration = paragraph.index
                 }
             }
-            val chapterEnd: @Composable () -> Unit = {
+            val chapterEnd: @Composable (ScrollChapter) -> Unit = { endSection ->
+                val endChapter = endSection.chapter
                 Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if(tapOverlayVisible) 0f else 1f }, horizontalAlignment = Alignment.CenterHorizontally) {
                     HorizontalDivider(Modifier.padding(vertical = 24.dp)); Text("本章完", color = foreground.copy(alpha = .65f)); Spacer(Modifier.height(20.dp))
-                    if(chapter.nextId != null && settings.pullToNextChapter) ReaderChapterPullHint(chapterPull.progress, chapterPull.active, chapterPull.ready,
+                    if(!continuous && endChapter.nextId != null && settings.pullToNextChapter) ReaderChapterPullHint(chapterPull.progress, chapterPull.active, chapterPull.ready,
                         inlineChapterLoad && chapterLoad.loading, foreground, Modifier.padding(bottom = 8.dp))
                     if(settings.showScrollPageButtons) {
-                        if(chapter.nextId != null) AppButton(onClick = { openChapter(chapter.nextId, inline = true) }, modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving && !chapterLoad.loading) { Text("阅读下一章") }
-                        else if(nextVolume != null) { Text("下一分卷：${nextVolume.book.title}", color = foreground, modifier = Modifier.padding(bottom = 12.dp)); AppButton(onClick = ::promptNextVolume, modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving) { Text("阅读下一分卷") } }
-                        else AppOutlinedButton(onClick = { leaveReader { c.returnToBookContents(ref, currentPart.id) } },
+                        if(!continuous && endChapter.nextId != null) AppButton(onClick = { openChapter(endChapter.nextId, inline = true) }, modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving && !chapterLoad.loading) { Text("阅读下一章") }
+                        else if(endChapter.nextId == null && nextVolume != null) { Text("下一分卷：${nextVolume.book.title}", color = foreground, modifier = Modifier.padding(bottom = 12.dp)); AppButton(onClick = ::promptNextVolume, modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving) { Text("阅读下一分卷") } }
+                        else if(endChapter.nextId == null) AppOutlinedButton(onClick = { leaveReader { c.returnToBookContents(ref, if (endSection === section) currentPart.id else endSection.id) } },
                             modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving) { Text("返回目录") }
                     }
                     // 章末留白让同一提示句位于控件上方，不改变正文视口或分页。
@@ -1147,7 +1193,7 @@ import kotlinx.serialization.encodeToString
                     interactionEnabled = bodyInputEnabled, contentPadding = PaddingValues(horizontal = settings.resolvedHorizontalMargin.dp, vertical = settings.resolvedVerticalMargin.dp), onNavigate = openToc,
                     onNote = { pauseReadingAutomation(); epubNote = it }, chapterTitle = chapter.title, titleLanguage = chapter.headingLanguage, onLink = ::openEpubLink,
                     onSavePosition = { savePosition() }, chapterPull = chapterPull,
-                    onNextChapter = chapter.nextId?.let { id -> { openChapter(id, inline = true) } }, chapterEnd = chapterEnd)
+                    onNextChapter = chapter.nextId?.let { id -> { openChapter(id, inline = true) } }, chapterEnd = { chapterEnd(section) })
                 else EInkPage(paragraphs, settings, fixedPager, bodyModifier,
                 imageModel = imageOf, onOpenImage = openImage,
                 onToggleMenu = { menu = !menu }, onSelect = { selectedIndex = it.index }, onPage = { page(it) },
@@ -1160,14 +1206,14 @@ import kotlinx.serialization.encodeToString
                 .then(readerInteractionModifier { recordReadingInteraction(); pauseReadingAutomation() }).align(Alignment.TopCenter).fillMaxHeight()
                 .windowInsetsPadding(bodyInsets).padding(bottom = persistentBottomHeight).fillMaxWidth()
                 .onSizeChanged { size ->
-                    if(positionState.viewportWidth != 0 && positionState.viewportWidth != size.width && scroll.firstVisibleItemIndex > 0)
+                    if(positionState.viewportWidth != 0 && positionState.viewportWidth != size.width && positionLayout.localItemIndex > 0)
                         positionState.pendingScrollRestore = ReadingRestoreAnchor(positionState.scrollAnchor.first, positionState.scrollAnchor.third, positionState.scrollAnchor.second)
                     positionState.viewportWidth = size.width
                 }
                 .clipToBounds()
                 .readerTapFeedback(tapNavigation, foreground, settings.eInkMode || eInkInteraction)
                 .readerTapNavigation(tapNavigation)
-                .readerChapterOverscroll(scroll, chapterPull, settings.pullToNextChapter && chapter.nextId != null && !leaving && !chapterLoad.loading && seekTarget == null && !positionState.restoringAnchor && volumeKeysActive) {
+                .readerChapterOverscroll(scroll, chapterPull, !continuous && settings.pullToNextChapter && chapter.nextId != null && !leaving && !chapterLoad.loading && seekTarget == null && !positionState.restoringAnchor && volumeKeysActive) {
                     chapter.nextId?.let { openChapter(it, inline = true) }
                 }
                 .graphicsLayer { translationY = -chapterPullOffset }
@@ -1175,42 +1221,68 @@ import kotlinx.serialization.encodeToString
                 // 留白保留在手势范围内，只缩小、裁切正文的滚动区域。
                 .padding(vertical = settings.resolvedVerticalMargin.dp).clipToBounds().onGloballyPositioned { selectionGeometry.textViewport = it }
                 , contentPadding = PaddingValues(horizontal = bodyHorizontalPadding), verticalArrangement = Arrangement.spacedBy(settings.resolvedParagraphSpacing.dp)) {
-                item("title", contentType = "title") {
-                    Column(Modifier.fillMaxWidth().clickable(
-                        interactionSource = remember { MutableInteractionSource() }, indication = null,
-                        onClickLabel = "显示或收起阅读工具栏", onClick = tapNavigation::click)) {
-                        if(chapterHeading(chapter.title, paragraphs) != null) {
-                            Text(remember(readerFont, chapter.title, chapter.headingLanguage) { readerFont.style(AnnotatedString(chapter.title), chapter.headingLanguage) }, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium.copy(lineHeightStyle = ReaderLineHeightStyle),
-                                fontSize = with(density) { (settings.typographyDp!!.fontSize * 1.25f).dp.toSp() },
-                                lineHeight = (1f + settings.typographyDp!!.lineSpacing / (settings.typographyDp!!.fontSize * 1.25f)).em,
-                                letterSpacing = (settings.typographyDp!!.letterSpacing / (settings.typographyDp!!.fontSize * 1.25f)).em,
-                                color = foreground, fontFamily = readerFont.chinese.family, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(12.dp))
+                for (displayed in sections) {
+                    val isCurrent = displayed === section
+                    val displayedParagraphs = displayed.paragraphs.orEmpty()
+                    val displayedAnnotations = annotationsByChapter[displayed].orEmpty()
+                    item("${displayed.id}|title", contentType = "title") {
+                        Column(Modifier.fillMaxWidth().clickable(
+                            interactionSource = remember { MutableInteractionSource() }, indication = null,
+                            onClickLabel = "显示或收起阅读工具栏", onClick = tapNavigation::click)) {
+                            if (displayed === sections.first() && previousBoundary?.failure != null) {
+                                AppTextButton(onClick = previousBoundary::retry) { Text("重试加载上一章") }
+                            }
+                            if(chapterHeading(displayed.chapter.title, displayedParagraphs) != null) {
+                                Text(remember(readerFont, displayed.chapter.title, displayed.chapter.headingLanguage) { readerFont.style(AnnotatedString(displayed.chapter.title), displayed.chapter.headingLanguage) }, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium.copy(lineHeightStyle = ReaderLineHeightStyle),
+                                    fontSize = with(density) { (settings.typographyDp!!.fontSize * 1.25f).dp.toSp() },
+                                    lineHeight = (1f + settings.typographyDp!!.lineSpacing / (settings.typographyDp!!.fontSize * 1.25f)).em,
+                                    letterSpacing = (settings.typographyDp!!.letterSpacing / (settings.typographyDp!!.fontSize * 1.25f)).em,
+                                    color = foreground, fontFamily = readerFont.chinese.family, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(12.dp))
+                            }
+                            Text(if(ref.isLocal) "本地小说" else (providers[ref.provider].orEmpty() + " · " + if(settings.mode == "jp") "日文原文" else "机翻阅读"), style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = .65f))
+                            if(remember(displayedParagraphs) { displayedParagraphs.any { it.fallback } }) Text("部分段落暂无所选译文，显示原文。", style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = .7f))
+                            if(remember(displayedParagraphs) { displayedParagraphs.any { it.replacementsSkipped } }) Text("部分段落替换后过长，已保留替换前的正文。", style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = .7f))
                         }
-                        Text(if(ref.isLocal) "本地小说" else (providers[ref.provider].orEmpty() + " · " + if(settings.mode == "jp") "日文原文" else "机翻阅读"), style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = .65f))
-                        if(hasFallback) Text("部分段落暂无所选译文，显示原文。", style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = .7f))
-                        if(replacementsSkipped) Text("部分段落替换后过长，已保留替换前的正文。", style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = .7f))
+                    }
+                    itemsIndexed(displayedParagraphs, key = { _, p -> "${displayed.id}|p${p.index}" }, contentType = { _, p -> if(p.imageUrl != null || p.localImageId != null) "image" else "paragraph" }) { paragraphIndex, paragraph ->
+                        if (isCurrent) DisposableEffect(paragraph.index, scrollLayouts) {
+                            onDispose { scrollLayouts.remove(paragraph.index) }
+                        }
+                        val image = remember(ref, paragraph.imageUrl, paragraph.localImageId) {
+                            imageOf(paragraph)
+                        }
+                        if(image != null) ReaderIllustration(image, foreground, paragraph.imageDescription,
+                            onExpand = { if (bodyInputEnabled) { window.focus(displayed); openImage(paragraph) } }, onToggleMenu = tapNavigation::click)
+                        else CompositionLocalProvider(LocalBodyMarking provides marking.takeIf { isCurrent }) {
+                            ReaderTextParagraph(paragraph, settings, layoutGeneration, foreground, tapNavigation::click,
+                                onSelect = { window.focus(displayed); selectedIndex = paragraph.index },
+                                activeMatch = (if(search) activeMatch else spokenMatch ?: activeMatch)?.takeIf { isCurrent && it.paragraph == paragraphIndex },
+                                fonts = readerFont, annotations = displayedAnnotations.filter { it.match.paragraph == paragraphIndex },
+                                onNote = { if (bodyInputEnabled) { tapNavigation.cancel(); pauseReadingAutomation(); epubNote = it } },
+                                onLink = { if(bodyInputEnabled) { tapNavigation.cancel(); displayed.chapter.localContent?.links?.get(it)?.let(::openEpubTarget) } },
+                                highlightLayers = highlightLayers.filter { isCurrent && it.match.paragraph == paragraphIndex }) { part, lines ->
+                                if (isCurrent) {
+                                    val existing = scrollLayouts[paragraph.index] ?: ParagraphScrollLayout()
+                                    if(existing.parts[part] != lines) scrollLayouts[paragraph.index] = existing.copy(parts = existing.parts + (part to lines))
+                                }
+                            }
+                        }
                     }
                 }
-                itemsIndexed(paragraphs, key = { _, p -> "paragraph-${p.index}" }, contentType = { _, p -> if(p.imageUrl != null || p.localImageId != null) "image" else "paragraph" }) { paragraphIndex, paragraph ->
-                    DisposableEffect(paragraph.index, scrollLayouts) {
-                        onDispose { scrollLayouts.remove(paragraph.index) }
-                    }
-                    val image = remember(ref, paragraph.imageUrl, paragraph.localImageId) {
-                        imageOf(paragraph)
-                    }
-                    if(image != null) ReaderIllustration(image, foreground, paragraph.imageDescription,
-                        onExpand = { openImage(paragraph) }, onToggleMenu = tapNavigation::click)
-                    else ReaderTextParagraph(paragraph, settings, layoutGeneration, foreground, tapNavigation::click, { selectedIndex = paragraph.index }, (if(search) activeMatch else spokenMatch ?: activeMatch)?.takeIf { it.paragraph == paragraphIndex }, fonts = readerFont,
-                        annotations = annotations.filter { it.match.paragraph == paragraphIndex },
-                        onNote = { if (bodyInputEnabled) { tapNavigation.cancel(); pauseReadingAutomation(); epubNote = it } },
-                        onLink = { if(bodyInputEnabled) { tapNavigation.cancel(); openEpubLink(it) } },
-                        highlightLayers = highlightLayers.filter { it.match.paragraph == paragraphIndex }) { part, lines ->
-                        val existing = scrollLayouts[paragraph.index] ?: ParagraphScrollLayout()
-                        if(existing.parts[part] != lines) scrollLayouts[paragraph.index] = existing.copy(parts = existing.parts + (part to lines))
-                    }
+                val tail = sections.last()
+                item("${tail.id}|end", contentType = "footer") {
+                    if (continuous && tail.chapter.nextId != null && nextBoundary != null) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            val failure = nextBoundary.failure
+                            if (failure == null) Text("正在加载下一章…", color = foreground)
+                            else {
+                                Text(failure.friendlyMessage(), color = foreground)
+                                AppTextButton(onClick = nextBoundary::retry) { Text("重试加载下一章") }
+                            }
+                        }
+                    } else if (!continuous || tail.chapter.nextId == null) chapterEnd(tail)
                 }
-                item("end", contentType = "footer") { chapterEnd() }
             }
             }
             }
@@ -1458,7 +1530,7 @@ import kotlinx.serialization.encodeToString
                             }
                             if (match != null) revealMatch(match)
                             else {
-                                if (settings.staticPagination) eInk.find(index, 0) else scroll.scrollToItem(index + 1)
+                                if (settings.staticPagination) eInk.find(index, 0) else scroll.scrollToItem(chapterStart + index + 1)
                                 savePosition()
                             }
                         }

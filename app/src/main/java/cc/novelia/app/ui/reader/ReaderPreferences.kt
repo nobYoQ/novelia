@@ -170,52 +170,12 @@ import kotlin.math.roundToInt
                             Text("首次开启继承当前配置，并使用横向分页、不透明工具栏；再次切换恢复该模式的设置。",
                                 Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        ReaderPreferenceSection("正文翻页", "分页、手势与快捷操作", Icons.Outlined.Swipe) {
+                        ReaderPreferenceSection("正文翻页", "选择分页方式", Icons.Outlined.Swipe) {
                             ChoiceRow("分页模式", ReaderSettings.PAGINATION_LABELS, ReaderSettings.PAGINATION_MODES.indexOf(value.paginationMode).coerceAtLeast(0),
                                 defaultSelected = defaults?.let { ReaderSettings.PAGINATION_MODES.indexOf(it.paginationMode).coerceAtLeast(0) }) { onChange(value.withPaginationMode(ReaderSettings.PAGINATION_MODES[it])) }
-                            Text(when {
-                                value.rowPagination -> "上下自由滑动，松手对齐文字行；左右从当前屏继续翻页，往回翻可回到上一屏起点。"
-                                value.staticPagination -> "按屏幕大小排成固定页面，仅左右滑动翻页；上下滑动不移动正文。"
-                                else -> "整章连续排列，上下滑动浏览，不提前拆成独立页面。"
-                            },
-                                Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if(value.staticPagination) {
-                                ChoiceRow("翻页方向", ReaderSettings.PAGE_DIRECTION_LABELS, if(value.rightToLeftPageTurn) 1 else 0,
-                                    defaultSelected = defaults?.let {
-                                        val rightToLeft = if(value.rowPagination) it.rowRightToLeft else it.horizontalRightToLeft
-                                        if(rightToLeft) 1 else 0
-                                    }) { index ->
-                                    val rightToLeft = index == 1
-                                    onChange(if(value.rowPagination) value.copy(rowRightToLeft = rightToLeft)
-                                        else value.copy(horizontalRightToLeft = rightToLeft))
-                                }
-                            }
-                            if(value.paginationMode == "auto") {
-                                Box(Modifier.testTag("reader-dual-page-toggle")) {
-                                    TogglePreference("宽屏双页", "当前阅读区宽度 ${readingWidth.value.toInt()} dp。达到最小宽度时并排显示两页，每次翻过两页。",
-                                        value.horizontalDualPage, defaultValue = defaults?.horizontalDualPage) { onChange(value.copy(horizontalDualPage = it)) }
-                                }
-                                if(value.horizontalDualPage) {
-                                    val range = ReaderSettings.DUAL_PAGE_MIN_WIDTH_RANGE
-                                    val minWidth = value.resolvedDualPageMinWidthDp
-                                    var draftWidth by remember(minWidth) { mutableIntStateOf(minWidth) }
-                                    ReaderSlider("双页最小宽度 $draftWidth dp", minWidth.toFloat(),
-                                        range.first.toFloat()..range.last.toFloat(), modifier = Modifier.testTag("reader-dual-page-min-width"),
-                                        defaultValue = (defaults?.resolvedDualPageMinWidthDp ?: ReaderSettings.DEFAULT_DUAL_PAGE_MIN_WIDTH_DP).toFloat(),
-                                        onPreview = { draftWidth = it.roundToInt() }, eInkStep = 1f, eInkCoarseStep = 50f) {
-                                        draftWidth = it.roundToInt()
-                                        onChange(value.copy(dualPageMinWidthDp = draftWidth))
-                                    }
-                                }
-                            }
-                            if(value.rowPagination) {
-                                TogglePreference("显示底部不完整行", "开启时保持连续滚动的观感；关闭后静止与横向翻页只显示底部完整行，可能留有空白。上下滚动中始终显示局部行。",
-                                    value.rowShowPartialLines, defaultValue = defaults?.rowShowPartialLines) { onChange(value.copy(rowShowPartialLines = it)) }
-                            }
-                            if(!value.staticPagination || value.rowPagination) {
-                                TogglePreference("上拉加载下一章", "读到章末后继续上拉，松手进入下一章；关闭后可使用章末按钮或工具栏切章",
-                                    value.pullToNextChapter, defaultValue = defaults?.pullToNextChapter) { onChange(value.copy(pullToNextChapter = it)) }
-                            }
+                            ReaderPagingModeOptions(value, defaults, readingWidth, onChange)
+                        }
+                        ReaderPreferenceSection("通用翻页设置", "适用于三种分页方式", Icons.Outlined.TouchApp) {
                             TogglePreference("点击区域翻页", if(value.tapPageTurn) "在正文覆盖层调整区域大小，分别设置单击和双击动作" else "开启后可配置区域大小，以及翻页、目录和工具栏等点击动作",
                                 value.tapPageTurn, defaultValue = defaults?.tapPageTurn) { onChange(value.copy(tapPageTurn = it)) }
                             if(value.tapPageTurn) {
@@ -235,16 +195,9 @@ import kotlin.math.roundToInt
                                 if(onShowTapTutorial != null) AppTextButton(onClick = onShowTapTutorial,
                                     modifier = Modifier.padding(horizontal = 12.dp)) { Text("查看点击分区教程") }
                             }
-                            if(value.staticPagination) {
-                                val hint = if(value.rightToLeftPageTurn) "向右滑动下一页，向左滑动上一页" else "向左滑动下一页，向右滑动上一页"
-                                TogglePreference("左右翻页", hint, value.horizontalPageTurn, defaultValue = defaults?.horizontalPageTurn) { onChange(value.copy(horizontalPageTurn = it)) }
-                            }
                             TogglePreference("显示翻页按钮", if(value.staticPagination) "显示上一页、下一页按钮" else "显示上一屏、下一屏，每次移动约一屏正文", value.showPageButtons, defaultValue = defaults?.showPageButtons) { onChange(value.copy(showPageButtons = it)) }
                             TogglePreference("列表与面板翻屏按钮", "电子纸模式下显示目录、设置等面板的上一屏／下一屏；关闭后仍可滑动翻屏", value.showEInkScreenButtons, defaultValue = defaults?.showEInkScreenButtons) { onChange(value.copy(showEInkScreenButtons = it)) }
                             TogglePreference("音量键翻页", "音量键控制阅读位置", value.volumeKeys, defaultValue = defaults?.volumeKeys) { onChange(value.copy(volumeKeys = it)) }
-                        }
-                        ReaderPreferenceSection("滚动分页", "连续阅读时的章末操作", Icons.Outlined.UnfoldMore) {
-                            TogglePreference("章节末尾按钮", "连续滚动和行带分页时显示下一章、下一分卷或返回作品详情目录的按钮", value.showScrollPageButtons, defaultValue = defaults?.showScrollPageButtons) { onChange(value.copy(showScrollPageButtons = it)) }
                         }
                     }
                     2 -> {
@@ -360,6 +313,71 @@ import kotlin.math.roundToInt
         }
     }
 }
+@Composable private fun ReaderPagingModeOptions(
+    value: ReaderSettings, defaults: ReaderSettings?, readingWidth: Dp, onChange: (ReaderSettings) -> Unit,
+) {
+    val modeLabel = ReaderSettings.PAGINATION_LABELS[ReaderSettings.PAGINATION_MODES.indexOf(value.paginationMode).coerceAtLeast(0)]
+    HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+    Column(Modifier.testTag("reader-pagination-options")) {
+        Text("${modeLabel}设置", Modifier.padding(start = 20.dp, top = 12.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall)
+        Text(when {
+            value.rowPagination -> "上下自由滑动，松手对齐文字行；左右从当前屏继续翻页，往回翻可回到上一屏起点。"
+            value.staticPagination -> "按屏幕大小排成固定页面，仅左右滑动翻页；上下滑动不移动正文。"
+            else -> "整章连续排列，上下滑动浏览，不提前拆成独立页面。"
+        },
+            Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if(value.staticPagination) {
+            val hint = if(value.rightToLeftPageTurn) "向右滑动下一页，向左滑动上一页" else "向左滑动下一页，向右滑动上一页"
+            TogglePreference("左右翻页", hint, value.horizontalPageTurn, defaultValue = defaults?.horizontalPageTurn) { onChange(value.copy(horizontalPageTurn = it)) }
+        }
+        if(value.staticPagination) {
+            ChoiceRow("翻页方向", ReaderSettings.PAGE_DIRECTION_LABELS, if(value.rightToLeftPageTurn) 1 else 0,
+                defaultSelected = defaults?.let {
+                    val rightToLeft = if(value.rowPagination) it.rowRightToLeft else it.horizontalRightToLeft
+                    if(rightToLeft) 1 else 0
+                }) { index ->
+                val rightToLeft = index == 1
+                onChange(if(value.rowPagination) value.copy(rowRightToLeft = rightToLeft)
+                    else value.copy(horizontalRightToLeft = rightToLeft))
+            }
+        }
+        if(value.paginationMode == "auto") {
+            Box(Modifier.testTag("reader-dual-page-toggle")) {
+                TogglePreference("宽屏双页", "当前阅读区宽度 ${readingWidth.value.toInt()} dp。达到最小宽度时并排显示两页，每次翻过两页。",
+                    value.horizontalDualPage, defaultValue = defaults?.horizontalDualPage) { onChange(value.copy(horizontalDualPage = it)) }
+            }
+            if(value.horizontalDualPage) {
+                val range = ReaderSettings.DUAL_PAGE_MIN_WIDTH_RANGE
+                val minWidth = value.resolvedDualPageMinWidthDp
+                var draftWidth by remember(minWidth) { mutableIntStateOf(minWidth) }
+                ReaderSlider("双页最小宽度 $draftWidth dp", minWidth.toFloat(),
+                    range.first.toFloat()..range.last.toFloat(), modifier = Modifier.testTag("reader-dual-page-min-width"),
+                    defaultValue = (defaults?.resolvedDualPageMinWidthDp ?: ReaderSettings.DEFAULT_DUAL_PAGE_MIN_WIDTH_DP).toFloat(),
+                    onPreview = { draftWidth = it.roundToInt() }, eInkStep = 1f, eInkCoarseStep = 50f) {
+                    draftWidth = it.roundToInt()
+                    onChange(value.copy(dualPageMinWidthDp = draftWidth))
+                }
+            }
+        }
+        if(value.rowPagination) {
+            TogglePreference("显示底部不完整行", "开启时保持连续滚动的观感；关闭后静止与横向翻页只显示底部完整行，可能留有空白。上下滚动中始终显示局部行。",
+                value.rowShowPartialLines, defaultValue = defaults?.rowShowPartialLines) { onChange(value.copy(rowShowPartialLines = it)) }
+        }
+        if(!value.staticPagination) TogglePreference("跨章连续阅读", "接近章末时自动加载下一章，向下滚动即可接着读",
+            value.continuousChapters, defaultValue = defaults?.continuousChapters) { onChange(value.copy(continuousChapters = it)) }
+        if((!value.staticPagination && !value.continuousChapters) || value.rowPagination) {
+            TogglePreference("上拉加载下一章", "读到章末后继续上拉，松手进入下一章；关闭后可使用章末按钮或工具栏切章",
+                value.pullToNextChapter, defaultValue = defaults?.pullToNextChapter) { onChange(value.copy(pullToNextChapter = it)) }
+        }
+        if(!value.staticPagination || value.rowPagination) {
+            val hint = if(!value.staticPagination && value.continuousChapters) "在末章显示下一分卷或返回目录的按钮"
+                else "在章末显示下一章、下一分卷或返回目录的按钮"
+            TogglePreference("章节末尾按钮", hint, value.showScrollPageButtons, defaultValue = defaults?.showScrollPageButtons) { onChange(value.copy(showScrollPageButtons = it)) }
+        }
+    }
+}
+
 @Composable internal fun ReaderPreferenceSection(title: String, summary: String, icon: ImageVector, content: @Composable () -> Unit) {
     Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         shape = appRoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface,

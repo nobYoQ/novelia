@@ -291,7 +291,7 @@ internal object WebDavValidation {
             "activeModeSettings" -> {
                 require(value is JsonObject && value.keys.containsAll(WebDavSchema.readerModeFields - setOf("indentSize", "rowShowPartialLines", "letterSpacing",
                     "nightPreset", "nightReading", "brightnessPreferences", "nightBrightness", "horizontalDualPage", "typographyDp",
-                    "pullToNextChapter", "tapPageTurnFeedback", "horizontalRightToLeft", "rowRightToLeft", "dualPageMinWidthDp")) &&
+                    "pullToNextChapter", "continuousChapters", "tapPageTurnFeedback", "horizontalRightToLeft", "rowRightToLeft", "dualPageMinWidthDp")) &&
                     value.keys.all { it in WebDavSchema.readerModeFields }) { "当前阅读模式配置不完整" }
                 value.forEach { (property, propertyValue) ->
                     if(property in portableReaderFields) readerField(property, propertyValue)

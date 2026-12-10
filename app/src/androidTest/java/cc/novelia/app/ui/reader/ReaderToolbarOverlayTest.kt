@@ -632,6 +632,57 @@ class ReaderToolbarOverlayTest {
         compose.onNodeWithText("下一页").assertDoesNotExist()
     }
 
+    @Test fun continuousChaptersShareTheViewportAndRestoreChapterLocalProgress() = withReader(
+        ReaderSettings(), listOf(
+            LocalChapter("first", "出发", listOf("旅人走出了小镇。")),
+            LocalChapter("second", "途中", List(30) { "第${it + 1}段山路。".repeat(16) }),
+            LocalChapter("third", "抵达", listOf("旅人抵达了终点。"))
+        )
+    ) { app, ref ->
+        compose.onNodeWithContentDescription("阅读设置").performClick()
+        compose.onNodeWithText("翻页").performClick()
+        compose.onNodeWithText("跨章连续阅读").performScrollTo().performClick()
+        compose.onNodeWithText("关闭面板").performClick()
+        val list = compose.onNodeWithTag("reader-scroll")
+        val nextText = hasText("第1段山路。", substring = true) and hasAnyAncestor(hasTestTag("reader-scroll"))
+        compose.waitUntil(10_000) { compose.onAllNodes(nextText).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("旅人走出了小镇。", substring = true).assertIsDisplayed()
+        compose.onNode(nextText).assertIsDisplayed()
+        compose.onNodeWithText("上拉加载下一章").assertDoesNotExist()
+        compose.onNodeWithText("阅读下一章").assertDoesNotExist()
+        list.performScrollToIndex(7)
+        waitForChapter(app, ref, "second")
+        compose.waitUntil(10_000) { app.store.state.value.positions[ref.key]?.index == 5 }
+        compose.onNodeWithTag("reader-status-chapter-title").assertTextEquals("途中")
+        list.performScrollToIndex(0)
+        waitForChapter(app, ref, "first")
+        list.performScrollToIndex(7)
+        waitForChapter(app, ref, "second")
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("reader-status-chapter-title").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("reader-status-chapter-title").assertTextEquals("途中")
+        compose.onNodeWithText("第5段山路。", substring = true).assertIsDisplayed()
+        scrollToChapterEnd()
+        compose.waitUntil(10_000) { list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey]("third|p0") >= 0 }
+        scrollToChapterEnd()
+        waitForChapter(app, ref, "third")
+        compose.onNodeWithText("返回目录").assertIsDisplayed()
+    }
+
+    @Test fun continuousAutoReadingStopsWhenTheWholeBookFitsOnScreen() = withReader(
+        ReaderSettings(continuousChapters = true, autoReadIntervalSeconds = 5), listOf(
+            LocalChapter("first", "清晨", listOf("天色微亮。")),
+            LocalChapter("second", "日出", listOf("太阳升起。"))
+        )
+    ) { _, _ ->
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("太阳升起。", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("自动阅读").performClick()
+        compose.onNodeWithText("开始自动阅读").performScrollTo().performClick()
+        compose.onNodeWithTag("reader-auto-reading").assertExists()
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("reader-auto-reading").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("太阳升起。", substring = true).assertIsDisplayed()
+    }
+
     @Test fun scrollingChapterPullCanBeDisabledWithoutHidingChapterButtons() = withReader(
         ReaderSettings(),
         listOf(LocalChapter("first", "第一章", listOf("短章正文。")), LocalChapter("second", "第二章", listOf("下一章正文。")))
@@ -639,7 +690,7 @@ class ReaderToolbarOverlayTest {
         compose.onNodeWithContentDescription("阅读设置").performClick()
         compose.onNodeWithText("仅应用于这本书").performClick()
         compose.onNodeWithText("翻页").performClick()
-        compose.onNodeWithText("上拉加载下一章").performScrollTo().performClick()
+        compose.onNode(hasText("上拉加载下一章") and isToggleable()).performScrollTo().performClick()
         compose.onNodeWithText("关闭面板").performClick()
         compose.runOnIdle {
             assertTrue(app.store.state.value.reader.pullToNextChapter)
