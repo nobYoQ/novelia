@@ -106,11 +106,13 @@ internal class SelectionGeometry {
 }
 
 @Composable internal fun Modifier.selectionHandles(geometry: SelectionGeometry, span: BodySpan?, document: SelectionDocument,
-    paged: Boolean, horizontal: Boolean, axis: Int, onMove: (BodySpan) -> Unit, onLimit: (String) -> Unit, onStep: suspend (Int) -> Unit): Modifier {
+    paged: Boolean, horizontal: Boolean, axis: Int, onMove: (BodySpan) -> Unit, onLimit: (String) -> Unit,
+    onDismiss: () -> Unit, onStep: suspend (Int) -> Unit): Modifier {
     val current by rememberUpdatedState(span)
     val change by rememberUpdatedState(onMove)
     val step by rememberUpdatedState(onStep)
     val reportLimit by rememberUpdatedState(onLimit)
+    val dismiss by rememberUpdatedState(onDismiss)
     fun update(gesture: SelectionDrag) {
         val end = geometry.target(gesture) ?: return
         geometry.limit = null
@@ -143,10 +145,24 @@ internal class SelectionGeometry {
     }
     return onGloballyPositioned { geometry.viewport = it }.pointerInput(geometry, document) {
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val down = awaitFirstDown(pass = PointerEventPass.Initial)
+            val selected = current ?: return@awaitEachGesture
             val coords = geometry.viewport?.takeIf { it.isAttached } ?: return@awaitEachGesture
             val point = coords.localToWindow(down.position)
-            val held = current?.let { geometry.grab(it, point, SelectionHandleRadius.toPx()) } ?: return@awaitEachGesture
+            val held = geometry.grab(selected, point, SelectionHandleRadius.toPx())
+            if (held == null) {
+                // 短按在子控件分派点击前结束选文，长按、滑动和多指操作仍走原手势。
+                while (true) {
+                    val pointer = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: return@awaitEachGesture
+                    if (pointer.isConsumed || (pointer.position - down.position).getDistance() > viewConfiguration.touchSlop ||
+                        pointer.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) return@awaitEachGesture
+                    if (!pointer.pressed) {
+                        pointer.consume()
+                        dismiss()
+                        return@awaitEachGesture
+                    }
+                }
+            }
             down.consume()
             geometry.finger = point
             geometry.limit = null

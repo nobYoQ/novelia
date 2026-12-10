@@ -26,6 +26,19 @@ internal data class ParagraphShareStart(val index: Int, val text: String, val so
     val additional: Map<Int, String> = emptyMap())
 internal data class ShareableParagraph(val index: Int, val text: String, val version: String)
 
+// 使用正文列表中的位置判断间隔。本地双语段可能占用多个源段号。
+internal inline fun <T> paragraphCardText(paragraphs: List<T>, excerpt: (T) -> String?) = buildString {
+    var previousPosition = -1
+    paragraphs.forEachIndexed { position, paragraph ->
+        val text = excerpt(paragraph) ?: return@forEachIndexed
+        if (previousPosition >= 0) {
+            append(if (position == previousPosition + 1) "\n\n" else "\n\n…\n\n")
+        }
+        append(text)
+        previousPosition = position
+    }
+}
+
 internal fun shareableParagraphs(versions: List<ReadingParagraph>, visible: List<ReadingParagraph>, start: ParagraphShareStart,
     checkCancelled: () -> Unit): List<ShareableParagraph> {
     val visibleByIndex = visible.associateBy(ReadingParagraph::index)
@@ -72,7 +85,7 @@ internal fun shareableParagraphs(versions: List<ReadingParagraph>, visible: List
                 horizontalArrangement = Arrangement.End) {
                 AppTextButton(onDismiss) { Text("取消") }
                 AppButton(onClick = {
-                    val text = paragraphs.orEmpty().filter { it.index in selected }.joinToString("\n\n") { it.text }
+                    val text = paragraphCardText(paragraphs.orEmpty()) { if (it.index in selected) it.text else null }
                     if (text.isNotBlank()) onPreview(text)
                 }, enabled = paragraphs?.any { it.index in selected } == true) { Text("预览 · ${selected.size} 段") }
             }

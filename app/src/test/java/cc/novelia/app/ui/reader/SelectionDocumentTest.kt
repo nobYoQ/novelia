@@ -21,6 +21,14 @@ class SelectionDocumentTest {
     private val document = SelectionDocument(paragraphs, coordinates)
     private val first = BodySelection(paragraphs.first(), 1, 1, 2)
 
+    @Test fun paragraphCardsMarkEachSkippedRunOnceAndKeepAdjacentBilingualParagraphsTogether() {
+        val paragraphs = listOf(1, 3, 6, 8, 10, 11, 14, 16, 20)
+        val excerpts = mapOf(3 to "甲", 6 to "乙", 11 to "丙", 16 to "丁")
+        assertEquals("甲\n\n乙\n\n…\n\n丙\n\n…\n\n丁", paragraphCardText(paragraphs, excerpts::get))
+        assertEquals("乙", paragraphCardText(paragraphs) { if (it == 6) "乙" else null })
+        assertEquals("", paragraphCardText(paragraphs) { null })
+    }
+
     @Test fun reverseAndForwardUseTheSameRelativeOffsetsAndSkipImages() {
         val forward = document.between(first, SelectionEnd(2, 1), SelectionEnd(5, 1))!!
         val backward = document.between(first, SelectionEnd(5, 1), SelectionEnd(2, 1))!!

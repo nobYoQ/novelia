@@ -1162,7 +1162,8 @@ import kotlinx.serialization.encodeToString
             // 不得给正文布局增加内边距或尺寸约束。
             val bodyInputEnabled = volumeKeysActive && !leaving && !chapterLoad.loading && !positionState.restoringAnchor && positionState.initialAnchorRestored && seekTarget == null
             val openToc: () -> Unit = { if(wideDirectory) { setWideToc(true); tocQuery = ""; tocLocateRequest++ } else toc = true }
-            val tapNavigation = rememberReaderTapNavigation(settings.tapPageTurn, bodyInputEnabled, { menu = !menu }, { page(it) },
+            val onBodyMenuTap: () -> Unit = { if (bodySelection != null) finishSelection() else menu = !menu }
+            val tapNavigation = rememberReaderTapNavigation(settings.tapPageTurn, bodyInputEnabled, onBodyMenuTap, { page(it) },
                 settings.resolvedTapZoneMap, openToc, showFeedback = settings.tapPageTurnFeedbackEnabled(eInkInteraction))
             val openImage: (ReadingParagraph) -> Unit = { paragraph ->
                 if (bodyInputEnabled) {
@@ -1203,7 +1204,7 @@ import kotlinx.serialization.encodeToString
             }, ::finishSelection)
             CompositionLocalProvider(LocalBodyMarking provides marking) {
             Box(Modifier.matchParentSize().selectionHandles(selectionGeometry, marking.selection, selectionDocument,
-                settings.staticPagination, settings.horizontalPageTurn, settings.pageTurnAxis, { bodySelection = it }, { c.message(it) }) { direction ->
+                settings.staticPagination, settings.horizontalPageTurn, settings.pageTurnAxis, { bodySelection = it }, { c.message(it) }, ::finishSelection) { direction ->
                 if (settings.staticPagination) {
                     if (if (direction > 0) eInk.canGoForward else eInk.canGoBack) eInk.move(direction)
                 } else scroll.scrollBy(with(density) { 20.dp.toPx() } * direction)
@@ -1215,7 +1216,7 @@ import kotlinx.serialization.encodeToString
                     .fillMaxWidth().onGloballyPositioned { selectionGeometry.textViewport = it }
                 if(settings.rowPagination) RowPagedReader(paragraphs, settings, rowPager, bodyModifier,
                     imageModel = imageOf, onOpenImage = openImage,
-                    onToggleMenu = { menu = !menu }, onSelect = { selectedIndex = it.index }, onPage = { page(it) },
+                    onToggleMenu = onBodyMenuTap, onSelect = { selectedIndex = it.index }, onPage = { page(it) },
                     background = background, foreground = foreground, activeMatch = if(search) activeMatch else spokenMatch ?: activeMatch, annotations = annotations,
                     highlightLayers = highlightLayers,
                     interactionEnabled = bodyInputEnabled, contentPadding = PaddingValues(horizontal = settings.resolvedHorizontalMargin.dp, vertical = settings.resolvedVerticalMargin.dp), onNavigate = openToc,
@@ -1224,7 +1225,7 @@ import kotlinx.serialization.encodeToString
                     onNextChapter = chapter.nextId?.let { id -> { openChapter(id, inline = true) } }, chapterEnd = { chapterEnd(section) })
                 else EInkPage(paragraphs, settings, fixedPager, bodyModifier,
                 imageModel = imageOf, onOpenImage = openImage,
-                onToggleMenu = { menu = !menu }, onSelect = { selectedIndex = it.index }, onPage = { page(it) },
+                onToggleMenu = onBodyMenuTap, onSelect = { selectedIndex = it.index }, onPage = { page(it) },
                 background = background, foreground = foreground, activeMatch = if(search) activeMatch else spokenMatch ?: activeMatch, annotations = annotations,
                 highlightLayers = highlightLayers,
                 interactionEnabled = bodyInputEnabled, contentPadding = PaddingValues(horizontal = settings.resolvedHorizontalMargin.dp, vertical = settings.resolvedVerticalMargin.dp), onNavigate = openToc,
@@ -1568,8 +1569,11 @@ import kotlinx.serialization.encodeToString
             }
             ReaderParagraphSheet(paragraph, versions, panelNotes, onDismiss = ::closePanel,
                 onCopy = ::copyExcerpt, onShare = c::share, onLookup = { lookupReaderText(context, it, c::message) },
-                onGlossary = ::collectTerm,
-                onShareCard = { previewExcerpt(it.quote, it) },
+                onGlossary = ::collectTerm, noteEditorOpen = note != null,
+                onShareCard = { span ->
+                    val text = versions?.let { scope -> paragraphCardText(scope) { span.inParagraph(it.index)?.quote } }
+                    previewExcerpt(text ?: span.quote, span)
+                },
                 onShareMultiple = { start -> closePanel(); multiQuote = start },
                 onShareNoteCard = { bookmark ->
                     closePanel()

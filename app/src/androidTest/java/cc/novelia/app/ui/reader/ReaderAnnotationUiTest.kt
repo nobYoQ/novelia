@@ -23,6 +23,16 @@ import org.junit.Test
 class ReaderAnnotationUiTest {
     @get:Rule val compose = createComposeRule()
 
+    private fun share(label: String) {
+        compose.onNodeWithText("分享").performClick()
+        compose.onNodeWithText(label).assertIsDisplayed().performClick()
+    }
+
+    private fun more(label: String) {
+        compose.onNodeWithText("更多").performClick()
+        compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
+    }
+
     private fun BodySpan.singleAnchor() = quote to requireNotNull(first.let {
         cc.novelia.app.reader.selectionFor(it.paragraph, it.part, it.start, it.end)
     })
@@ -43,9 +53,9 @@ class ReaderAnnotationUiTest {
         }
         val field = compose.onNodeWithTag("reader-selection-text")
         field.performScrollTo().performTextInputSelection(TextRange(1, 3))
-        compose.onNodeWithText("复制选文").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("复制选文").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals("屏上", copied) }
-        compose.onNodeWithText("分享文本").assertIsDisplayed()
+        compose.onNodeWithText("分享").assertIsDisplayed()
         field.performScrollTo().assertIsDisplayed()
     }
 
@@ -81,8 +91,7 @@ class ReaderAnnotationUiTest {
         } finally { compose.mainClock.autoAdvance = true }
     }
 
-    @Test fun selectionToolsExpandAboveTheStationaryShareBar() {
-        org.junit.Assume.assumeTrue(android.animation.ValueAnimator.areAnimatorsEnabled())
+    @Test fun selectionExposesToolsWithoutResizingThePanel() {
         val paragraph = ReadingParagraph(0, listOf(TextPart("在站台读书。", "gpt")))
         compose.setContent {
             NoveliaTheme("light", reducedMotion = false) {
@@ -90,25 +99,16 @@ class ReaderAnnotationUiTest {
                     {}, {}, {}, onSpeak = {}, onReplace = {}, onShareCard = {}, onShareMultiple = {})
             }
         }
-        val share = compose.onNodeWithText("分享文本")
-        val shareBounds = share.getUnclippedBoundsInRoot()
-        val tools = compose.onNodeWithTag("reader-selection-tools")
-        tools.assertDoesNotExist()
-        compose.mainClock.autoAdvance = false
-        try {
-            compose.onNodeWithText("全选").performClick()
-            compose.mainClock.advanceTimeBy(80)
-            val entering = tools.getUnclippedBoundsInRoot()
-            val enteringHeight = entering.bottom - entering.top
-            assertEquals(shareBounds, share.getUnclippedBoundsInRoot())
-            compose.mainClock.advanceTimeBy(300)
-            val shown = tools.getUnclippedBoundsInRoot()
-            assertTrue(enteringHeight > 0.dp && enteringHeight < shown.bottom - shown.top)
-            assertTrue(shown.bottom <= shareBounds.top)
-            assertEquals(shareBounds, share.getUnclippedBoundsInRoot())
-        } finally {
-            compose.mainClock.autoAdvance = true
-        }
+        val panel = compose.onNodeWithTag("reader-paragraph-sheet")
+        val bounds = panel.getUnclippedBoundsInRoot()
+        compose.onNodeWithText("复制段落").assertIsDisplayed()
+        compose.onNodeWithText("更多").assertDoesNotExist()
+        compose.onNodeWithText("全选").performClick()
+        assertEquals(bounds, panel.getUnclippedBoundsInRoot())
+        compose.onNodeWithText("复制选文").assertIsDisplayed()
+        compose.onNodeWithText("分享").assertIsDisplayed()
+        compose.onNodeWithText("查词翻译").assertDoesNotExist()
+        more("查词翻译")
     }
 
     @Test fun paragraphLengthAndSavingDoNotMoveThePanelOrItsActions() {
@@ -151,6 +151,7 @@ class ReaderAnnotationUiTest {
         compose.onNodeWithText("删除记录").assertDoesNotExist()
         compose.onNodeWithText("本段记录").performClick()
         compose.onNodeWithText("另一种").assertIsDisplayed()
+        compose.onNodeWithContentDescription("记录操作").performClick()
         compose.onNodeWithText("删除记录").performClick()
         compose.onNodeWithText("本段暂无书签与批注").assertIsDisplayed()
         compose.onNodeWithText("选文与对照").performClick()
@@ -233,7 +234,7 @@ class ReaderAnnotationUiTest {
         sheet.performTouchInput { click(Offset(4f, centerY)) }
         count.assertTextEquals("长按并拖动选取文字")
         compose.onNodeWithText("划线").assertDoesNotExist()
-        compose.onNodeWithText("生成段落卡").assertIsDisplayed().performClick()
+        share("生成段落卡")
         compose.runOnIdle { assertEquals(text, cardText) }
 
         compose.onNodeWithText("全选").performTouchInput { click() }
@@ -268,23 +269,22 @@ class ReaderAnnotationUiTest {
         }
         compose.onNodeWithText("划线").assertDoesNotExist()
         compose.onNodeWithText("选文工具").assertDoesNotExist()
-        val shareButtons = listOf("分享文本", "生成段落卡", "选择多段").map { compose.onNodeWithText(it) }
-        val idleBounds = shareButtons.map { it.assertIsDisplayed().getUnclippedBoundsInRoot() }
+        val shareOptions = listOf("分享文本", "生成段落卡", "选择多段")
+        shareOptions.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
         saveTestScreenshot("paragraph-tools-idle.png")
-        shareButtons.forEach { it.performClick() }
+        shareOptions.forEach(::share)
         compose.runOnIdle {
             assertEquals(passage, shared)
             assertEquals(passage, cardText)
             assertEquals(ParagraphShareStart(4, cardText, "gpt", 0), multiple)
         }
         compose.onNodeWithTag("reader-selection-text").performScrollTo().performTextInputSelection(selected)
-        assertEquals(idleBounds, shareButtons.map { it.assertIsDisplayed().getUnclippedBoundsInRoot() })
-        shareButtons.forEach { it.performClick() }
+        shareOptions.forEach(::share)
         compose.onNodeWithText("复制选文").assertIsDisplayed()
-        compose.onNodeWithText("查词翻译").assertIsDisplayed().performClick()
+        more("查词翻译")
         compose.onNodeWithText("划线").performClick()
-        compose.onNodeWithText("朗读选文").assertIsDisplayed().performClick()
-        compose.onNodeWithText("替换选文").assertIsDisplayed().performClick()
+        more("朗读选文")
+        more("替换选文")
         compose.runOnIdle {
             assertEquals("喜欢的句子", shared)
             assertEquals(shared, cardText)
@@ -306,8 +306,8 @@ class ReaderAnnotationUiTest {
         compose.onNodeWithTag("reader-version-0").performScrollTo().performClick()
         compose.onNodeWithTag("reader-selection-text").assertTextContains("日本語の原文")
         compose.onNodeWithText("写批注").assertIsEnabled()
-        compose.onNodeWithText("选文工具").assertIsDisplayed()
-        shareButtons.forEach { it.assertIsDisplayed().performClick() }
+        compose.onNodeWithText("更多").assertIsDisplayed()
+        shareOptions.forEach(::share)
         compose.runOnIdle {
             assertEquals("日本語の原文", shared)
             assertEquals(shared, cardText)
@@ -315,7 +315,7 @@ class ReaderAnnotationUiTest {
         }
         compose.onNodeWithTag("reader-selection-text").performTextInputSelection(TextRange(0, 3))
         compose.onNodeWithText("写批注").performClick()
-        compose.onNodeWithText("生成段落卡").assertIsDisplayed().performClick()
+        share("生成段落卡")
         compose.runOnIdle { assertEquals("日本語", cardText) }
         compose.runOnIdle { assertEquals("日本語" to NoteSelection("original", start = 0, end = 3), saved) }
     }

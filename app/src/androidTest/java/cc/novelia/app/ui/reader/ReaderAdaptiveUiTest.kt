@@ -45,6 +45,12 @@ import org.junit.Rule
 import org.junit.Test
 
 class ReaderAdaptiveUiTest {
+    private fun chooseParagraphTool(label: String) {
+        compose.onNodeWithText("更多").performClick()
+        compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
+        compose.waitForIdle()
+    }
+
     @Test fun horizontalDualPageUsesTheFullReadingAreaAndTheDirectoryStillOpens() = withReader(1024.dp) { app, ref, resize ->
         compose.runOnIdle { app.store.update { it.copy(reader = it.reader.withPaginationMode("auto").copy(horizontalDualPage = true), readerTapTutorialSeen = true) } }
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("reader-dual-page", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
@@ -552,7 +558,7 @@ class ReaderAdaptiveUiTest {
         }
         assertAppSurface()
         compose.onNodeWithTag("reader-selection-text").performTextInputSelection(androidx.compose.ui.text.TextRange(2, 4))
-        compose.onNodeWithText("延伸到下一段").assertIsDisplayed().performClick()
+        chooseParagraphTool("延伸到下一段")
         compose.onNodeWithTag("reader-selection-text").assertTextContains("第二段", substring = true)
         assertAppSurface()
         compose.onNodeWithText("划线").performClick()
@@ -570,7 +576,7 @@ class ReaderAdaptiveUiTest {
             compose.onNodeWithText("春の風", substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
             val field = compose.onNodeWithTag("reader-selection-text")
             field.performTextInputSelection(androidx.compose.ui.text.TextRange(1, 3))
-            repeat(2) { compose.onNodeWithText("延伸到下一段").assertIsDisplayed().performClick() }
+            repeat(2) { chooseParagraphTool("延伸到下一段") }
             val original = "春の風\n\n夏の雨\n\n秋の空"
             val originals = androidx.compose.ui.text.TextRange(1, original.length - 1)
             field.performTextInputSelection(originals)
@@ -598,14 +604,15 @@ class ReaderAdaptiveUiTest {
             compose.onNodeWithText("划线").performClick()
             compose.onNodeWithText("取消划线").assertIsDisplayed()
             field.performTextInputSelection(androidx.compose.ui.text.TextRange(8, 10))
-            compose.onNodeWithText("分享文本").assertIsNotEnabled()
+            compose.onNodeWithText("分享").assertIsNotEnabled()
             compose.onNodeWithTag("reader-version-0").performScrollTo().performClick()
             field.assertTextContains(original)
             assertEquals(originals, field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
-            compose.onNodeWithText("替换选文").performClick()
+            chooseParagraphTool("替换选文")
             compose.onNodeWithText("选择要替换的段内文字").assertIsDisplayed()
             compose.onNodeWithText("の風").assertIsDisplayed()
             compose.onNodeWithText("取消").performClick()
+            compose.onNodeWithText("分享").performClick()
             compose.onNodeWithText("选择多段").performClick()
             compose.waitUntil(10_000) { compose.onAllNodes(hasText("の風") and isToggleable()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNode(hasText("の風") and isToggleable()).assertIsOn()
@@ -614,9 +621,9 @@ class ReaderAdaptiveUiTest {
             compose.onNodeWithText("取消").performClick()
             compose.onNodeWithText("春の風", substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
             field.performTextInputSelection(androidx.compose.ui.text.TextRange(1, 3))
-            compose.onNodeWithText("延伸到下一段").performClick()
+            chooseParagraphTool("延伸到下一段")
             compose.onNodeWithTag("reader-version-1").performScrollTo().performClick()
-            compose.onNodeWithText("返回正文").performClick()
+            chooseParagraphTool("返回正文")
             field.assertDoesNotExist()
             compose.onNodeWithTag("reader-annotation-callout").assertDoesNotExist()
             compose.onNodeWithText("夏の雨", substring = true).assertIsDisplayed()
@@ -631,7 +638,7 @@ class ReaderAdaptiveUiTest {
             fun openSpan() {
                 compose.onNodeWithText(lines.first(), substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
                 compose.onNodeWithTag("reader-selection-text").performTextInputSelection(androidx.compose.ui.text.TextRange(3, 6))
-                repeat(2) { compose.onNodeWithText("延伸到下一段").assertIsDisplayed().performClick() }
+                repeat(2) { chooseParagraphTool("延伸到下一段") }
             }
             openSpan()
             val excerpt = compose.onNodeWithTag("reader-selection-text")
@@ -647,7 +654,11 @@ class ReaderAdaptiveUiTest {
                 val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
                 assertEquals(adjusted, clipboard.primaryClip?.getItemAt(0)?.text.toString())
             }
-            for (label in listOf("分享文本", "查词翻译", "朗读选文", "替换选文")) compose.onNodeWithText(label).assertIsEnabled()
+            compose.onNodeWithText("更多").performClick()
+            for (label in listOf("查词翻译", "朗读选文", "替换选文")) compose.onNodeWithText(label).assertIsEnabled()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.onNodeWithText("分享").performClick()
+            compose.onNodeWithText("分享文本").assertIsEnabled()
             compose.onNodeWithText("生成段落卡").performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("分享图片预览").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("关闭").performClick()
@@ -755,9 +766,8 @@ class ReaderAdaptiveUiTest {
         } else {
             compose.onNodeWithText("延伸到下一段").assertDoesNotExist()
             compose.onNodeWithContentDescription("对照").performClick()
-            compose.onNodeWithText("延伸到下一段").performClick()
-            compose.onNodeWithText("延伸到下一段").performClick()
-            compose.onNodeWithText("返回正文").performClick()
+            repeat(2) { chooseParagraphTool("延伸到下一段") }
+            chooseParagraphTool("返回正文")
         }
         compose.onNodeWithText("已选 3 段").assertIsDisplayed()
         compose.onNodeWithContentDescription("加入本地术语表").assertDoesNotExist()
@@ -770,7 +780,7 @@ class ReaderAdaptiveUiTest {
         assertEquals(if (mode == "scroll") "alpha beta\n\nmiddle line\n\ndelta" else "alpha beta\n\nmiddle line\n\ndelta end", note.quote)
         assertEquals(listOf(0, 1, 2), note.segments.map { it.paragraph })
         assertTrue(note.validAnchor())
-        compose.onNodeWithText("返回正文").assertIsDisplayed().performClick()
+        chooseParagraphTool("返回正文")
         compose.onNodeWithContentDescription("取消选文").performClick()
         middle.performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
         compose.onNodeWithText("三段共用").assertIsDisplayed()
@@ -867,6 +877,13 @@ class ReaderAdaptiveUiTest {
         compose.onNodeWithText("取消").performClick()
         preview.assertIsDisplayed()
         compose.runOnIdle { assertEquals("回读", app.store.state.value.notes.single { it.id == saved.id }.text) }
+        val viewport = compose.onNodeWithTag(if (mode == "scroll") "reader-scroll" else "reader-page")
+        fun tapMargin() = viewport.performTouchInput { click(Offset(2.dp.toPx(), centerY)) }
+        tapMargin()
+        callout.assertDoesNotExist()
+        compose.onNodeWithTag("reader-top-toolbar").assertDoesNotExist()
+        tapMargin()
+        compose.onNodeWithTag("reader-top-toolbar").assertIsDisplayed()
     }
 
     @Test fun allReadingModesOpenTheCurrentChaptersIllustrations() {
@@ -897,6 +914,7 @@ class ReaderAdaptiveUiTest {
         "multi-share-ui", "测试读本", "txt", listOf(LocalChapter("first", "第一章", listOf("第一段正文。", "第二段正文。", "第三段正文。".repeat(40))))),
     ) { _, _, _ ->
         compose.onNodeWithText("第二段正文。", substring = true).performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+        compose.onNodeWithText("分享").performClick()
         compose.onNodeWithText("选择多段").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("第一段正文。").fetchSemanticsNodes().any { it.config.contains(SemanticsProperties.ToggleableState) } }
         compose.onNode(hasText("第三段正文。", substring = true) and isToggleable()).performClick().assertIsOn()
