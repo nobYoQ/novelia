@@ -36,6 +36,47 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryBackupTest {
+    @Test fun versionFiveRoundTripsWholeTablesAndMergesLegacyPersonalEntries() {
+        val ref = BookRef("local", "personal")
+        val other = BookRef("wenku", "another")
+        val term = cc.novelia.app.data.library.GlossaryDraft("备份译名", false, null)
+        val incoming = LibraryState(localGlossaries = mapOf(
+            ref.key to cc.novelia.app.data.library.LocalGlossary("个人术语表", mapOf("旧词" to term, "新词" to term)),
+            other.key to cc.novelia.app.data.library.LocalGlossary("另一作品")))
+        val root = temp()
+        try {
+            fun read(version: Int): LibraryState {
+                val bytes = archive(mapOf("manifest.json" to appJson.encodeToString(manifest(incoming, version)).toByteArray()))
+                return LibraryBackupArchive.extract(ByteArrayInputStream(bytes), File(root, "v$version").apply { mkdir() }).library
+            }
+            fails { read(4) }
+            val restored = read(5)
+            assertEquals(incoming, restored)
+            val previous = LibraryState(personalGlossaries = mapOf(ref.key to mapOf("旧词" to "本机译名")))
+            val merged = mergeLibraryBackup(previous, restored)
+            assertEquals("本机译名", merged.localGlossaries[ref.key]?.entries?.get("旧词")?.translation)
+            assertEquals(term, merged.localGlossaries[ref.key]?.entries?.get("新词"))
+            assertEquals("另一作品", merged.localGlossaries[other.key]?.title)
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun glossaryCandidatesRequireVersionFourAndMergeByBookAndOriginal() {
+        val term = cc.novelia.app.data.library.GlossaryDraft("", false, null)
+        val key = "wenku/example"
+        val incoming = LibraryState(glossaryDrafts = mapOf(key to mapOf("新词" to term, "已有" to term)))
+        val current = incoming.copy(glossaryDrafts = mapOf(key to mapOf("已有" to term.copy(translation = "本机译名"))))
+        val root = Files.createTempDirectory("glossary-backup").toFile()
+        try {
+            fun read(version: Int): LibraryState {
+                val bytes = archive(mapOf("manifest.json" to appJson.encodeToString(manifest(incoming, version)).toByteArray()))
+                return LibraryBackupArchive.extract(ByteArrayInputStream(bytes), File(root, "v$version").apply { mkdir() }).library
+            }
+            fails { read(3) }
+            val merged = mergeLibraryBackup(current, read(4)).glossaryDrafts.getValue(key)
+            assertEquals(term, merged["新词"])
+            assertEquals("本机译名", merged["已有"]?.translation)
+        } finally { root.deleteRecursively() }
+    }
     @Test fun crossParagraphBackupRequiresVersionThreeAndValidSegments() {
         val segments = listOf(cc.novelia.app.data.model.NoteSegment(1, "gpt", 0, 3, 4, "甲"),
             cc.novelia.app.data.model.NoteSegment(2, "gpt", 0, 0, 1, "乙"))

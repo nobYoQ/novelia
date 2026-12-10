@@ -2,6 +2,8 @@ package cc.novelia.app.data.model
 
 import cc.novelia.app.data.sync.CloudSyncStatus
 import cc.novelia.app.data.catalog.SavedSearchPreset
+import cc.novelia.app.data.library.GlossaryDraft
+import cc.novelia.app.data.library.LocalGlossary
 import cc.novelia.app.data.community.ForumHistoryEntry
 import cc.novelia.app.data.updates.BookUpdateInfo
 import cc.novelia.app.data.updates.BookUpdateSnapshot
@@ -151,6 +153,8 @@ fun legacyFolderId(name: String): String = if(name == DEFAULT_FOLDER) DEFAULT_FO
     val hideUnavailableComments: Boolean = false,
     val hideLocalFavorites: Boolean = false, val hideCloudFavorites: Boolean = false,
     val personalGlossaries: Map<String, Map<String, String>> = emptyMap(),
+    val glossaryDrafts: Map<String, Map<String, GlossaryDraft>> = emptyMap(),
+    val localGlossaries: Map<String, LocalGlossary> = emptyMap(),
     val autoSync: Boolean = true, val syncStatus: Map<String, CloudSyncStatus> = emptyMap(),
     val updateSnapshots: Map<String, BookUpdateSnapshot> = emptyMap(),
     val bookUpdates: Map<String, BookUpdateInfo> = emptyMap(),

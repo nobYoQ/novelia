@@ -110,7 +110,8 @@ fun LibraryState.withDeletedBookRecords(refs: Set<BookRef>, eraseReadingData: Bo
     val removed = withoutBooks(refs).copy(downloadLinks = downloadLinks.filterNot { it.localBook in refs || it.sourceBook in refs || it.downloadId in linkIds })
     return if(!eraseReadingData) removed else removed.copy(
         positions = positions - keys, readingHistory = readingHistory - keys, notes = notes.filterNot { it.key in keys },
-        bookSettings = bookSettings - keys, personalGlossaries = personalGlossaries - keys,
+        bookSettings = bookSettings - keys, personalGlossaries = personalGlossaries - keys, glossaryDrafts = glossaryDrafts - keys,
+        localGlossaries = localGlossaries - keys,
         epubTocIncludeUnlisted = epubTocIncludeUnlisted - keys,
         epubTocByReadingOrder = epubTocByReadingOrder - keys,
         updateSnapshots = updateSnapshots - keys, bookUpdates = bookUpdates - keys,
