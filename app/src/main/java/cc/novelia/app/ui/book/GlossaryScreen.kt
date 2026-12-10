@@ -2,57 +2,248 @@
 
 package cc.novelia.app.ui.book
 
-import cc.novelia.app.ui.components.base.AppTextField
-import cc.novelia.app.ui.components.base.AppListItem
-import cc.novelia.app.ui.components.base.AppButton
-import cc.novelia.app.ui.components.base.AppTextButton
-import cc.novelia.app.ui.components.base.AppIconButton
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import cc.novelia.app.ui.components.documents.DocumentPickerFallback
-import cc.novelia.app.ui.components.documents.DocumentPickerTypes
-import cc.novelia.app.ui.components.documents.rememberOpenDocumentPicker
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.net.Uri
+import cc.novelia.app.data.library.*
 import cc.novelia.app.data.model.BookRef
-import cc.novelia.app.data.model.WebDetail
-import cc.novelia.app.data.model.WenkuDetail
-import cc.novelia.app.data.network.ApiException
 import cc.novelia.app.data.storage.appJson
 import cc.novelia.app.files.exporting.PendingExportFiles
-import cc.novelia.app.ui.components.base.AppAlertDialog
-import cc.novelia.app.ui.components.base.AppLazyColumn
-import cc.novelia.app.ui.components.base.AsyncContent
-import cc.novelia.app.ui.components.base.EmptyState
-import cc.novelia.app.ui.components.base.Screen
-import cc.novelia.app.ui.components.documents.readDocument
-import cc.novelia.app.ui.components.base.rememberDebouncedQuery
+import cc.novelia.app.ui.components.base.*
+import cc.novelia.app.ui.components.base.AppText as Text
+import cc.novelia.app.ui.components.documents.*
 import cc.novelia.app.ui.navigation.AppController
+import cc.novelia.app.ui.account.ProfileDetailScreen
+import cc.novelia.app.ui.account.ProfileDetailList
+import cc.novelia.app.ui.account.ProfileMenuRow
+import cc.novelia.app.ui.account.ProfileEmptyState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 
-@Composable fun GlossaryScreen(c: AppController, ref: BookRef) {
-    var data by remember { mutableStateOf<Map<String, String>?>(null) }; var original by remember { mutableStateOf<Map<String, String>>(emptyMap()) }; var query by remember { mutableStateOf("") }; var editing by remember { mutableStateOf<Pair<String, String>?>(null) }; var add by remember { mutableStateOf(false) }; var saving by remember { mutableStateOf(false) }
-    val exportFiles = remember(c.store) { PendingExportFiles(c.store.exportsDir) }
-    var pendingExportId by rememberSaveable(ref.key) { mutableStateOf<String?>(null) }
-    var preparingExport by remember(ref.key) { mutableStateOf(false) }
+internal fun AppController.openLocalGlossary(book: BookRef, title: String? = null) {
+    go("local-glossary/${book.provider}/${Uri.encode(book.id)}")
+    title?.let { nav.currentBackStackEntry?.savedStateHandle?.set("localGlossaryTitle", it) }
+}
+
+@Composable fun LocalGlossaryDirectory(c: AppController) {
+    val state by c.store.state.collectAsStateWithLifecycle()
+    val personal = BookRef("local", "personal")
+    val tables = remember(state.localGlossaries, state.personalGlossaries, state.glossaryDrafts, state.books, state.readingHistory, state.downloads) {
+        state.localGlossaryBooks().map { ref -> Triple(ref, state.glossaryTitle(ref), state.localGlossary(ref).size) }
+            .sortedWith(compareBy({ it.second }, { it.first.key }))
+    }
+    val repeatedTitles = remember(tables) { tables.groupingBy { it.second }.eachCount().filterValues { it > 1 }.keys }
+    ProfileDetailScreen("本地术语表", c::back) { padding ->
+        ProfileDetailList(Modifier.fillMaxSize().padding(padding)) {
+            if (tables.isEmpty()) item {
+                ProfileEmptyState("还没有保存本地术语表", "在阅读时选中原词，即可加入本书的术语表。", Icons.Outlined.Bookmarks)
+            }
+            items(tables, key = { it.first.key }) { (book, title, count) ->
+                val detail = if (title in repeatedTitles) "$count 个词条 · ${book.key}" else "$count 个词条"
+                ProfileMenuRow(title, detail, if (book == personal) Icons.Outlined.Bookmarks else Icons.Outlined.AutoStories,
+                    { c.openLocalGlossary(book) })
+            }
+            if (tables.none { it.first == personal }) item {
+                AppOutlinedButton({ c.openLocalGlossary(personal) }, Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("创建个人术语表")
+                }
+            }
+        }
+    }
+}
+
+@Composable fun GlossaryScreen(c: AppController, ref: BookRef, local: Boolean = ref.isLocal, bookTitle: String? = null) =
+    key(ref.key, local) { BookGlossaryScreen(c, ref, local, bookTitle) }
+
+@Composable private fun BookGlossaryScreen(c: AppController, ref: BookRef, local: Boolean, bookTitle: String?) {
+    val state by c.store.state.collectAsStateWithLifecycle()
     val profile by c.session.profile.collectAsStateWithLifecycle()
-    val canEdit = ref.isLocal || profile?.canEdit == true
-    val settledQuery = rememberDebouncedQuery(query)
-    val entries = remember(data, settledQuery) { data.orEmpty().entries.filter { it.key.contains(settledQuery, true) || it.value.contains(settledQuery, true) } }
-    val importer = rememberOpenDocumentPicker(DocumentPickerTypes.Json) { uri -> uri?.let { c.action("术语表已载入，请检查后保存") { val (_, bytes) = withContext(Dispatchers.IO) { readDocument(c, it) }; val parsed = appJson.decodeFromString<Map<String, String>>(bytes.toString(Charsets.UTF_8)); require(parsed.size <= 5000 && parsed.keys.none(String::isBlank)); data = data.orEmpty() + parsed } } }
+    val canPublish = ref.isOnline && profile?.canEdit == true
+    val remote = state.personalGlossaries[ref.key].takeIf { ref.isOnline }
+    val localTerms = remember(ref, state.localGlossaries, state.personalGlossaries, state.glossaryDrafts) { state.localGlossary(ref) }
+    // 原站编辑只在此页暂存。旧版已标记的删除操作仍可显式确认。
+    var remoteEditsJson by rememberSaveable { mutableStateOf(appJson.encodeToString(
+        state.glossaryDrafts[ref.key].orEmpty().filterValues { it.translation == null })) }
+    val remoteEdits = remember(remoteEditsJson) { appJson.decodeFromString<Map<String, GlossaryDraft>>(remoteEditsJson) }
+    val entries = if (local) localTerms else remoteEdits
+    val values = remember(entries, remote, local) {
+        if (local) entries.mapValues { it.value.translation }
+        else remote.orEmpty() + entries.mapValues { it.value.translation }
+    }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var revision by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var title by remember { mutableStateOf("") }
+    val bookLabel = title.ifBlank { bookTitle?.takeIf(String::isNotBlank) ?: state.glossaryTitle(ref) }
+    val search = rememberDebouncedQuery(query)
+    val visible = remember(values, search) { values.filter { (s, t) -> s.contains(search, true) || t.orEmpty().contains(search, true) }.toList() }
+    var review by remember { mutableStateOf<GlossarySnapshot?>(null) }
+    var reviewNotice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(ref, revision) {
+        if (local) return@LaunchedEffect
+        loading = true
+        try { title = c.loadGlossary(ref).title; error = null }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = e.friendlyMessage() }
+        finally { loading = false }
+    }
+    fun startReview() {
+        if (busy || !canPublish) return
+        busy = true
+        c.action { try { review = c.loadGlossary(ref); reviewNotice = null } finally { busy = false } }
+    }
+    review?.let { snapshot ->
+        val changes = if (local) entries.filter { (key, term) -> term.translation != snapshot.terms[key] } else entries
+        GlossaryReviewScreen(snapshot.title.ifBlank { bookLabel }, snapshot, changes, busy, canPublish, reviewNotice,
+            bookKey = ref.key,
+            onBack = { review = null }, onGuide = { c.openLink(GLOSSARY_GUIDE) }) { selected ->
+            if (canPublish && !busy) {
+                busy = true
+                c.action { try {
+                    val conflict = c.submitGlossary(ref, snapshot, selected, fromLocal = local)
+                    review = conflict
+                    if (conflict != null) reviewNotice = "原站词条有变化，请重新核对。"
+                    else {
+                        if (!local) remoteEditsJson = appJson.encodeToString(remoteEdits - selected.keys)
+                        c.message("所选词条已同步。已译章节需在原站重新生成过期翻译才会生效。")
+                    }
+                } finally { busy = false } }
+            }
+        }
+        return
+    }
+
+    suspend fun modifyLocal(transform: (Map<String, GlossaryDraft>) -> Map<String, GlossaryDraft>) {
+        require(c.store.recoveryIssue.value == null) { "请先恢复本地资料再修改术语表" }
+        c.store.updateAndFlush { current -> current.saveLocalGlossary(ref, transform(current.localGlossary(ref)), bookLabel) }
+    }
+    val importer = rememberOpenDocumentPicker(DocumentPickerTypes.Json) { uri ->
+        if (local && uri != null) c.action("已导入本地术语表，重名词条保留原值") {
+            val parsed = withContext(Dispatchers.IO) {
+                val (_, bytes) = readDocument(c, uri)
+                appJson.decodeFromString<Map<String, String>>(bytes.toString(Charsets.UTF_8))
+            }
+            require(parsed.size <= 5000 && parsed.keys.none { it.isBlank() || it.any(Char::isISOControl) }) { "术语表格式无效或条目过多" }
+            modifyLocal { current ->
+                val added = parsed.mapKeys { it.key.trim() }.mapValues { (key, target) ->
+                    stageGlossaryTerm(current, remote, key, target.trim())
+                }
+                added + current
+            }
+        }
+    }
+
+    val heading = if (local) "本地术语表" else "原站术语表"
+    ProfileDetailScreen(heading, c::back, actions = {
+        GlossaryExportButton(c, ref, values, local || remote != null, local)
+        if (local) AppIconButton({ importer.launch() }) { Icon(Icons.Outlined.FileOpen, "导入本地术语表") }
+        if (!local) AppIconButton({ revision++ }, enabled = !loading && !busy) { Icon(Icons.Outlined.Refresh, "刷新原站术语表") }
+        if (local || canPublish && remote != null) AppIconButton({ editing = "" }) { Icon(Icons.Outlined.Add, "添加词条") }
+    }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (local) DocumentPickerFallback(importer, enabled = !busy)
+            val missing = remember(localTerms) { localTerms.values.count { it.translation.isNullOrBlank() } }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val stacked = maxWidth < 320.dp * LocalDensity.current.fontScale
+                ProfileDetailList(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        GlossaryHeading(bookLabel, buildList {
+                            if (loading) add("正在读取…")
+                            if (local || remote != null) add("${values.size} 个词条")
+                            if (local && missing > 0) add("$missing 个待补译")
+                            if (!local && remoteEdits.isNotEmpty()) add("${remoteEdits.size} 项修改待提交")
+                        }.joinToString(" · "), if (local) Icons.Outlined.Bookmarks else Icons.Outlined.CloudQueue)
+                    }
+                    if (!local) item {
+                        AppTextButton({ c.openLink(GLOSSARY_GUIDE) }) { Text("原站术语表使用指南") }
+                    }
+                    error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
+                    item {
+                        AppTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                            leadingIcon = { Icon(Icons.Outlined.Search, null) }, label = { Text("查找原文或译名") })
+                    }
+                    if (visible.isEmpty() && (local || remote != null || !loading && error == null)) item {
+                        val empty = search.isBlank()
+                        ProfileEmptyState(if (empty) "暂无词条" else "没有匹配的词条",
+                            if (!empty) "可以换一个原词或译名搜索。" else if (local) "点右上角加号，或从阅读选文添加。"
+                            else "这部作品的原站术语表目前为空。", Icons.Outlined.Translate)
+                    }
+                    if (visible.isNotEmpty() && !stacked) item { GlossaryColumnLabels(local || canPublish) }
+                    items(visible, key = { it.first }) { (source, target) ->
+                        GlossaryEntryRow(source, target, stacked, local, local || canPublish,
+                            pending = !local && source in remoteEdits, onEdit = { editing = source }, onRemove = {
+                                if (local) c.action { modifyLocal { it - source } }
+                                else {
+                                    if (target == null) c.store.update { current ->
+                                        val legacy = current.glossaryDrafts[ref.key].orEmpty()
+                                        if (legacy[source]?.translation == null) current.withGlossaryDrafts(ref, legacy - source) else current
+                                    }
+                                    remoteEditsJson = appJson.encodeToString(
+                                        if (remote?.containsKey(source) == true && target != null)
+                                            remoteEdits + (source to stageGlossaryTerm(remoteEdits, remote, source, null))
+                                        else remoteEdits - source)
+                                }
+                            })
+                    }
+                }
+            }
+            if (canPublish && entries.isNotEmpty()) AppButton(::startReview, enabled = !busy,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Icon(Icons.Outlined.CloudSync, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (local) "比较并更新原站术语表" else "核对原站修改")
+            }
+        }
+    }
+    editing?.let { old ->
+        GlossaryTermDialog(old, values[old].orEmpty(), entries, if (local) null else remote, bookLabel,
+            onDismiss = { editing = null }, onSave = { source, target ->
+                if (local) c.action {
+                    modifyLocal { current ->
+                        (if (old == source) current else current - old) + (source to stageGlossaryTerm(current, remote, source, target))
+                    }
+                    editing = null
+                } else {
+                    val next = remoteEdits.toMutableMap()
+                    if (old.isNotEmpty() && old != source) {
+                        if (remote?.containsKey(old) == true) next[old] = stageGlossaryTerm(next, remote, old, null)
+                        else next.remove(old)
+                    }
+                    next[source] = stageGlossaryTerm(next, remote, source, target)
+                    remoteEditsJson = appJson.encodeToString(next)
+                    editing = null
+                }
+            }, dialogTitle = if (old.isEmpty()) "添加词条" else "编辑词条",
+            confirmLabel = if (local) "保存" else "确认修改")
+    }
+}
+
+@Composable private fun GlossaryExportButton(c: AppController, ref: BookRef, terms: Map<String, String?>, enabled: Boolean, local: Boolean) {
+    val exportFiles = remember(c.store) { PendingExportFiles(c.store.exportsDir) }
+    var pendingExportId by rememberSaveable { mutableStateOf<String?>(null) }
+    var preparingExport by remember { mutableStateOf(false) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val id = pendingExportId
         pendingExportId = null
@@ -66,51 +257,34 @@ import kotlinx.serialization.encodeToString
             }
         }
     }
-    Screen("术语表", c::back, actions = {
-        AppIconButton(onClick = {
-            val submittedData = data?.toMap()
-            if(submittedData != null && !preparingExport && pendingExportId == null) {
-                preparingExport = true
-                c.action {
-                    var stagedId: String? = null
-                    var launched = false
-                    try {
-                        withContext(Dispatchers.IO) {
-                            val workContext = coroutineContext
-                            val bytes = appJson.encodeToString(submittedData).toByteArray(Charsets.UTF_8)
-                            stagedId = exportFiles.create(bytes) { workContext.ensureActive() }
-                        }
-                        pendingExportId = stagedId
-                        exporter.launch("${ref.id}.glossary.json")
-                        launched = true
-                    } finally {
-                        preparingExport = false
-                        if(!launched) {
-                            pendingExportId = null
-                            stagedId?.let { id -> withContext(NonCancellable + Dispatchers.IO) { exportFiles.finish(id, null) } }
-                        }
+
+    AppIconButton(onClick = {
+        val submittedData = terms.mapNotNull { (key, value) -> value?.let { key to it } }.toMap()
+        if(enabled && !preparingExport && pendingExportId == null) {
+            preparingExport = true
+            c.action {
+                var stagedId: String? = null
+                var launched = false
+                try {
+                    withContext(Dispatchers.IO) {
+                        val workContext = coroutineContext
+                        val bytes = appJson.encodeToString(submittedData).toByteArray(Charsets.UTF_8)
+                        stagedId = exportFiles.create(bytes) { workContext.ensureActive() }
+                    }
+                    pendingExportId = stagedId
+                    exporter.launch("${ref.id}.${if (local) "local-" else ""}glossary.json")
+                    launched = true
+                } finally {
+                    preparingExport = false
+                    if(!launched) {
+                        pendingExportId = null
+                        stagedId?.let { id -> withContext(NonCancellable + Dispatchers.IO) { exportFiles.finish(id, null) } }
                     }
                 }
             }
-        }, enabled = data != null && !preparingExport && pendingExportId == null) {
-            Icon(Icons.Outlined.IosShare, if(preparingExport) "正在准备导出" else if(pendingExportId != null) "等待选择导出位置" else "导出 JSON")
         }
-        if(canEdit) { AppIconButton(onClick = { importer.launch() }) { Icon(Icons.Outlined.FileOpen, "导入 JSON") }; AppIconButton(onClick = { add = true }) { Icon(Icons.Outlined.Add, "添加词条") } }
-    }) { padding -> AsyncContent(ref.key, load = { if(ref.isLocal) c.store.state.value.personalGlossaries[ref.key].orEmpty() else if(ref.isWenku) c.api.get<WenkuDetail>("wenku/${ref.id}").glossary else c.api.get<WebDetail>("novel/${ref.key}").glossary }, modifier = Modifier.padding(padding)) { glossary, _ ->
-        LaunchedEffect(glossary) { if(data == null) { data = glossary; original = glossary } }
-        Column {
-            if(canEdit) DocumentPickerFallback(importer, enabled = !saving)
-            AppTextField(query, { query = it }, label = { Text("查找原文或译名") }, modifier = Modifier.fillMaxWidth().padding(20.dp), singleLine = true)
-            AppLazyColumn(Modifier.weight(1f)) {
-                if(entries.isEmpty()) item { EmptyState("暂时没有匹配词条", "术语表用于统一作品中的人名和专有名词。", Icons.Outlined.Translate) }
-                items(entries, key = { it.key }) { item -> AppListItem(headlineContent = { Text(item.key) }, supportingContent = { Text(item.value) }, trailingContent = { if(canEdit) Row { AppIconButton(onClick = { editing = item.key to item.value }) { Icon(Icons.Outlined.Edit, "编辑词条") }; AppIconButton(onClick = { data = data.orEmpty() - item.key }) { Icon(Icons.Outlined.DeleteOutline, "删除词条") } } }) }
-            }
-            if(canEdit) AppButton(onClick = { c.action("术语表已保存") { saving = true; val submittedData = data.orEmpty().toMap(); val submittedOriginal = original; try { if(ref.isLocal) c.store.update { it.copy(personalGlossaries = it.personalGlossaries + (ref.key to submittedData)) } else { val latest = if(ref.isWenku) c.api.get<WenkuDetail>("wenku/${ref.id}").glossary else c.api.get<WebDetail>("novel/${ref.key}").glossary; if(latest != submittedOriginal) throw ApiException(409, "原站术语表已被他人更新，请重新进入此页后再编辑"); c.api.put(if(ref.isWenku) "wenku/${ref.id}/glossary" else "novel/${ref.key}/glossary", submittedData) }; original = submittedData } finally { saving = false } } }, enabled = data != null && data != original && !saving, modifier = Modifier.fillMaxWidth().padding(20.dp)) { Text(if(saving) "保存中…" else if(ref.isLocal) "保存到此设备" else "保存到原站") }
-            else Text("维护术语表需要符合原站编辑权限；当前可浏览和导出。", Modifier.padding(20.dp), style = MaterialTheme.typography.bodySmall)
-        }
-    } }
-    if(add || editing != null) {
-        var source by remember(editing) { mutableStateOf(editing?.first.orEmpty()) }; var target by remember(editing) { mutableStateOf(editing?.second.orEmpty()) }
-        AppAlertDialog(onDismissRequest = { add = false; editing = null }, title = { Text(if(add) "添加词条" else "编辑词条") }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { AppTextField(source, { source = it }, label = { Text("原文") }); AppTextField(target, { target = it }, label = { Text("译名") }) } }, confirmButton = { AppTextButton(onClick = { data = (data.orEmpty() - (editing?.first ?: "")) + (source.trim() to target.trim()); add = false; editing = null }, enabled = source.isNotBlank() && target.isNotBlank()) { Text("保存词条") } }, dismissButton = { AppTextButton(onClick = { add = false; editing = null }) { Text("取消") } })
+    }, enabled = enabled && !preparingExport && pendingExportId == null) {
+        Icon(Icons.Outlined.IosShare, if(preparingExport) "正在准备导出" else if(pendingExportId != null) "等待选择导出位置" else "导出 JSON")
     }
+
 }

@@ -43,6 +43,8 @@ import cc.novelia.app.data.catalog.BookLinks
 import cc.novelia.app.data.catalog.providers
 import cc.novelia.app.data.images.CustomBookCover
 import cc.novelia.app.data.library.ReadingDestination
+import cc.novelia.app.data.library.glossaryOwner
+import cc.novelia.app.data.library.localGlossaryBooks
 import cc.novelia.app.data.library.offlineRangeLabel
 import cc.novelia.app.data.library.readingDestination
 import cc.novelia.app.data.library.resumeDestination
@@ -149,7 +151,8 @@ import kotlinx.coroutines.withContext
             DropdownMenuItem({ Text("刷新资料") }, { version++; menu = false }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) })
             if(!ref.isWenku) DropdownMenuItem({ Text("清理本书章节缓存") }, { menu = false; cacheActions.request(ref) },
                 enabled = !cacheActions.busy, leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) })
-            DropdownMenuItem({ Text("术语表") }, { c.go("glossary/${ref.key}"); menu = false }, leadingIcon = { Icon(Icons.Outlined.Translate, null) })
+            DropdownMenuItem({ Text("本地术语表") }, { c.openLocalGlossary(ref, shareCard?.title); menu = false }, leadingIcon = { Icon(Icons.Outlined.Bookmarks, null) })
+            DropdownMenuItem({ Text("原站术语表") }, { c.go("glossary/${ref.key}"); menu = false }, leadingIcon = { Icon(Icons.Outlined.Translate, null) })
             BookCoverMenuItems(coverActions) { menu = false }
             DropdownMenuItem({ Text("编辑书籍信息") }, { c.requireLogin { c.go("edit/${ref.key}") }; menu = false }, leadingIcon = { Icon(Icons.Outlined.Edit, null) })
             DropdownMenuItem({ Text("在原站打开") }, { c.external(ref.url); menu = false }, leadingIcon = { Icon(Icons.Outlined.OpenInNew, null) })
@@ -356,7 +359,16 @@ import kotlinx.coroutines.withContext
                         }
                         destination?.let { Text(it.title, Modifier.padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium) }
                     }
-                    item { MenuRow("本地术语表", "维护此文件的专有名词", Icons.Outlined.Translate, { c.go("glossary/${ref.key}") }) }
+                    val owner = state.glossaryOwner(ref)
+                    item { MenuRow("本地术语表", "管理本书的专有名词", Icons.Outlined.Bookmarks, {
+                        c.openLocalGlossary(owner, book.title.takeIf { owner == ref })
+                    }) }
+                    if (owner.isOnline) item {
+                        if (ref in state.localGlossaryBooks()) MenuRow("此文件的本地术语表", book.title, Icons.Outlined.Bookmarks, {
+                            c.openLocalGlossary(ref, book.title)
+                        })
+                        MenuRow("原站术语表", "查看来源作品的术语表", Icons.Outlined.Translate, { c.go("glossary/${owner.key}") })
+                    }
                 } else TocPanel(c, ref, toc, current,
                     locateChapter = navigationChapterId(readingOrder, toc, locateChapter) ?: locateChapter, onLocated = onLocated,
                     onContinue = { destination?.let { onRead(it.chapterId, null) } },

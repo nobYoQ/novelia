@@ -12,6 +12,18 @@ import org.junit.Test
 class ProfileSecondaryNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun personalGlossaryOpensTheDirectoryFromInsideFileTools() {
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("我的").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("我的").performClick()
+        compose.onNodeWithTag("profile-list").performScrollToNode(hasTestTag("profile-tools"))
+        compose.onNodeWithTag("profile-tools").performClick()
+        compose.onNodeWithText("个人术语表").performClick()
+        compose.onNodeWithText("本地术语表").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("文件工具").assertIsDisplayed()
+        compose.onNodeWithText("EPUB 转 TXT").assertIsDisplayed()
+    }
+
     @Test fun secondaryPagesKeepTheirActionsAndBothSyncEntrancesShareOnePage() {
         compose.waitUntil(15_000) { compose.onAllNodesWithText("我的").fetchSemanticsNodes().isNotEmpty() }
         val app = compose.activity.application as NoveliaApplication

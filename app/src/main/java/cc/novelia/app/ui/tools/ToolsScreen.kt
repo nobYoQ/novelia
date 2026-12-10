@@ -61,7 +61,7 @@ import cc.novelia.app.files.exporting.PendingExportFiles
     }
     ProfileDetailScreen("文件工具", c::back) { padding -> AppScrollColumn(modifier = Modifier.padding(padding).fillMaxSize(),
         contentModifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProfileMenuRow("个人术语表", "保存在此设备，可导入与导出 JSON", Icons.Outlined.Translate, { c.go("glossary/local/personal") })
+        ProfileMenuRow("个人术语表", "查看设备上保存的所有术语表", Icons.Outlined.Translate, { c.go("local-glossaries") })
         val previousText = libraryState.drafts["tool:local-ocr"].orEmpty()
         if (previousText.isNotBlank()) AppTextButton(onClick = {
             tool = 2; input = previousText; output = ""; resultBytes = null; error = null

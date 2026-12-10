@@ -40,6 +40,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.library.moveShelfBooks
+import cc.novelia.app.data.library.glossaryOwner
+import cc.novelia.app.ui.book.openLocalGlossary
 import cc.novelia.app.data.library.CUSTOM_SHELF_SORT
 import cc.novelia.app.data.library.withShelfSort
 import cc.novelia.app.data.library.withShelfBookMoved
@@ -566,7 +568,10 @@ import kotlinx.coroutines.withContext
         if(saved.book.ref.isWenku && state.books.any { it.parentWenkuKey == saved.book.ref.key }) WenkuSiteOrderActions(c, saved.book.ref.key)
         if(saved.book.ref.isLocal) MenuRow(if(parent == null) "挂载到文库或总集" else "更换或取消挂载", parent?.let { "当前挂载：${it.book.title}" } ?: "将本书添加为分卷", Icons.Outlined.DriveFileMove, { selected = null; volumeParentPicker = saved })
         if(saved.book.ref.isLocal) MenuRow("重命名", "修改本地小说或分卷名称", Icons.Outlined.Edit, { selected = null; renamingDocument = saved })
-        if(saved.book.ref.isLocal) MenuRow("本地术语表", "维护此文件的专有名词", Icons.Outlined.Translate, { selected = null; c.go("glossary/${saved.book.ref.key}") })
+        if(saved.book.ref.isLocal) MenuRow("本地术语表", "管理本书的专有名词", Icons.Outlined.Translate, {
+            selected = null
+            c.openLocalGlossary(state.glossaryOwner(saved.book.ref))
+        })
         if(saved.book.ref.isLocal) MenuRow("导出原文件", "保留原格式；原件缺失时导出正文 TXT", Icons.Outlined.IosShare, { c.action {
             val export = withContext(Dispatchers.IO) { prepareLocalBookExport(c.store, saved.book.ref.id) }
             localExportId = saved.book.ref.id

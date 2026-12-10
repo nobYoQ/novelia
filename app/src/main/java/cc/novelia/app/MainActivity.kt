@@ -53,6 +53,7 @@ import cc.novelia.app.ui.book.BookScreen
 import cc.novelia.app.ui.book.localSeriesEditorDestination
 import cc.novelia.app.ui.book.EditBookScreen
 import cc.novelia.app.ui.book.GlossaryScreen
+import cc.novelia.app.ui.book.LocalGlossaryDirectory
 import cc.novelia.app.ui.book.WenkuEditorScreen
 import cc.novelia.app.ui.community.ArticleScreen
 import cc.novelia.app.ui.community.CommunityScreen
@@ -386,6 +387,9 @@ class MainActivity : ComponentActivity() {
                             composable("history") { HistoryScreen(controller) }
                             composable("reading-stats?book={book}") { ReadingStatisticsScreen(controller, it.arguments?.getString("book")) }
                             composable("glossary/{provider}/{id}") { GlossaryScreen(controller, BookRef(it.arguments!!.getString("provider")!!, it.arguments!!.getString("id")!!)) }
+                            composable("local-glossaries") { LocalGlossaryDirectory(controller) }
+                            composable("local-glossary/{provider}/{id}") { GlossaryScreen(controller, BookRef(it.arguments!!.getString("provider")!!, it.arguments!!.getString("id")!!),
+                                local = true, bookTitle = it.savedStateHandle["localGlossaryTitle"]) }
                             composable("edit/{provider}/{id}") { EditBookScreen(controller, BookRef(it.arguments!!.getString("provider")!!, it.arguments!!.getString("id")!!)) }
                             composable("about") { AboutScreen(controller) }
                             composable("licenses") { OpenSourceLicensesScreen(controller::back) }
