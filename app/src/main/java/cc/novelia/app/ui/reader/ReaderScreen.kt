@@ -68,6 +68,8 @@ import cc.novelia.app.data.catalog.providers
 import cc.novelia.app.data.chapters.ChapterOffline
 import cc.novelia.app.data.chapters.chapterFreshness
 import cc.novelia.app.data.library.nextMountedVolume
+import cc.novelia.app.data.library.glossaryOwner
+import cc.novelia.app.data.library.glossaryTitle
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.EpubLinkTarget
 import cc.novelia.app.data.model.Note
@@ -96,6 +98,7 @@ import cc.novelia.app.ui.theme.LocalReducedMotion
 import cc.novelia.app.ui.theme.LocalScreenPageButtons
 import cc.novelia.app.ui.theme.ReaderPageTheme
 import cc.novelia.app.ui.theme.ReaderAnnotationTheme
+import cc.novelia.app.ui.theme.AnnotationPanelTheme
 import cc.novelia.app.ui.theme.activityOrNull
 import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.readerColors
@@ -487,6 +490,31 @@ import kotlinx.serialization.encodeToString
         }
         var bodySelection by rememberSaveable(selectionDocument, saver = spanSaver) { mutableStateOf<BodySpan?>(null) }
         var spanPanel by rememberSaveable(selectionDocument) { mutableStateOf(false) }
+        var termIndex by rememberSaveable(ref, chapterId) { mutableStateOf<Int?>(null) }
+        var termTarget by rememberSaveable(ref, chapterId) { mutableStateOf("") }
+        fun tableOwner(raw: GlossaryPassage) = if (raw.identifiedOriginal) local.glossaryOwner(ref) else ref
+        fun tableTitle(owner: BookRef) = if (owner == ref && bookTitle.isNotBlank()) bookTitle else local.glossaryTitle(owner)
+        fun endTermSelection() {
+            selectedIndex = null
+            bodySelection = null
+            spanPanel = false
+            termIndex = null
+        }
+        fun collectTerm(span: BodySpan) {
+            val pick = span.pieces.singleOrNull() ?: return
+            val raw = glossaryPassage(chapter, pick.paragraph.index)
+            if (raw == null) { c.message("此段没有可核对的原文"); return }
+            val original = annotationSource(pick.paragraph.parts[pick.part]) == "original"
+            // 个人替换和原译对照均可能改变字符位置，只有显示文本吻合时才预填原词。
+            val source = pick.quote.trim()
+            if (original && pick.text == raw.text.trim() && source.isNotEmpty() && source.none(Char::isISOControl)) {
+                val owner = tableOwner(raw)
+                c.addReaderTerm(owner, tableTitle(owner), source, null, ::endTermSelection)
+                return
+            }
+            termTarget = if (!original && pick.quote.lineSequence().count() == 1) pick.quote else ""
+            termIndex = pick.paragraph.index
+        }
         var bookNotesOpen by rememberSaveable { mutableStateOf(false) }
         fun finishSelection() {
             bodySelection = null
@@ -1349,13 +1377,6 @@ import kotlinx.serialization.encodeToString
             bodySelection?.takeIf { !spanPanel && selectionGeometry.drag == null }?.let { span ->
                 val candidate = remember(span, chapterNotes, local.lastNoteColor) { noteFor(span) }
                 val existing = chapterNotes.firstOrNull { it.id == candidate.id }
-                fun extend(direction: Int) {
-                    val grown = selectionDocument.extend(span, direction) { c.message(it) } ?: return
-                    bodySelection = grown
-                    scope.launch { revealSelectionFocus(grown) }
-                }
-                val previous = selectionDocument.next(span, -1) != null
-                val next = selectionDocument.next(span, 1) != null
                 val fragments = selectionGeometry.nodes.mapNotNull { it.fragment }
                 if (fragments.isNotEmpty()) {
                     ReaderAnnotationTheme(colors) {
@@ -1365,9 +1386,9 @@ import kotlinx.serialization.encodeToString
                             onSaveText = { saveAnnotation(candidate, it) },
                             onDelete = { existing?.let(::deleteNote); finishSelection() },
                             onCompare = { spanPanel = true }, onClose = ::finishSelection,
-                            onExtend = ::extend, previous = previous, next = next,
+                            onGlossary = { collectTerm(span) },
                             modifier = Modifier.matchParentSize().windowInsetsPadding(bodyInsets).imePadding()
-                                .padding(bottom = persistentBottomHeight).padding(8.dp))
+                                .padding(bottom = persistentBottomHeight).padding(horizontal = 4.dp, vertical = 8.dp))
                     }
                 }
             }
@@ -1503,7 +1524,7 @@ import kotlinx.serialization.encodeToString
             }
             ReaderShareParagraphs(choices, start, onDismiss = { multiQuote = null }, onPreview = { previewExcerpt(it) })
         }
-        MaterialTheme(colorScheme = appColors) {
+        AnnotationPanelTheme(appColors) {
         if (bookNotesOpen) {
             val here = paragraphs.getOrNull(firstParagraph)
             val partial = remember(chapterNotes, allVersions, coordinates) {
@@ -1547,6 +1568,7 @@ import kotlinx.serialization.encodeToString
             }
             ReaderParagraphSheet(paragraph, versions, panelNotes, onDismiss = ::closePanel,
                 onCopy = ::copyExcerpt, onShare = c::share, onLookup = { lookupReaderText(context, it, c::message) },
+                onGlossary = ::collectTerm,
                 onShareCard = { previewExcerpt(it.quote, it) },
                 onShareMultiple = { start -> closePanel(); multiQuote = start },
                 onShareNoteCard = { bookmark ->
@@ -1582,6 +1604,14 @@ import kotlinx.serialization.encodeToString
                         if (part >= 0) scope.launch { revealMatch(ReadingTextMatch(index, part, 0, 1), false) }
                     }
                 })
+        }
+        termIndex?.let { index ->
+            val raw = remember(chapter, index) { glossaryPassage(chapter, index) }
+            if (raw != null) {
+                val owner = tableOwner(raw)
+                ReaderGlossaryDialog(c, owner, tableTitle(owner), raw, termTarget,
+                    onDismiss = { termIndex = null }, onAdded = ::endTermSelection)
+            }
         }
         note?.let { bookmark -> NoteEditorDialog(bookmark, { note = null }) { text ->
             c.store.update { state ->

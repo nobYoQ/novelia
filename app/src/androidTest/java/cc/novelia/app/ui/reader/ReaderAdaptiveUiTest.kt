@@ -20,6 +20,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.platform.app.InstrumentationRegistry
 import cc.novelia.app.NoveliaApplication
+import cc.novelia.app.data.library.localGlossary
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.EpubLinkTarget
 import cc.novelia.app.data.model.EpubNavigationEntry
@@ -693,7 +694,7 @@ class ReaderAdaptiveUiTest {
             // 起点手柄贴在正文左沿；拖动时保持按下位置与文字边界的偏移。
             val advance = layout.getBoundingBox(2).left - layout.getBoundingBox(0).left
             body.performTouchInput { swipe(tip(0, true), tip(0, true) + Offset(advance, 0f)) }
-            compose.onNodeWithText("划线").performClick()
+            compose.onNodeWithContentDescription("划线").performClick()
             compose.runOnIdle { assertEquals(passage.substring(2, end), app.store.state.value.notes.single { it.key == ref.key }.quote) }
         }
     }
@@ -717,7 +718,7 @@ class ReaderAdaptiveUiTest {
         try {
             compose.waitUntil(8_000) { compose.onAllNodesWithText("甲").fetchSemanticsNodes().isEmpty() }
         } finally { page.performTouchInput { up() } }
-        compose.onNodeWithText("划线").performClick()
+        compose.onNodeWithContentDescription("划线").performClick()
         compose.runOnIdle {
             val mark = app.store.state.value.notes.single { it.key == ref.key }
             assertEquals(0, mark.paragraph)
@@ -752,11 +753,15 @@ class ReaderAdaptiveUiTest {
                     Offset(b.getBoundingBox(4).right + knob, dy.toPx() + b.getLineBottom(0) - knob))
             }
         } else {
+            compose.onNodeWithText("延伸到下一段").assertDoesNotExist()
+            compose.onNodeWithContentDescription("对照").performClick()
             compose.onNodeWithText("延伸到下一段").performClick()
             compose.onNodeWithText("延伸到下一段").performClick()
+            compose.onNodeWithText("返回正文").performClick()
         }
         compose.onNodeWithText("已选 3 段").assertIsDisplayed()
-        compose.onNodeWithText("对照").performClick()
+        compose.onNodeWithContentDescription("加入本地术语表").assertDoesNotExist()
+        compose.onNodeWithContentDescription("对照").performClick()
         compose.onNodeWithTag("reader-selection-text").assertTextContains("middle line", substring = true)
         compose.onNodeWithText("写批注").performClick()
         compose.onNodeWithText("笔记内容").performTextInput("三段共用")
@@ -769,8 +774,40 @@ class ReaderAdaptiveUiTest {
         compose.onNodeWithContentDescription("取消选文").performClick()
         middle.performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
         compose.onNodeWithText("三段共用").assertIsDisplayed()
-        compose.onNodeWithText("删除").performClick()
+        compose.onNodeWithContentDescription("删除批注").performClick()
         compose.runOnIdle { assertTrue(app.store.state.value.notes.none { it.id == note.id }) }
+    }
+
+    @Test fun narrowEInkCalloutAddsOriginalDirectlyToTheBookTable() = withReader(300.dp, eInk = true, reducedMotion = false,
+        initialSettings = ReaderSettings(paginationMode = "scroll", indentSize = 0, eInkMode = true, tapPageTurn = false),
+        document = LocalDocument("eink-term", "批注测试", "txt", listOf(LocalChapter("first", "第一章",
+            listOf("第一段", "第二段", "第三段", "alpha beta gamma", "第五段"))))) { app, ref, resize ->
+        val body = compose.onNodeWithText("alpha beta gamma", substring = true)
+        body.performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
+        val labels = listOf("划线颜色", "划线", "写批注", "对照", "加入本地术语表", "取消选文")
+        val buttons = labels.map { label ->
+            val button = compose.onNodeWithContentDescription(label, substring = label == "划线颜色")
+            button.assertIsDisplayed().assertHasClickAction().assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
+            button.getUnclippedBoundsInRoot()
+        }
+        saveTestScreenshot("reader-eink-glossary-callout.png")
+        assertTrue("300 dp 宽时六个图标应排成一行：$buttons", buttons.zipWithNext().all { (left, right) -> left.right <= right.left && left.top == right.top })
+        compose.onNodeWithText("加入本地术语表").assertDoesNotExist()
+        compose.onNodeWithText("延伸到上一段").assertDoesNotExist()
+        compose.onNodeWithText("延伸到下一段").assertDoesNotExist()
+        compose.runOnIdle { resize(260.dp) }
+        val addTerm = compose.onNodeWithContentDescription("加入本地术语表")
+        val topRow = compose.onNodeWithContentDescription("写批注").getUnclippedBoundsInRoot()
+        val bottomRow = addTerm.assertIsDisplayed().assertTouchWidthIsEqualTo(48.dp).getUnclippedBoundsInRoot()
+        assertTrue(bottomRow.top >= topRow.bottom)
+        addTerm.performTouchInput { longClick() }
+        compose.onNodeWithText("加入本地术语表").assertIsDisplayed()
+        assertTrue(app.store.state.value.localGlossary(ref).isEmpty())
+        addTerm.performClick()
+        compose.waitUntil(10_000) { "alpha" in app.store.state.value.localGlossary(ref) }
+        compose.onNodeWithTag("reader-annotation-callout").assertDoesNotExist()
+        assertEquals("", app.store.state.value.localGlossary(ref).getValue("alpha").translation)
+        assertTrue(app.store.state.value.notes.none { it.key == ref.key })
     }
 
     private fun checkBodyMark(mode: String) = withReader(390.dp, initialSettings = ReaderSettings(
@@ -802,7 +839,7 @@ class ReaderAdaptiveUiTest {
         }
         compose.onNodeWithContentDescription("划线颜色", substring = true).performClick()
         compose.onNodeWithText("蓝色").performClick()
-        compose.onNodeWithText("划线").performClick()
+        compose.onNodeWithContentDescription("划线").performClick()
         val saved = compose.runOnIdle { app.store.state.value.notes.single { it.key == ref.key } }
         assertEquals(if (mode == "scroll") "alpha beta" else "alpha", saved.quote)
         assertEquals(cc.novelia.app.data.model.NoteColor.Blue, saved.markColor)
@@ -813,7 +850,7 @@ class ReaderAdaptiveUiTest {
         pressWord()
         compose.onNodeWithContentDescription("划线颜色，蓝色").performClick()
         compose.onNodeWithText("玫红").performClick()
-        compose.onNodeWithText("写批注").performClick()
+        compose.onNodeWithContentDescription("写批注").performClick()
         compose.onNodeWithText("笔记内容").performTextInput("回读")
         compose.onNodeWithText("保存笔记").performClick()
         compose.runOnIdle {

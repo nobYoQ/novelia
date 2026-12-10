@@ -3,9 +3,8 @@ package cc.novelia.app.ui.reader
 import cc.novelia.app.ui.notes.NoteColorDot
 import cc.novelia.app.ui.notes.NoteColorMenu
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import cc.novelia.app.ui.components.base.appHorizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +21,8 @@ import cc.novelia.app.data.model.Note
 import cc.novelia.app.data.model.NoteColor
 import cc.novelia.app.data.model.TocItem
 import cc.novelia.app.ui.components.base.AppIconButton
+import cc.novelia.app.ui.components.base.AppDropdownMenu
+import cc.novelia.app.ui.components.base.AppLazyColumn
 import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.components.base.AppTextButton
 
@@ -55,15 +56,16 @@ import cc.novelia.app.ui.components.base.AppTextButton
             Icon(if (bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null)
             Text(if (bookmarked) "已保存当前位置" else "添加当前位置书签")
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        Row(Modifier.appHorizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(chapterOnly, { chapterOnly = !chapterOnly }, label = { Text("仅本章") })
-            FilterChip(bookmarksOnly, { bookmarksOnly = !bookmarksOnly }, label = { Text("只看书签") })
+            val static = cc.novelia.app.ui.theme.appReducedMotion()
+            key(static && chapterOnly) { FilterChip(chapterOnly, { chapterOnly = !chapterOnly }, label = { Text("仅本章") }) }
+            key(static && bookmarksOnly) { FilterChip(bookmarksOnly, { bookmarksOnly = !bookmarksOnly }, label = { Text("只看书签") }) }
             NoteColorMenu(color, { color = it }, filter = true)
         }
         if (records.isEmpty()) Text(if (notes.isEmpty()) "本书还没有书签或批注" else "当前筛选下没有记录",
             Modifier.padding(20.dp), style = MaterialTheme.typography.bodyMedium)
-        LazyColumn(state = list, modifier = Modifier.fillMaxWidth().weight(1f)) {
+        AppLazyColumn(state = list, modifier = Modifier.fillMaxWidth().weight(1f)) {
             items(records, key = Note::id) { note ->
                 var more by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().clickable { onOpen(note) }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
@@ -82,7 +84,7 @@ import cc.novelia.app.ui.components.base.AppTextButton
                     }
                     Box {
                         AppIconButton({ more = true }) { Icon(Icons.Outlined.MoreVert, "记录操作") }
-                        DropdownMenu(more, { more = false }) {
+                        AppDropdownMenu(more, { more = false }) {
                             DropdownMenuItem(text = { Text("编辑笔记") }, onClick = { more = false; onEdit(note) })
                             DropdownMenuItem(text = { Text("删除") }, onClick = { more = false; onDelete(note) })
                         }

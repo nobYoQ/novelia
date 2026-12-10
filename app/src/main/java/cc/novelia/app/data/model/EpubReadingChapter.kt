@@ -15,7 +15,7 @@ internal fun LocalDocument.readingChapter(id: String, read: (String) -> LocalCha
     while (end < chapters.size && epubContinuations[chapters[end].id] == startId) end++
     val previous = chapters.getOrNull(first - 1)?.id?.let { epubContinuations[it] ?: it }
     val next = chapters.getOrNull(end)?.id
-    if (end == first + 1) return read(startId).toReaderChapter(name, previous, next)
+    if (end == first + 1) return read(startId).toReaderChapter(name, previous, next).copy(originalDownload = downloadMode == "jp")
 
     val parts = mutableListOf<EpubReadingPart>()
     val paragraphs = mutableListOf<String>()
@@ -45,6 +45,6 @@ internal fun LocalDocument.readingChapter(id: String, read: (String) -> LocalCha
         for ((index, text) in content.imageDescriptions) descriptions[start + index] = text
     }
     return Chapter(titleJp = chapters[first].title, titleZh = chapters[first].title, novelTitleJp = name, novelTitleZh = name,
-        prevId = previous, nextId = next, paragraphs = paragraphs, epubParts = parts,
+        prevId = previous, nextId = next, paragraphs = paragraphs, epubParts = parts, originalDownload = downloadMode == "jp",
         localContent = LocalReadingContent(groups, secondary, inline, notes, links, parts.first().anchors, descriptions, languages))
 }

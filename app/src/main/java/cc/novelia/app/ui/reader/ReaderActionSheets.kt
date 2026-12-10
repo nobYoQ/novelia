@@ -68,6 +68,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
     onResume: ((BodySpan) -> Unit)? = null,
     markColor: NoteColor = NoteColor.Amber,
     onColor: ((NoteColor, Note?) -> Unit)? = null,
+    onGlossary: ((BodySpan) -> Unit)? = null,
 ) {
     val paragraphs = versions.orEmpty()
     val multiple = paragraphs.size > 1
@@ -111,12 +112,14 @@ import cc.novelia.app.ui.theme.monochromeBorder
                 AppIconButton({ setExpanded(!expanded) }) { ReaderSheetExpandIcon(expanded) }
                 AppIconButton(onDismiss) { Icon(Icons.Outlined.Close, "继续阅读") }
             }
-            PrimaryTabRow(selectedTabIndex = if (showRecords) 1 else 0, modifier = Modifier.fillMaxWidth(),
-                containerColor = Color.Transparent) {
-                Tab(!showRecords, { showRecords = false }, selectedContentColor = colors.primary,
-                    unselectedContentColor = colors.onSurfaceVariant, text = { Text("选文与对照") })
-                Tab(showRecords, { showRecords = true }, selectedContentColor = colors.primary,
-                    unselectedContentColor = colors.onSurfaceVariant, text = { Text(if (multiple) "选段记录" else "本段记录") })
+            key(appReducedMotion() && showRecords) {
+                PrimaryTabRow(selectedTabIndex = if (showRecords) 1 else 0, modifier = Modifier.fillMaxWidth(),
+                    containerColor = Color.Transparent) {
+                    Tab(!showRecords, { showRecords = false }, selectedContentColor = colors.primary,
+                        unselectedContentColor = colors.onSurfaceVariant, text = { Text("选文与对照") })
+                    Tab(showRecords, { showRecords = true }, selectedContentColor = colors.primary,
+                        unselectedContentColor = colors.onSurfaceVariant, text = { Text(if (multiple) "选段记录" else "本段记录") })
+                }
             }
             if (versions == null || version == null || passage == null) {
                 Text(if (versions == null) "正在整理原文与译文…" else "没有可选文字", Modifier.padding(16.dp))
@@ -213,8 +216,11 @@ import cc.novelia.app.ui.theme.monochromeBorder
             }) {
                 if (selection != null && document != null) {
                     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        SpanExtensionButtons(document.next(selection, -1) != null, document.next(selection, 1) != null) { direction ->
-                            document.extend(selection, direction, onLimit)?.let(onScopeChange)
+                        Row {
+                            AppTextButton({ document.extend(selection, -1, onLimit)?.let(onScopeChange) },
+                                enabled = document.next(selection, -1) != null) { Text("延伸到上一段") }
+                            AppTextButton({ document.extend(selection, 1, onLimit)?.let(onScopeChange) },
+                                enabled = document.next(selection, 1) != null) { Text("延伸到下一段") }
                         }
                         if (onResume != null) AppTextButton({ onResume(selection) }) { Text("返回正文") }
                     }
@@ -254,16 +260,21 @@ import cc.novelia.app.ui.theme.monochromeBorder
                         expandVertically(tween(AppMotion.Standard), expandFrom = Alignment.Top) + fadeIn(tween(AppMotion.Quick)),
                     exit = ExitTransition.None) {
                     if (selection == null) return@AnimatedVisibility
-                    ParagraphActions("选文工具", buildList {
-                        add(ParagraphAction("复制选文", Icons.Outlined.ContentCopy) { onCopy(quote) })
-                        add(ParagraphAction("查词翻译", Icons.Outlined.Translate, quote.length <= 2000) { onLookup(quote) })
-                        if (onSpeak != null) add(ParagraphAction("朗读选文", Icons.AutoMirrored.Outlined.VolumeUp, canAnnotate) {
-                            onSpeak(selection)
+                    Column {
+                        ParagraphActions("选文工具", buildList {
+                            add(ParagraphAction("复制选文", Icons.Outlined.ContentCopy) { onCopy(quote) })
+                            add(ParagraphAction("查词翻译", Icons.Outlined.Translate, quote.length <= 2000) { onLookup(quote) })
+                            if (onSpeak != null) add(ParagraphAction("朗读选文", Icons.AutoMirrored.Outlined.VolumeUp, canAnnotate) { onSpeak(selection) })
+                            if (onReplace != null) add(ParagraphAction("替换选文", Icons.Outlined.FindReplace) {
+                                if (selection.pieces.size == 1) onReplace(quote) else choosingReplacement = true
+                            })
                         })
-                        if (onReplace != null) add(ParagraphAction("替换选文", Icons.Outlined.FindReplace) {
-                            if (selection.pieces.size == 1) onReplace(quote) else choosingReplacement = true
-                        })
-                    })
+                        if (onGlossary != null && selection.pieces.size == 1) {
+                            AppTextButton({ onGlossary(selection) }, Modifier.fillMaxWidth()) {
+                                ToolLabel("加入本地术语表", Icons.Outlined.LibraryAdd, true)
+                            }
+                        }
+                    }
                 }
             }
             HorizontalDivider(color = colors.outlineVariant)
@@ -307,7 +318,8 @@ private val passageRangesSaver = mapSaver(
     val colors = MaterialTheme.colorScheme
     FlowRow(modifier.selectableGroup().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        options.entries.forEachIndexed { index, (version, label) ->
+        val static = appReducedMotion()
+        options.entries.forEachIndexed { index, (version, label) -> key(static && selected == version) {
             FilterChip(selected == version, { onSelect(version) }, modifier = Modifier.testTag("reader-version-$index"),
                 label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                 leadingIcon = if (selected == version && options.size > 1) {
@@ -316,7 +328,7 @@ private val passageRangesSaver = mapSaver(
                 shape = appControlShape(DefaultShapes.large), border = null,
                 colors = FilterChipDefaults.filterChipColors(labelColor = colors.onSurfaceVariant,
                     selectedContainerColor = colors.secondaryContainer, selectedLabelColor = colors.onSecondaryContainer))
-        }
+        } }
     }
 }
 

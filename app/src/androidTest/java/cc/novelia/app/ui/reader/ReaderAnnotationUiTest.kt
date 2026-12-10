@@ -2,6 +2,7 @@ package cc.novelia.app.ui.reader
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -51,6 +52,34 @@ class ReaderAnnotationUiTest {
     @Test fun backgroundTapClearsSelectionInBottomSheet() = checkBackgroundTap(reducedMotion = false)
 
     @Test fun backgroundTapClearsSelectionInReducedMotionDialog() = checkBackgroundTap(reducedMotion = true)
+
+    @Test fun eInkExpansionAndTabSelectionReachTheirFinalFrameImmediately() {
+        val paragraph = ReadingParagraph(0, listOf(TextPart("段落原文", "日文")))
+        compose.setContent {
+            NoveliaTheme("light", eInk = true, reducedMotion = false) {
+                cc.novelia.app.ui.theme.AnnotationPanelTheme(androidx.compose.material3.MaterialTheme.colorScheme) {
+                    ReaderParagraphSheet(paragraph, listOf(paragraph), emptyList(), {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
+                }
+            }
+        }
+        val panel = compose.onNodeWithTag("reader-paragraph-sheet")
+        val before = panel.getUnclippedBoundsInRoot()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithContentDescription("展开面板").performClick()
+            compose.mainClock.advanceTimeByFrame()
+            val expanded = panel.getUnclippedBoundsInRoot()
+            assertTrue(expanded.bottom - expanded.top > before.bottom - before.top)
+            compose.onNodeWithText("本段记录").performClick()
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNodeWithText("本段暂无书签与批注").assertIsDisplayed()
+            val first = panel.captureToImage()
+            compose.mainClock.advanceTimeBy(320)
+            assertEquals(expanded, panel.getUnclippedBoundsInRoot())
+            assertTrue("电子纸模式切换标签后应直接显示最终画面",
+                first.asAndroidBitmap().sameAs(panel.captureToImage().asAndroidBitmap()))
+        } finally { compose.mainClock.autoAdvance = true }
+    }
 
     @Test fun selectionToolsExpandAboveTheStationaryShareBar() {
         org.junit.Assume.assumeTrue(android.animation.ValueAnimator.areAnimatorsEnabled())

@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.NoteColor
 import cc.novelia.app.ui.components.base.AppIconButton
+import cc.novelia.app.ui.components.base.AppDropdownMenu
 import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.theme.LocalEInkMode
@@ -40,10 +41,10 @@ internal fun NoteColor.ink(foreground: Color, monochrome: Boolean): Color {
     var open by remember { mutableStateOf(false) }
     Box {
         if (filter) AppTextButton({ open = true }) { Text(color?.label ?: "全部颜色") }
-        else AppIconButton({ open = true }, modifier = Modifier.semantics { contentDescription = "划线颜色，" + color?.label.orEmpty() }) {
+        else AppIconButton({ open = true }, modifier = Modifier.size(48.dp).semantics { contentDescription = "划线颜色，" + color?.label.orEmpty() }) {
             NoteColorDot(color ?: NoteColor.Amber)
         }
-        DropdownMenu(open, { open = false }) {
+        AppDropdownMenu(open, { open = false }) {
             if (filter) DropdownMenuItem(text = { Text("全部颜色") }, onClick = { onPick(null); open = false })
             NoteColor.entries.forEach { item ->
                 DropdownMenuItem(text = { Text(item.label) }, leadingIcon = { NoteColorDot(item) },

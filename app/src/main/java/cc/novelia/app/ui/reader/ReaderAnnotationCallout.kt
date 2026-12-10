@@ -1,15 +1,21 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package cc.novelia.app.ui.reader
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BasicTooltipBox
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberBasicTooltipState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.FormatUnderlined
+import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,6 +26,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -33,21 +40,18 @@ import cc.novelia.app.ui.components.base.AppIconButton
 import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.AppTextField
+import cc.novelia.app.ui.components.base.appVerticalScroll
 import cc.novelia.app.ui.notes.NoteColorMenu
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-@Composable internal fun SpanExtensionButtons(previous: Boolean, next: Boolean, extend: (Int) -> Unit) {
-    Row(horizontalArrangement = Arrangement.Center) {
-        AppTextButton({ extend(-1) }, enabled = previous) { Text("延伸到上一段") }
-        AppTextButton({ extend(1) }, enabled = next) { Text("延伸到下一段") }
-    }
-}
+private val ActionSize = 48.dp
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun ReaderAnnotationCallout(selection: BodySpan, fragments: List<SelectionFragment>, note: Note?, color: NoteColor,
     onColor: (NoteColor) -> Unit, onUnderline: () -> Unit, onSaveText: (String) -> Unit,
-    onDelete: () -> Unit, onCompare: () -> Unit, onClose: () -> Unit, onExtend: (Int) -> Unit,
-    previous: Boolean, next: Boolean, modifier: Modifier = Modifier) {
+    onDelete: () -> Unit, onCompare: () -> Unit, onClose: () -> Unit,
+    modifier: Modifier = Modifier, onGlossary: (() -> Unit)? = null) {
     var draft by rememberSaveable(selection.first.paragraph.index, selection.first.start, selection.last.paragraph.index, selection.last.end) { mutableStateOf<String?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
     fun finishEditing() { draft = null; keyboard?.hide() }
@@ -57,10 +61,12 @@ import kotlin.math.roundToInt
         if (draft != null) Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { keyboard?.hide() } })
         var origin by remember { mutableStateOf(Offset.Zero) }
         Layout(modifier = Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }, content = {
-            Surface(Modifier.widthIn(max = 360.dp).testTag("reader-annotation-callout"),
+            Surface(Modifier.widthIn(max = 296.dp).testTag("reader-annotation-callout"),
                 shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shadowElevation = 3.dp) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = if (cc.novelia.app.ui.theme.LocalEInkMode.current) 0.dp else 3.dp) {
+                Column(Modifier.appVerticalScroll(rememberScrollState()).padding(horizontal = 2.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
                     if (draft != null) {
                         val focus = remember { FocusRequester() }
                         AppTextField(draft.orEmpty(), { draft = it }, Modifier.width(292.dp).focusRequester(focus),
@@ -76,22 +82,31 @@ import kotlin.math.roundToInt
                         else if (selection.pieces.size > 1) Text("已选 ${selection.pieces.size} 段", style = MaterialTheme.typography.labelMedium)
                         if (note != null && note.text.isNotBlank()) {
                             Text(note.text, Modifier.widthIn(max = 320.dp).heightIn(max = 120.dp)
-                                .verticalScroll(rememberScrollState()).clickable(onClickLabel = "编辑批注") { draft = note.text }
+                                .appVerticalScroll(rememberScrollState()).clickable(onClickLabel = "编辑批注") { draft = note.text }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                                 style = MaterialTheme.typography.bodyMedium)
-                            HorizontalDivider(Modifier.width(248.dp))
+                            HorizontalDivider()
                         }
-                        FlowRow(horizontalArrangement = Arrangement.Center) {
-                            NoteColorMenu(color, { it?.let(onColor) })
-                            if (note == null) AppTextButton(onUnderline, enabled = selection.length <= 100_000) { Text("划线") }
-                            else AppTextButton(onDelete) { Text("删除") }
-                            AppTextButton({ draft = note?.text.orEmpty() }, enabled = selection.length <= 100_000) {
-                                Text(if (note?.text.isNullOrBlank()) "写批注" else "编辑")
+                        val addTerm = onGlossary?.takeIf { selection.pieces.size == 1 }
+                        BoxWithConstraints {
+                            val count = if (addTerm == null) 5 else 6
+                            FlowRow(maxItemsInEachRow = if (maxWidth >= ActionSize * count) count else 3,
+                                horizontalArrangement = Arrangement.Center) {
+                                CalloutHint("划线颜色，${color.label}") {
+                                    NoteColorMenu(color, { it?.let(onColor) })
+                                }
+                                if (note == null) {
+                                    CalloutIcon("划线", Icons.Outlined.FormatUnderlined, onUnderline, selection.length <= 100_000)
+                                } else {
+                                    CalloutIcon(if (note.text.isBlank()) "删除划线" else "删除批注", Icons.Outlined.DeleteOutline, onDelete)
+                                }
+                                CalloutIcon(if (note?.text.isNullOrBlank()) "写批注" else "编辑批注",
+                                    Icons.Outlined.EditNote, { draft = note?.text.orEmpty() }, selection.length <= 100_000)
+                                CalloutIcon("对照", Icons.AutoMirrored.Outlined.CompareArrows, onCompare)
+                                if (addTerm != null) CalloutIcon("加入本地术语表", Icons.Outlined.LibraryAdd, addTerm)
+                                CalloutIcon("取消选文", Icons.Outlined.Close, onClose)
                             }
-                            AppTextButton(onCompare) { Text("对照") }
-                            AppIconButton(onClose) { Icon(Icons.Outlined.Close, "取消选文") }
                         }
-                        if (note == null && (previous || next)) SpanExtensionButtons(previous, next, onExtend)
                     }
                 }
             }
@@ -115,6 +130,26 @@ import kotlin.math.roundToInt
             }
         }
     }
+}
+
+@Composable private fun CalloutIcon(label: String, icon: ImageVector, onClick: () -> Unit, enabled: Boolean = true) {
+    CalloutHint(label) {
+        AppIconButton(onClick, Modifier.size(ActionSize), enabled = enabled) { Icon(icon, label) }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable private fun CalloutHint(label: String, content: @Composable () -> Unit) {
+    BasicTooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = {
+            Surface(color = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shape = MaterialTheme.shapes.small) {
+                Text(label, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+            }
+        },
+        state = rememberBasicTooltipState(), focusable = false, content = content,
+    )
 }
 
 // 各候选区域都避开两个手柄的触摸范围。跨屏选文仍可利用两端之间的空间。

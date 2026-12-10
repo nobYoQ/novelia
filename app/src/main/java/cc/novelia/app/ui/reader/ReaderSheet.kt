@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -53,9 +52,8 @@ import cc.novelia.app.ui.theme.monochromeBorder
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val targetHeight = if(expanded) screenHeight * .85f else
         (screenHeight * .48f).coerceAtLeast(minCollapsedHeight.coerceAtMost(screenHeight * .72f))
-    val animatedHeight by animateDpAsState(targetHeight,
-        if(reducedMotion) snap() else spring(dampingRatio = .72f, stiffness = 280f), label = "reader panel height")
-    val sheetHeight = if(reducedMotion) targetHeight else animatedHeight
+    val sheetHeight = if (reducedMotion) targetHeight else animateDpAsState(targetHeight,
+        spring(dampingRatio = .72f, stiffness = 280f), label = "reader panel height").value
     val resizeGesture = Modifier.readerSheetResizeGesture(expanded, { expanded = it }, onDismissRequest)
     AppOverlayPresence(!reducedMotion)
     if(!reducedMotion) ModalBottomSheet(onDismissRequest = onDismissRequest, shape = appBottomSheetShape(),
@@ -75,7 +73,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { window?.setDimAmount(scrimAlpha) }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            if (scrimAlpha > 0f) Spacer(Modifier.matchParentSize().pointerInput(onDismissRequest) {
+            Spacer(Modifier.matchParentSize().pointerInput(onDismissRequest) {
                 detectTapGestures { onDismissRequest() }
             })
             Surface(Modifier.fillMaxWidth().height(sheetHeight).then(resizeGesture).testTag("reader-resizable-panel"),
@@ -120,8 +118,9 @@ import cc.novelia.app.ui.theme.monochromeBorder
 
 @Composable internal fun ReaderSheetExpandIcon(expanded: Boolean) {
     val reduced = appReducedMotion()
-    val rotation by animateFloatAsState(if(expanded) 180f else 0f,
-        if(reduced) snap() else spring(dampingRatio = .72f, stiffness = 280f), label = "reader panel arrow")
+    val target = if (expanded) 180f else 0f
+    val rotation = if (reduced) target else animateFloatAsState(target,
+        spring(dampingRatio = .72f, stiffness = 280f), label = "reader panel arrow").value
     Icon(Icons.Outlined.ExpandLess, if(expanded) "收起面板" else "展开面板",
-        Modifier.graphicsLayer { rotationZ = if(reduced) if(expanded) 180f else 0f else rotation })
+        Modifier.graphicsLayer { rotationZ = rotation })
 }

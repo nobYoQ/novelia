@@ -5,6 +5,13 @@ package cc.novelia.app.ui.components.base
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.text.input.KeyboardActionHandler
@@ -13,6 +20,7 @@ import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.*
@@ -33,6 +41,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import cc.novelia.app.ui.theme.DefaultShapes
 import cc.novelia.app.ui.theme.appControlShape
 import cc.novelia.app.ui.theme.isMonochromeTheme
+
+internal val LocalStaticFieldDecoration = staticCompositionLocalOf { false }
 
 @Composable
 internal fun appTextFieldColors(): TextFieldColors {
@@ -130,7 +140,27 @@ internal fun AppTextField(
             secure = secure, mask = if (obscurePassword) '•' else null, textOverlay = textOverlay,
             tapSelectionRanges = tapSelectionRanges,
         ) { inner, falling ->
-            TextFieldDefaults.DecorationBox(value = value.text, innerTextField = inner, enabled = enabled, singleLine = singleLine,
+            if (LocalStaticFieldDecoration.current) {
+                val fieldShape = appControlShape(shape)
+                val outline = if (focused) colors.focusedIndicatorColor else colors.unfocusedIndicatorColor
+                val fill = if (focused) colors.focusedContainerColor else colors.unfocusedContainerColor
+                Column {
+                    Row(Modifier.background(fill, fieldShape).border(1.dp, outline, fieldShape).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        leadingIcon?.invoke()
+                        Column(Modifier.weight(1f)) {
+                            if (label != null) ProvideTextStyle(MaterialTheme.typography.labelMedium, label)
+                            Box {
+                                if (value.text.isEmpty()) placeholder?.invoke()
+                                inner()
+                            }
+                        }
+                        suffix?.invoke()
+                        trailingIcon?.invoke()
+                    }
+                    if (supportingText != null) ProvideTextStyle(MaterialTheme.typography.bodySmall, supportingText)
+                }
+            } else TextFieldDefaults.DecorationBox(value = value.text, innerTextField = inner, enabled = enabled, singleLine = singleLine,
                 visualTransformation = VisualTransformation.None, interactionSource = interaction, isError = isError, label = label,
                 placeholder = placeholder?.let { hint -> { Box(Modifier.drawWithContent { if (!falling()) drawContent() }) { hint() } } },
                 leadingIcon = leadingIcon, trailingIcon = trailingIcon, suffix = suffix,
