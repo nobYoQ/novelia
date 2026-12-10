@@ -2,9 +2,10 @@
 
 package cc.novelia.app.ui.markdown
 
-import cc.novelia.app.ui.theme.LocalInterfaceFaces
+import android.graphics.Paint
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.style.LineHeightSpan
 import android.text.style.ReplacementSpan
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,9 @@ import cc.novelia.app.data.markdown.MarkdownLinks
 import java.net.URI
 import cc.novelia.app.ui.components.media.IllustrationViewer
 import cc.novelia.app.ui.navigation.AppController
+import cc.novelia.app.ui.theme.LanguageFontFaces
+import cc.novelia.app.ui.theme.LocalInterfaceFaces
+import cc.novelia.app.ui.theme.nativeTypeface
 import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
 import io.noties.markwon.MarkwonConfiguration
@@ -96,19 +100,7 @@ import org.commonmark.node.Node
     }
     val fonts = LocalInterfaceFaces.current
     val renderKey = document ?: text
-    fun styled(value: CharSequence): Spanned {
-        if (!fonts.needsInterfaceStyles(value)) return if (value is Spanned) value else android.text.SpannedString(value)
-        return SpannableStringBuilder(value).apply {
-            // 评分和图片由 ReplacementSpan 整体绘制。内部出现字体边界时，Android 会按段重复绘制它。
-            var start = 0
-            for (replacement in getSpans(0, length, ReplacementSpan::class.java).sortedBy(::getSpanStart)) {
-                val replacementStart = getSpanStart(replacement)
-                if (start < replacementStart) fonts.applyTo(this, start, replacementStart)
-                start = maxOf(start, getSpanEnd(replacement))
-            }
-            if (start < length) fonts.applyTo(this, start, length)
-        }
-    }
+
     val movement = remember { TableAwareMovementMethod.wrap(SpoilerMovementMethod()) }
     var expandedImage by remember(text) { mutableStateOf<String?>(null) }
     AndroidView(factory = { SpoilerTextView(it).apply {
@@ -129,11 +121,11 @@ import org.commonmark.node.Node
         if (view.linkTextColors.defaultColor != linkColor) view.setLinkTextColor(linkColor)
         view.refreshMarkdown = {
             try {
-                if (document == null) view.text = styled(text)
-                else markwon.setParsedMarkdown(view, styled(markwon.render(document)))
+                if (document == null) view.text = fonts.styleMarkdown(text, view.paint)
+                else markwon.setParsedMarkdown(view, fonts.styleMarkdown(markwon.render(document), view.paint))
             } catch (_: RuntimeException) {
                 // 解析和插件渲染分别处理失败，避免单个边界出错使整页不可读。
-                view.text = styled(text)
+                view.text = fonts.styleMarkdown(text, view.paint)
             }
             view.movementMethod = movement
         }
@@ -146,6 +138,41 @@ import org.commonmark.node.Node
         view.movementMethod = movement
     })
     expandedImage?.let { IllustrationViewer(it) { expandedImage = null } }
+}
+
+private fun LanguageFontFaces.styleMarkdown(value: CharSequence, paint: Paint): Spanned {
+    val styleRuns = needsInterfaceStyles(value)
+    val faces = listOf(chinese.nativeTypeface(), japanese.nativeTypeface(), english.nativeTypeface()).distinct()
+    if (value.isEmpty() || (!styleRuns && faces.size == 1)) return value as? Spanned ?: android.text.SpannedString(value)
+    return SpannableStringBuilder(value).apply {
+        if (styleRuns) {
+            // 评分和图片由 ReplacementSpan 整体绘制。内部出现字体边界时，Android 会按段重复绘制它。
+            var start = 0
+            for (replacement in getSpans(0, length, ReplacementSpan::class.java).sortedBy(::getSpanStart)) {
+                val replacementStart = getSpanStart(replacement)
+                if (start < replacementStart) applyTo(this, start, replacementStart)
+                start = maxOf(start, getSpanEnd(replacement))
+            }
+            if (start < length) applyTo(this, start, length)
+        }
+        if (faces.size > 1) {
+            val probe = Paint(paint)
+            val metrics = faces.map { face ->
+                probe.typeface = face
+                probe.fontMetricsInt
+            }
+            val ascent = metrics.minOf { it.ascent }
+            val descent = metrics.maxOf { it.descent }
+            // 各语言共用正文基线。标题、图片和回退字形仍能按实际高度撑开所在行。
+            val lineHeight = LineHeightSpan { _, _, _, _, _, fm ->
+                fm.ascent = minOf(fm.ascent, ascent)
+                fm.descent = maxOf(fm.descent, descent)
+                fm.top = minOf(fm.top, fm.ascent)
+                fm.bottom = maxOf(fm.bottom, fm.descent)
+            }
+            setSpan(lineHeight, 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
 }
 
 private class AnchorRequest(val view: SpoilerTextView, val heading: Heading?)

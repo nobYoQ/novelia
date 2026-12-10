@@ -33,6 +33,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cc.novelia.app.data.model.FontChoice
 import cc.novelia.app.data.model.LanguageFonts
+import cc.novelia.app.reader.RecommendedFonts
 import cc.novelia.app.ui.markdown.HeadingAnchorSpan
 import cc.novelia.app.ui.markdown.MarkdownAnchors
 import cc.novelia.app.ui.markdown.MarkdownText
@@ -123,6 +124,21 @@ class SiteMarkdownInteractionTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test fun recommendedFontsKeepChineseAndNumericCommentLinesOnTheSameBaselineGrid() {
+        val lines = listOf("有洁癖的可以避雷本作", "这部的设定是青楼类型", "我推荐33话", "想要浅尝辄止的话",
+            "思维和38话", "这个在r18里", "这类作品的心理分析", "还有架空组织")
+        val comment = "这部作品的讨论提到了好几个章节，我推荐33话，其中的人物对话很自然。" +
+            "接下来还有一段心理描写，结合38话里和其他角色的对话，可以看出这段经历对人物的影响。"
+        show((lines + comment.repeat(4)).joinToString("\n"), fonts = RecommendedFonts.fonts)
+        compose.waitUntil(10_000) { textView().renderedFonts?.loading == false }
+        compose.runOnIdle {
+            val layout = textView().layout
+            assertTrue("长评论应在视口内自动换行", layout.lineCount > lines.size + 1)
+            val steps = (1 until layout.lineCount).map { layout.getLineBaseline(it) - layout.getLineBaseline(it - 1) }
+            assertTrue("评论基线间距（px）$steps", steps.max() - steps.min() <= 1)
+        }
     }
 
     @Test fun japaneseWordInChineseReviewUsesOnlyItsOwnFontAndPreservesTheLink() =
