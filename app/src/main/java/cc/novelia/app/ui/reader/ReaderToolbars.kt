@@ -131,8 +131,6 @@ internal data class ReaderBottomToolbarState(
     val previousChapterEnabled: Boolean,
     val nextChapterEnabled: Boolean,
     val nextIsVolume: Boolean,
-    val bookmarkEnabled: Boolean,
-    val bookmarked: Boolean,
     val reading: ReaderBarState,
     val wide: Boolean,
     val cached: Boolean,
@@ -179,8 +177,8 @@ internal data class ReaderBottomToolbarState(
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         AppIconButton(onClick = onPreviousChapter, enabled = state.previousChapterEnabled) { Icon(Icons.Outlined.SkipPrevious, "上一章") }
                         AppTextButton(onClick = onToc, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Icon(Icons.Outlined.FormatListBulleted, null, Modifier.size(18.dp)); Text(if(state.wide && settings.showWideToc) " 收起目录" else " 目录") }
-                        AppIconButton(onClick = onBookmark, enabled = state.bookmarkEnabled, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                            Icon(if(state.bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, if(state.bookmarked) "已保存书签" else "保存书签")
+                        AppIconButton(onClick = onBookmark, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                            Icon(Icons.Outlined.Bookmarks, "本书书签与批注")
                         }
                         AppIconButton(onClick = onPreferences) { Icon(Icons.Outlined.TextFields, "阅读设置") }
                         AppIconButton(onClick = onNextChapter, enabled = state.nextChapterEnabled) { Icon(Icons.Outlined.SkipNext, if(state.nextIsVolume) "下一分卷" else "下一章") }

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -70,6 +71,7 @@ import cc.novelia.app.data.library.nextMountedVolume
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.EpubLinkTarget
 import cc.novelia.app.data.model.Note
+import cc.novelia.app.data.model.NoteColor
 import cc.novelia.app.data.model.Position
 import cc.novelia.app.data.library.readingStatusToken
 import cc.novelia.app.data.model.ReaderStatusItems
@@ -93,6 +95,8 @@ import cc.novelia.app.ui.theme.LocalEInkMode
 import cc.novelia.app.ui.theme.LocalReducedMotion
 import cc.novelia.app.ui.theme.LocalScreenPageButtons
 import cc.novelia.app.ui.theme.ReaderPageTheme
+import cc.novelia.app.ui.theme.ReaderAnnotationTheme
+import androidx.compose.ui.geometry.Rect
 import cc.novelia.app.ui.theme.activityOrNull
 import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.readerColors
@@ -119,6 +123,7 @@ import kotlinx.serialization.encodeToString
     val local by c.store.state.collectAsStateWithLifecycle()
     val settings = local.bookSettings[ref.key] ?: local.reader
     val eInk = settings.eInkMode
+    val appColors = MaterialTheme.colorScheme
     val appEInk = LocalEInkMode.current || eInk
     CompositionLocalProvider(LocalScreenPageButtons provides settings.showEInkScreenButtons) {
     ReaderNightTheme(settings.nightReading, eInk = appEInk) {
@@ -127,7 +132,7 @@ import kotlinx.serialization.encodeToString
         val colors = readerColors(shown, MaterialTheme.colorScheme, LocalThemePreset.current != null)
         val paper = LocalThemeWallpaper.current.takeIf { shown.resolvedTheme == "system" }
         BoxWithConstraints(Modifier.fillMaxSize().themePaper(colors.background, paper)) {
-            ReaderContent(c, ref, chapterId, wide = maxWidth >= 840.dp, availableWidth = maxWidth)
+            ReaderContent(c, ref, chapterId, appColors, wide = maxWidth >= 840.dp, availableWidth = maxWidth)
         }
     }
     }
@@ -139,7 +144,7 @@ import kotlinx.serialization.encodeToString
  * 滚动和静态分页共享段落/字符锚点，恢复、拖动预览或重新测量期间不提交中间位置。
  * 已读状态独立于屏顶位置保存，工具栏、搜索框和键盘以浮层叠加，不参与正文分页。
  */
-@Composable private fun ReaderContent(c: AppController, ref: BookRef, chapterId: String, wide: Boolean, availableWidth: androidx.compose.ui.unit.Dp) {
+@Composable private fun ReaderContent(c: AppController, ref: BookRef, chapterId: String, appColors: ColorScheme, wide: Boolean, availableWidth: androidx.compose.ui.unit.Dp) {
     val local by c.store.state.collectAsStateWithLifecycle()
     val persistedSettings = local.bookSettings[ref.key] ?: local.reader
     val typographyDensity = LocalDensity.current
@@ -329,16 +334,21 @@ import kotlinx.serialization.encodeToString
             local.notes.filter { it.key == ref.key && coordinates.contains(it.chapterId) }
         }
         val notesBySource = remember(chapterNotes, coordinates) {
-            chapterNotes.groupBy { coordinates.part(it.chapterId).start + it.paragraph }
+            buildMap<Int, MutableList<Note>> {
+                for (note in chapterNotes) {
+                    val base = coordinates.part(note.chapterId).start
+                    if (note.segments.isEmpty()) getOrPut(base + note.paragraph) { mutableListOf() }.add(note)
+                    else note.segments.forEach { getOrPut(base + it.paragraph) { mutableListOf() }.add(note) }
+                }
+            }
         }
         val noteArrival = remember { readerEntry?.savedStateHandle?.remove<String>("readerNoteId")?.let { id -> chapterNotes.firstOrNull { it.id == id } } }
         val noteArrivalMatch = remember { noteArrival?.let { note ->
-            val mapped = note.copy(paragraph = coordinates.part(note.chapterId).start + note.paragraph)
-            paragraphs.withIndex().firstNotNullOfOrNull { (index, paragraph) -> noteMatch(mapped, paragraph, index) }
+            paragraphs.withIndex().firstNotNullOfOrNull { (index, paragraph) -> noteMatch(note, paragraph, index, coordinates.part(note.chapterId).start) }
         } }
         val annotations = remember(notesBySource, paragraphs) {
             paragraphs.withIndex().flatMap { (index, paragraph) -> notesBySource[paragraph.index].orEmpty()
-                .mapNotNull { noteMatch(it.copy(paragraph = paragraph.index), paragraph, index) } }
+                .mapNotNull { note -> noteMatch(note, paragraph, index, coordinates.part(note.chapterId).start)?.let { ReaderAnnotation(it, note.markColor) } } }
         }
         val spokenMatch = remember(speechPlayback, paragraphs, ref, chapterId) {
             speechPlayback?.takeIf { it.bookKey == ref.key && it.chapterId == coordinates.first.id }?.segment?.match(paragraphs)
@@ -434,13 +444,34 @@ import kotlinx.serialization.encodeToString
                     .getOrNull(firstParagraph)?.parts?.firstOrNull()?.text.orEmpty().take(800)
             }
         }
-        var selected by remember(ref, chapterId) { mutableStateOf<ReadingParagraph?>(null) }
+        var selectedIndex by rememberSaveable(ref, chapterId) { mutableStateOf<Int?>(null) }
+        val selected = selectedIndex?.let { index -> paragraphs.getOrNull(paragraphs.binarySearchBy(index) { it.index }) }
+        val selectionDocument = remember(paragraphs, coordinates) { SelectionDocument(paragraphs, coordinates) }
+        val selectionGeometry = remember(selectionDocument) { SelectionGeometry() }
+        val spanSaver = remember(selectionDocument, chapterNotes) {
+            androidx.compose.runtime.saveable.Saver<MutableState<BodySpan?>, List<Any>>(
+                save = { it.value?.let(selectionDocument::save) }, restore = { saved ->
+                    val span = selectionDocument.restore(saved, chapterNotes) ?: SelectionDocument(
+                        prepareParagraphVersions(chapter, settings), coordinates).restore(saved, chapterNotes)
+                    mutableStateOf(span)
+                })
+        }
+        var bodySelection by rememberSaveable(selectionDocument, saver = spanSaver) { mutableStateOf<BodySpan?>(null) }
+        var spanPanel by rememberSaveable(selectionDocument) { mutableStateOf(false) }
+        var bodyAnchor by remember(paragraphs) { mutableStateOf<Rect?>(null) }
+        var bookNotesOpen by rememberSaveable { mutableStateOf(false) }
+        fun finishSelection() {
+            bodySelection = null
+            spanPanel = false
+            bodyAnchor = null
+        }
+        BackHandler(bodySelection != null && !spanPanel, onBack = ::finishSelection)
         var sharedQuote by remember(ref, chapterId) { mutableStateOf<ShareCard?>(null) }
         var multiQuote by remember(ref, chapterId) { mutableStateOf<ParagraphShareStart?>(null) }
         var epubNote by remember(ref, chapterId) { mutableStateOf<String?>(null) }
         var chapterTitleOpen by remember(ref, chapterId) { mutableStateOf(false) }
         LaunchedEffect(settings.epubFootnotePopup) { if (!settings.epubFootnotePopup) epubNote = null }
-        val selectingQuote = selected != null || multiQuote != null
+        val selectingQuote = selected != null || multiQuote != null || (spanPanel && bodySelection != null) || bookNotesOpen
         val allVersions by key(chapter, settings.traditional, settings.textReplacements, settings.textReplacementsEnabled) {
             produceState<List<ReadingParagraph>?>(null, selectingQuote) {
                 value = if (selectingQuote) withContext(Dispatchers.Default) {
@@ -449,37 +480,120 @@ import kotlinx.serialization.encodeToString
                 } else null
             }
         }
-        val versions = remember(allVersions, selected) { selected?.let { allVersions?.let { list -> list.versionsAt(chapter, it.index) ?: it } } }
-        fun previewExcerpt(text: String) {
-            val index = multiQuote?.index ?: selected?.index ?: paragraphs.getOrNull(firstParagraph)?.index
+        val panelSpan = bodySelection.takeIf { spanPanel }
+        val panelParagraph = panelSpan?.first?.paragraph ?: selected
+        val panelDocument = remember(allVersions, coordinates) { allVersions?.let { SelectionDocument(it, coordinates) } }
+        val versions = remember(allVersions, panelParagraph, panelSpan) {
+            allVersions?.let { all ->
+                fun position(p: ReadingParagraph): Int {
+                    val i = all.binarySearchBy(p.index) { it.index }
+                    return if (i >= 0) i else all.binarySearchBy(readingSourceAnchor(chapter, p.index)) { it.index }
+                }
+                val first = panelParagraph?.let(::position) ?: -1
+                val last = panelSpan?.last?.paragraph?.let(::position) ?: first
+                if (first >= 0 && last >= first) all.subList(first, last + 1).filter {
+                    it.imageUrl == null && it.localImageId == null && it.parts.isNotEmpty()
+                } else panelSpan?.pieces?.map { it.paragraph } ?: listOfNotNull(panelParagraph)
+            }
+        }
+        fun previewExcerpt(text: String, span: BodySpan? = null) {
+            val index = span?.first?.paragraph?.index ?: multiQuote?.index ?: selected?.index ?: paragraphs.getOrNull(firstParagraph)?.index
             sharedQuote = paragraphCard(ref, shelfEntry?.parentWenkuKey, coordinates.at(index).id,
-                bookTitle, chapter.title, text, continuousQuote = multiQuote != null)
-            selected = null
+                bookTitle, chapter.title, text, continuousQuote = multiQuote != null || (span?.pieces?.size ?: 0) > 1)
+            finishSelection()
+            selectedIndex = null
             multiQuote = null
+        }
+        fun copyExcerpt(text: String) {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("选文", text))
+            c.message("选文已复制")
+        }
+        fun replaceExcerpt(text: String) {
+            finishSelection()
+            selectedIndex = null
+            replacementSelection = text
+            replacementsSheet = true
+            pauseReadingAutomation()
+        }
+        fun speakExcerpt(text: String, source: String, segments: (() -> Unit) -> List<SpeechSegment>) {
+            finishSelection()
+            selectedIndex = null
+            menu = false
+            speechSheet = false
+            speechRequestPending = true
+            val japanese = source == "original" && (!ref.isLocal || text.any { it in 'ぁ'..'ヿ' })
+            scope.launch {
+                try {
+                    val job = currentCoroutineContext()
+                    ReadAloudService.start(context, "选文朗读 · ${chapter.title}", settings.copy(speechContinueChapters = false,
+                        speechLanguage = if (japanese) "jp" else "zh"), ref, coordinates.first.id) {
+                        segments { job.ensureActive() }
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { c.message(e.friendlyMessage()) }
+            }
         }
         var note by remember { mutableStateOf<Note?>(null) }
         var bookmarkFeedback by remember { mutableStateOf<Job?>(null) }
-        fun saveBookmark(paragraph: ReadingParagraph, edit: Boolean = false) {
+        fun saveBookmark(paragraph: ReadingParagraph, showFeedback: Boolean = true) {
             val part = coordinates.at(paragraph.index)
             val candidate = Note(UUID.randomUUID().toString(), ref.key, part.id, paragraph.index - part.start,
                 paragraph.parts.firstOrNull()?.text.orEmpty(), "",
                 bookTitle = c.store.state.value.books.firstOrNull { it.book.ref == ref }?.book?.title
                     ?: chapter.novelTitleZh?.takeIf(String::isNotBlank) ?: chapter.novelTitleJp.orEmpty(), chapterTitle = chapter.title)
-            fun matches(note: Note) = note.key == candidate.key && note.chapterId == part.id && note.paragraph == candidate.paragraph && note.selection == null
+            fun matches(note: Note) = note.key == candidate.key && note.chapterId == part.id && note.paragraph == candidate.paragraph && !note.marked
             c.store.update { state ->
                 if(state.notes.any(::matches))
-                    if(edit) state else state.copy(notes = state.notes.map { if(matches(it)) it.copy(bookmarked = true) else it })
+                    state.copy(notes = state.notes.map { if(matches(it)) it.copy(bookmarked = true) else it })
                 else state.copy(notes = state.notes + candidate)
             }
-            val saved = c.store.state.value.notes.firstOrNull(::matches) ?: return
-            bookmarkFeedback?.cancel()
-            if(edit) note = saved
-            else bookmarkFeedback = scope.launch {
-                if(c.snackbar.showSnackbar(if(saved.id == candidate.id) "书签已保存" else "此处已保存书签", actionLabel = "编辑笔记",
-                        withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-                    note = c.store.state.value.notes.firstOrNull { it.id == saved.id }
+            if (showFeedback) {
+                val saved = c.store.state.value.notes.firstOrNull(::matches) ?: return
+                bookmarkFeedback?.cancel()
+                bookmarkFeedback = scope.launch {
+                    if (c.snackbar.showSnackbar(if (saved.id == candidate.id) "书签已保存" else "此处已保存书签",
+                            actionLabel = "编辑笔记", withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed)
+                        note = c.store.state.value.notes.firstOrNull { it.id == saved.id }
                 }
             }
+        }
+        fun deleteNote(removed: Note) {
+            c.store.update { it.copy(notes = it.notes.filterNot { n -> n.id == removed.id }) }
+            scope.launch {
+                if (c.snackbar.showSnackbar("记录已删除", actionLabel = "撤销", withDismissAction = true) == SnackbarResult.ActionPerformed)
+                    c.store.update { if (it.notes.any { n -> n.id == removed.id }) it else it.copy(notes = it.notes + removed) }
+            }
+        }
+        fun saveAnnotation(candidate: Note, text: String?) {
+            c.store.update { state ->
+                val current = state.notes.firstOrNull { it.id == candidate.id || (it.key == candidate.key && it.chapterId == candidate.chapterId &&
+                    it.paragraph == candidate.paragraph && it.selection == candidate.selection && it.segments == candidate.segments && it.quote == candidate.quote) }
+                when {
+                    current == null -> state.copy(notes = state.notes + candidate.copy(text = text.orEmpty()))
+                    text == null || current.text == text -> state
+                    else -> state.copy(notes = state.notes.map { if (it.id == current.id) it.copy(text = text) else it })
+                }
+            }
+        }
+        fun matchedBodyNotes(pick: BodySelection) = notesBySource[pick.paragraph.index].orEmpty().mapNotNull { saved ->
+            noteMatch(saved, pick.paragraph, pick.paragraph.index, coordinates.part(saved.chapterId).start)
+                ?.takeIf { it.part == pick.part }?.let { saved to it }
+        }
+        fun noteFor(span: BodySpan): Note {
+            span.recordId?.let { id -> chapterNotes.firstOrNull { it.id == id } }?.let { return it }
+            val first = span.first
+            val quote = span.quote
+            val part = coordinates.at(first.paragraph.index)
+            val pieces = if (span.pieces.size > 1) span.segments(part.start) else emptyList()
+            val range = if (pieces.isEmpty()) selectionFor(first.paragraph, first.part, first.start, first.end) else null
+            return notesBySource[first.paragraph.index].orEmpty().firstOrNull { it.segments == pieces && it.selection == range && it.quote == quote }
+                ?: Note(UUID.randomUUID().toString(), ref.key, part.id, first.paragraph.index - part.start, quote, "",
+                    bookTitle = bookTitle, chapterTitle = chapter.title, bookmarked = false, selection = range,
+                    markColor = local.lastNoteColor, segments = pieces)
+        }
+        fun chooseColor(color: NoteColor, existing: Note?) {
+            c.store.update { state -> state.copy(lastNoteColor = color, notes = if (existing == null) state.notes
+                else state.notes.map { if (it.id == existing.id) it.copy(markColor = color) else it }) }
         }
         var leaving by remember { mutableStateOf(false) }
         var nextVolumePrompt by remember { mutableStateOf(false) }
@@ -535,7 +649,7 @@ import kotlinx.serialization.encodeToString
         // 恢复定位或重新分页期间的中间画面不能覆盖真实进度。两种模式统一保存正文下标 + 1，
         // 因为滚动列表的第 0 项是章标题；字符偏移支持重排，像素偏移用于恢复原滚动布局。
         fun savePosition() {
-            if(leaving || readingLifecycle.lifecycle.currentState == Lifecycle.State.DESTROYED || seekTarget != null || !positionState.initialAnchorRestored || positionState.restoringAnchor || positionState.pendingScrollRestore != null || positionState.previousLayoutGeneration !== layoutGeneration || positionState.previousPagination != settings.staticPagination ||
+            if(bodySelection != null || leaving || readingLifecycle.lifecycle.currentState == Lifecycle.State.DESTROYED || seekTarget != null || !positionState.initialAnchorRestored || positionState.restoringAnchor || positionState.pendingScrollRestore != null || positionState.previousLayoutGeneration !== layoutGeneration || positionState.previousPagination != settings.staticPagination ||
                 (if(settings.staticPagination) !eInk.ready || eInk.pages.isEmpty() else scroll.layoutInfo.totalItemsCount == 0 || scroll.layoutInfo.visibleItemsInfo.isEmpty())) return
             val visible = if(settings.staticPagination) eInk.anchor.let { Position(chapterId, it.paragraph + 1, 0, chapter.title, textOffset = it.textOffset) }
                 else {
@@ -599,6 +713,8 @@ import kotlinx.serialization.encodeToString
                 set("readerTocLocated", tocLocated)
                 if(target.returnPoint != null) set("readerRestorePosition", appJson.encodeToString(target.returnPoint))
                 else returnPointJson?.let { set("readerReturnPoint", it) }
+                target.noteId?.let { set("readerNoteId", it) }
+                target.noteParagraph?.let { set("readerNoteSourceIndex", it) }
                 if(target.startAtEnd) set("readerStartAtEnd", true)
                 target.epubFragment?.let { set(READER_EPUB_FRAGMENT, it) }
                 target.searchMatch?.let { match ->
@@ -629,7 +745,7 @@ import kotlinx.serialization.encodeToString
         }
         val contentPanelsClosed = preferenceState == null && !editingTapZones && !search && (!toc || wideDirectory) &&
             !autoReadSheet && !replacementsSheet && !bookSearch && !nextVolumePrompt && !chapterTitleOpen &&
-            selected == null && multiQuote == null && sharedQuote == null && note == null && illustration == null
+            !bookNotesOpen && bodySelection == null && selected == null && multiQuote == null && sharedQuote == null && note == null && illustration == null
         val panelsClosed = contentPanelsClosed && !speechSheet && epubNote == null
         val showTapTutorial = settings.tapPageTurn && !local.readerTapTutorialSeen && panelsClosed && !leaving &&
             !chapterLoad.loading && chapterLoad.error == null && positionState.initialAnchorRestored && !positionState.restoringAnchor && seekTarget == null &&
@@ -675,12 +791,12 @@ import kotlinx.serialization.encodeToString
         }
         LaunchedEffect(volumeKeysActive) { if(volumeKeysActive) runCatching { focus.requestFocus() } }
         fun openChapter(id: String, startAtEnd: Boolean = false, match: ReadingTextMatch? = null, inline: Boolean = false,
-            restore: ReadingReturnPoint? = null, followingSpeech: Boolean = false, automatic: Boolean = false, epubFragment: String? = null) {
+            restore: ReadingReturnPoint? = null, followingSpeech: Boolean = false, automatic: Boolean = false, epubFragment: String? = null, targetNote: Note? = null) {
             if(leaving || id == chapterId) return
             if(!followingSpeech && !automatic) pauseReadingAutomation()
             seekGeneration++; seekJob?.cancel(); seekTarget = null
             inlineChapterLoad = inline
-            chapterLoad.request(ReaderChapterTarget(id, startAtEnd, match, restore, automatic, epubFragment))
+            chapterLoad.request(ReaderChapterTarget(id, startAtEnd, match, restore, automatic, epubFragment, targetNote?.id, targetNote?.paragraph))
         }
         fun openEpubTarget(target: EpubLinkTarget) {
             if(!ref.isLocal || leaving || chapterLoad.loading || positionState.restoringAnchor) return
@@ -837,6 +953,20 @@ import kotlinx.serialization.encodeToString
                 savePosition()
             }
         }
+        suspend fun revealSelectionFocus(span: BodySpan) {
+            val p = span.focus
+            val index = paragraphs.binarySearchBy(p.paragraph.index) { it.index }
+            if (index >= 0 && paragraphs[index] == p.paragraph && !selectionGeometry.visible(p))
+                revealMatch(ReadingTextMatch(index, p.part, p.focusOffset, p.focusOffset + 1), false)
+        }
+        // 重排或恢复 Activity 时，页首可能已变。恢复选区也要把活动手柄带回视口。
+        LaunchedEffect(layoutGeneration) {
+            val span = bodySelection ?: return@LaunchedEffect
+            if (!spanPanel) {
+                snapshotFlow { positionState.initialAnchorRestored && !positionState.restoringAnchor && (!settings.staticPagination || eInk.ready) }.first { it }
+                if (span == bodySelection) revealSelectionFocus(span)
+            }
+        }
         LaunchedEffect(speechPlayback, lifecycleState, contentPanelsClosed, showTapTutorial, chapterLoad.loading, chapterLoad.error, layoutGeneration, seekTarget, reducedMotion) {
             val current = speechPlayback ?: return@LaunchedEffect
             if(!current.canFollow(ref.key, lifecycleState.isAtLeast(Lifecycle.State.RESUMED),
@@ -987,14 +1117,35 @@ import kotlinx.serialization.encodeToString
                         .minus(persistentBottomHeight).coerceAtLeast(0.dp)))
                 }
             }
+            val marking = BodyMarking(bodySelection.takeUnless { spanPanel }, selectionGeometry, foreground, { pick, hit ->
+                if (bodyInputEnabled || bodySelection != null) {
+                    tapNavigation.cancel()
+                    pauseReadingAutomation()
+                    menu = false
+                    val found = matchedBodyNotes(pick).filter { hit in it.second.start until it.second.end }
+                        .minWithOrNull(compareBy({ it.first.quote.length }, { it.first.id }))
+                    bodyAnchor = null
+                    spanPanel = false
+                    bodySelection = found?.let { (note, range) ->
+                        selectionDocument.reopen(note, pick.copy(start = range.start, end = range.end))
+                    } ?: BodySpan(pick)
+                }
+            }, { bodyAnchor = it }, ::finishSelection)
+            CompositionLocalProvider(LocalBodyMarking provides marking) {
+            Box(Modifier.matchParentSize().selectionHandles(selectionGeometry, marking.selection, selectionDocument,
+                settings.staticPagination, settings.horizontalPageTurn, settings.pageTurnAxis, { bodySelection = it }, { c.message(it) }) { direction ->
+                if (settings.staticPagination) {
+                    if (if (direction > 0) eInk.canGoForward else eInk.canGoBack) eInk.move(direction)
+                } else scroll.scrollBy(with(density) { 20.dp.toPx() } * direction)
+            }) {
             if(settings.staticPagination) {
                 val bodyModifier = Modifier.testTag("reader-page").then(readerInteractionModifier { recordReadingInteraction(); pauseReadingAutomation() })
                     .align(Alignment.TopCenter).fillMaxHeight().windowInsetsPadding(bodyInsets)
                     .padding(bottom = persistentBottomHeight)
-                    .fillMaxWidth()
+                    .fillMaxWidth().onGloballyPositioned { selectionGeometry.textViewport = it }
                 if(settings.rowPagination) RowPagedReader(paragraphs, settings, rowPager, bodyModifier,
                     imageModel = imageOf, onOpenImage = openImage,
-                    onToggleMenu = { menu = !menu }, onSelect = { selected = it }, onPage = { page(it) },
+                    onToggleMenu = { menu = !menu }, onSelect = { selectedIndex = it.index }, onPage = { page(it) },
                     background = background, foreground = foreground, activeMatch = if(search) activeMatch else spokenMatch ?: activeMatch, annotations = annotations,
                     highlightLayers = highlightLayers,
                     interactionEnabled = bodyInputEnabled, contentPadding = PaddingValues(horizontal = settings.resolvedHorizontalMargin.dp, vertical = settings.resolvedVerticalMargin.dp), onNavigate = openToc,
@@ -1003,13 +1154,13 @@ import kotlinx.serialization.encodeToString
                     onNextChapter = chapter.nextId?.let { id -> { openChapter(id, inline = true) } }, chapterEnd = chapterEnd)
                 else EInkPage(paragraphs, settings, fixedPager, bodyModifier,
                 imageModel = imageOf, onOpenImage = openImage,
-                onToggleMenu = { menu = !menu }, onSelect = { selected = it }, onPage = { page(it) },
+                onToggleMenu = { menu = !menu }, onSelect = { selectedIndex = it.index }, onPage = { page(it) },
                 background = background, foreground = foreground, activeMatch = if(search) activeMatch else spokenMatch ?: activeMatch, annotations = annotations,
                 highlightLayers = highlightLayers,
                 interactionEnabled = bodyInputEnabled, contentPadding = PaddingValues(horizontal = settings.resolvedHorizontalMargin.dp, vertical = settings.resolvedVerticalMargin.dp), onNavigate = openToc,
                 onNote = { pauseReadingAutomation(); epubNote = it }, chapterTitle = chapter.title, titleLanguage = chapter.headingLanguage, onLink = ::openEpubLink,
                 pageColumns = if(dualPage) 2 else 1, verticalFolds = verticalFolds)
-            } else LazyColumn(state = scroll, overscrollEffect = null, modifier = Modifier.testTag("reader-scroll")
+            } else LazyColumn(state = scroll, userScrollEnabled = bodySelection == null, overscrollEffect = null, modifier = Modifier.testTag("reader-scroll")
                 .then(readerInteractionModifier { recordReadingInteraction(); pauseReadingAutomation() }).align(Alignment.TopCenter).fillMaxHeight()
                 .windowInsetsPadding(bodyInsets).padding(bottom = persistentBottomHeight).fillMaxWidth()
                 .onSizeChanged { size ->
@@ -1026,7 +1177,7 @@ import kotlinx.serialization.encodeToString
                 .graphicsLayer { translationY = -chapterPullOffset }
                 // 上下页边距属于视口；放在列表内容里会随章节滚走，章中正文仍会贴住屏幕边缘。
                 // 留白保留在手势范围内，只缩小、裁切正文的滚动区域。
-                .padding(vertical = settings.resolvedVerticalMargin.dp).clipToBounds()
+                .padding(vertical = settings.resolvedVerticalMargin.dp).clipToBounds().onGloballyPositioned { selectionGeometry.textViewport = it }
                 , contentPadding = PaddingValues(horizontal = bodyHorizontalPadding), verticalArrangement = Arrangement.spacedBy(settings.resolvedParagraphSpacing.dp)) {
                 item("title", contentType = "title") {
                     Column(Modifier.fillMaxWidth().clickable(
@@ -1054,8 +1205,8 @@ import kotlinx.serialization.encodeToString
                     }
                     if(image != null) ReaderIllustration(image, foreground, paragraph.imageDescription,
                         onExpand = { openImage(paragraph) }, onToggleMenu = tapNavigation::click)
-                    else ReaderTextParagraph(paragraph, settings, layoutGeneration, foreground, tapNavigation::click, { selected = paragraph }, (if(search) activeMatch else spokenMatch ?: activeMatch)?.takeIf { it.paragraph == paragraphIndex }, fonts = readerFont,
-                        annotations = annotations.filter { it.paragraph == paragraphIndex },
+                    else ReaderTextParagraph(paragraph, settings, layoutGeneration, foreground, tapNavigation::click, { selectedIndex = paragraph.index }, (if(search) activeMatch else spokenMatch ?: activeMatch)?.takeIf { it.paragraph == paragraphIndex }, fonts = readerFont,
+                        annotations = annotations.filter { it.match.paragraph == paragraphIndex },
                         onNote = { if (bodyInputEnabled) { tapNavigation.cancel(); pauseReadingAutomation(); epubNote = it } },
                         onLink = { if(bodyInputEnabled) { tapNavigation.cancel(); openEpubLink(it) } },
                         highlightLayers = highlightLayers.filter { it.match.paragraph == paragraphIndex }) { part, lines ->
@@ -1064,6 +1215,8 @@ import kotlinx.serialization.encodeToString
                     }
                 }
                 item("end", contentType = "footer") { chapterEnd() }
+            }
+            }
             }
             // 分区配置和教程只叠在正文上；暂时移除工具栏、翻页、朗读和进度浮层。
             // 保留已测得的高度，避免进出配置时改变正文视口或章末留白。
@@ -1101,8 +1254,6 @@ import kotlinx.serialization.encodeToString
                     previousChapterEnabled = chapter.prevId != null && !leaving && !chapterLoad.loading,
                     nextChapterEnabled = (chapter.nextId != null || nextVolume != null) && !leaving && !chapterLoad.loading,
                     nextIsVolume = chapter.nextId == null && nextVolume != null,
-                    bookmarkEnabled = paragraphs.isNotEmpty(),
-                    bookmarked = notesBySource[paragraphs.getOrNull(firstParagraph)?.index].orEmpty().any { it.bookmarked },
                     reading = barState, wide = wideDirectory, cached = cached, seekOrigin = seekOrigin?.seekFraction,
                 ),
                 settings = settings, menu = menu, reducedMotion = reducedMotion, toolbarBackground = toolbarBackground,
@@ -1115,7 +1266,7 @@ import kotlinx.serialization.encodeToString
                 onSeekFocusChanged = { seekFocused = it }, onPreviousChapter = { chapter.prevId?.let { openChapter(it) } },
                 onNextChapter = { if(chapter.nextId != null) openChapter(chapter.nextId) else promptNextVolume() },
                 onToc = { if(wideDirectory) { setWideToc(!settings.showWideToc); if(!settings.showWideToc) tocLocateRequest++ } else toc = true },
-                onBookmark = { paragraphs.getOrNull(firstParagraph)?.let { saveBookmark(it) } }, onPreferences = { preferenceState = ReaderPreferencesState() },
+                onBookmark = { pauseReadingAutomation(); bookNotesOpen = true }, onPreferences = { preferenceState = ReaderPreferencesState() },
                 onSpeechHeightChanged = { speechControlsHeight = it },
                 onPageButtonsHeightChanged = { pageButtonsHeight = it },
                 speechControls = if(bookSpeech == null) null else { {
@@ -1127,6 +1278,30 @@ import kotlinx.serialization.encodeToString
                         modifier = Modifier.windowInsetsPadding(safeInsets.only(WindowInsetsSides.Horizontal)))
                 } },
             )
+            bodySelection?.takeIf { !spanPanel && selectionGeometry.drag == null }?.let { span ->
+                val candidate = remember(span, chapterNotes, local.lastNoteColor) { noteFor(span) }
+                val existing = chapterNotes.firstOrNull { it.id == candidate.id }
+                fun extend(direction: Int) {
+                    val grown = selectionDocument.extend(span, direction) { c.message(it) } ?: return
+                    bodySelection = grown
+                    scope.launch { revealSelectionFocus(grown) }
+                }
+                val previous = selectionDocument.next(span, -1) != null
+                val next = selectionDocument.next(span, 1) != null
+                bodyAnchor?.let { bounds ->
+                    ReaderAnnotationTheme(colors) {
+                        ReaderAnnotationCallout(span, bounds, existing, existing?.markColor ?: local.lastNoteColor,
+                            onColor = { chooseColor(it, existing) },
+                            onUnderline = { saveAnnotation(candidate, null); finishSelection() },
+                            onSaveText = { saveAnnotation(candidate, it) },
+                            onDelete = { existing?.let(::deleteNote); finishSelection() },
+                            onCompare = { spanPanel = true }, onClose = ::finishSelection,
+                            onExtend = ::extend, previous = previous, next = next,
+                            modifier = Modifier.matchParentSize().windowInsetsPadding(bodyInsets).imePadding()
+                                .padding(bottom = persistentBottomHeight).padding(8.dp))
+                    }
+                }
+            }
             if(autoReading) Surface(Modifier.align(Alignment.TopEnd).windowInsetsPadding(bodyInsets).padding(12.dp)
                 .testTag("reader-auto-reading").clickable { autoReading = false },
                 color = toolbarBackground.copy(alpha = 1f), contentColor = foreground, shape = MaterialTheme.shapes.small) {
@@ -1257,63 +1432,99 @@ import kotlinx.serialization.encodeToString
                     shareableParagraphs(versions, paragraphs, start) { jobContext.ensureActive() }
                 } }
             }
-            ReaderShareParagraphs(choices, start.index, onDismiss = { multiQuote = null }, onPreview = ::previewExcerpt)
+            ReaderShareParagraphs(choices, start, onDismiss = { multiQuote = null }, onPreview = { previewExcerpt(it) })
         }
-        selected?.let { paragraph -> ReaderParagraphSheet(paragraph, versions, notesBySource[paragraph.index].orEmpty(), onDismiss = { selected = null },
-            onCopy = { text -> context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("选文", text)); c.message("选文已复制") },
-            onShare = c::share, onLookup = { lookupReaderText(context, it, c::message) },
-            onShareCard = ::previewExcerpt,
-            onShareMultiple = { start -> multiQuote = start; selected = null },
-            onShareNoteCard = { bookmark ->
-                sharedQuote = bookmark.excerptCard(bookTitle, chapter.title, shelfEntry?.parentWenkuKey)
-                selected = null
-            },
-            onSpeak = { quote, selection ->
-                selected = null; menu = false; speechSheet = false; speechRequestPending = true
-                val japanese = selection.source == "original" && (!ref.isLocal || quote.any { it in '\u3040'..'\u30ff' })
-                scope.launch {
-                    try {
-                        val job = currentCoroutineContext()
-                        ReadAloudService.start(context, "选文朗读 · ${chapter.title}", settings.copy(speechContinueChapters = false, speechLanguage = if(japanese) "jp" else "zh"), ref, coordinates.first.id) {
-                            speechSelection(quote, paragraph.index, selection.source, selection.occurrence, selection.start) { job.ensureActive() }
+        MaterialTheme(colorScheme = appColors) {
+        if (bookNotesOpen) {
+            val here = paragraphs.getOrNull(firstParagraph)
+            val partial = remember(chapterNotes, allVersions, coordinates) {
+                val available = allVersions.orEmpty().associateBy { it.index }
+                if (allVersions == null) emptySet() else chapterNotes.filter { n ->
+                    val base = coordinates.part(n.chapterId).start
+                    n.segments.any { s -> available[base + s.paragraph]?.let { noteMatch(n, it, it.index, base) } == null }
+                }.mapTo(mutableSetOf()) { it.id }
+            }
+            ReaderBookNotes(remember(local.notes, ref) { local.notes.filter { it.key == ref.key } }, currentPart.id, tocState.toc.orEmpty(),
+                bookmarked = notesBySource[here?.index].orEmpty().any { it.bookmarked && !it.marked },
+                partial = partial, canBookmark = here != null, onBookmark = { here?.let { saveBookmark(it, showFeedback = false) } }, onOpen = { saved ->
+                    bookNotesOpen = false
+                    menu = false
+                    rememberReadingPlace()
+                    if (!coordinates.contains(saved.chapterId)) openChapter(saved.chapterId, targetNote = saved)
+                    else {
+                        val source = coordinates.part(saved.chapterId).start + saved.paragraph
+                        val anchor = readingSourceAnchor(chapter, source)
+                        val index = paragraphs.indexOfFirst { it.index >= anchor }.takeIf { it >= 0 } ?: paragraphs.lastIndex
+                        if (index >= 0) scope.launch {
+                            val match = paragraphs.withIndex().firstNotNullOfOrNull { (i, p) ->
+                                noteMatch(saved, p, i, coordinates.part(saved.chapterId).start)
+                            }
+                            if (match != null) revealMatch(match)
+                            else {
+                                if (settings.staticPagination) eInk.find(index, 0) else scroll.scrollToItem(index + 1)
+                                savePosition()
+                            }
                         }
-                    } catch(e: CancellationException) { throw e }
-                    catch(e: Exception) { c.message(e.friendlyMessage()) }
-                }
-            },
-            onReplace = { quote ->
-                replacementSelection = quote; selected = null; replacementsSheet = true; pauseReadingAutomation()
-            },
-            onBookmark = { saveBookmark(paragraph); selected = null },
-            onAnnotate = { quote, selection, edit ->
-                val existing = notesBySource[paragraph.index].orEmpty().firstOrNull { it.selection == selection && it.quote == quote }
-                val part = coordinates.at(paragraph.index)
-                val candidate = existing ?: Note(UUID.randomUUID().toString(), ref.key, part.id, paragraph.index - part.start, quote, "",
-                    bookTitle = local.books.firstOrNull { it.book.ref == ref }?.book?.title
-                        ?: chapter.novelTitleZh?.takeIf(String::isNotBlank) ?: chapter.novelTitleJp.orEmpty(),
-                    chapterTitle = chapter.title, bookmarked = false, selection = selection)
-                if(edit) { note = candidate }
-                else { if(existing == null) c.store.update { it.copy(notes = it.notes + candidate) }; c.message(if(existing == null) "划线已保存" else "此选文已保存") }
-            },
-            onEditNote = { note = it },
-            onNotes = { selected = null; c.go("notes"); c.nav.currentBackStackEntry?.savedStateHandle?.set("notesBookKey", ref.key) },
-            onDeleteNote = { removed ->
-                c.store.update { it.copy(notes = it.notes.filterNot { n -> n.id == removed.id }) }
-                scope.launch {
-                    if(c.snackbar.showSnackbar("记录已删除", actionLabel = "撤销", withDismissAction = true) == SnackbarResult.ActionPerformed)
-                        c.store.update { if(it.notes.any { n -> n.id == removed.id }) it else it.copy(notes = it.notes + removed) }
-                }
-            },
-        ) }
+                    }
+                }, onEdit = { note = it }, onDelete = { bookNotesOpen = false; deleteNote(it) }, onDismiss = { bookNotesOpen = false })
+        }
+        panelParagraph?.let { paragraph ->
+            val panelNotes = remember(versions, notesBySource, paragraph) {
+                (versions ?: listOf(paragraph)).flatMap { notesBySource[it.index].orEmpty() }.distinctBy(Note::id)
+            }
+            fun closePanel() {
+                selectedIndex = null
+                finishSelection()
+            }
+            ReaderParagraphSheet(paragraph, versions, panelNotes, onDismiss = ::closePanel,
+                onCopy = ::copyExcerpt, onShare = c::share, onLookup = { lookupReaderText(context, it, c::message) },
+                onShareCard = { previewExcerpt(it.quote, it) },
+                onShareMultiple = { start -> closePanel(); multiQuote = start },
+                onShareNoteCard = { bookmark ->
+                    closePanel()
+                    sharedQuote = bookmark.excerptCard(bookTitle, chapter.title, shelfEntry?.parentWenkuKey)
+                },
+                onSpeak = { span -> speakExcerpt(span.quote, annotationSource(span.first.paragraph.parts[span.first.part]), span::speechSegments) },
+                onReplace = ::replaceExcerpt,
+                onBookmark = { saveBookmark(paragraph); closePanel() },
+                onAnnotate = { span, edit ->
+                    val candidate = noteFor(span)
+                    if (edit) note = candidate else saveAnnotation(candidate, null)
+                },
+                onEditNote = { note = it }, onNotes = { closePanel(); bookNotesOpen = true }, onDeleteNote = ::deleteNote,
+                initialSpan = panelSpan, chapterStart = coordinates.at(paragraph.index).start,
+                markColor = local.lastNoteColor, onColor = ::chooseColor, document = panelDocument,
+                onLimit = { c.message(it) }, onScopeChange = { span ->
+                    menu = false
+                    bodySelection = span
+                    spanPanel = true
+                    selectedIndex = null
+                }, onResume = { span ->
+                    val visible = selectionDocument.inDocument(span)
+                    menu = false
+                    selectedIndex = null
+                    spanPanel = false
+                    bodySelection = visible
+                    if (visible != null) {
+                        scope.launch { revealSelectionFocus(visible) }
+                    } else {
+                        bodyAnchor = null
+                        val index = paragraphs.binarySearchBy(span.focus.paragraph.index) { it.index }
+                        val part = paragraphs.getOrNull(index)?.parts?.indexOfFirst { it.text.isNotEmpty() } ?: -1
+                        if (part >= 0) scope.launch { revealMatch(ReadingTextMatch(index, part, 0, 1), false) }
+                    }
+                })
+        }
         note?.let { bookmark -> NoteEditorDialog(bookmark, { note = null }) { text ->
             c.store.update { state ->
                 val updated = if(state.notes.any { it.id == bookmark.id }) state.notes.map { if(it.id == bookmark.id) it.copy(text = text) else it }
                     else state.notes + bookmark.copy(text = text)
-                state.copy(notes = updated.filter { it.bookmarked || it.text.isNotBlank() || it.selection != null })
+                state.copy(notes = updated.filter { it.bookmarked || it.text.isNotBlank() || it.marked })
             }
             bookmarkFeedback?.cancel()
             bookmarkFeedback = scope.launch { c.snackbar.showSnackbar("笔记已保存") }
         } }
+        }
         }
     }
     preferenceState?.let { panel ->

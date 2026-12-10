@@ -111,7 +111,7 @@ internal fun readerColors(theme: String, appColors: ColorScheme): ReaderColors =
     }
 }
 
-/** 夜间阅读的主题作用域包括正文、目录及所有后续弹层，不改变应用主题。 */
+/** 为阅读器提供夜间默认配色。展开的批注面板单独使用 App 配色。 */
 @Composable internal fun ReaderNightTheme(enabled: Boolean, eInk: Boolean = false, content: @Composable () -> Unit) {
     val colors = when {
         enabled -> DarkColors
@@ -129,6 +129,30 @@ internal fun readerColors(theme: String, appColors: ColorScheme): ReaderColors =
     val colors = if(monochrome) MonochromeColors else MaterialTheme.colorScheme
     MaterialTheme(colorScheme = colors) {
         AppInteractionMode(LocalEInkMode.current, LocalReducedMotion.current, content)
+    }
+}
+
+/** 正文旁的批注浮层使用当前阅读器的工具栏底色与文字色。 */
+@Composable internal fun ReaderAnnotationTheme(reader: ReaderColors, content: @Composable () -> Unit) {
+    val base = MaterialTheme.colorScheme
+    val scheme = remember(reader, base) {
+        if (reader == ReaderMonochromeColors) MonochromeColors else {
+            val paper = reader.toolbar
+            val ink = legible(reader.foreground, paper, paper)
+            val raised = lerp(paper, ink, .07f)
+            val buttonInk = legible(ink, paper, raised)
+            base.copy(background = paper, onBackground = ink, surface = paper, onSurface = ink,
+                surfaceTint = paper, surfaceVariant = raised, onSurfaceVariant = buttonInk,
+                surfaceContainerLowest = paper, surfaceContainerLow = paper, surfaceContainer = paper,
+                surfaceContainerHigh = raised, surfaceContainerHighest = raised,
+                primary = buttonInk, onPrimary = paper, primaryContainer = raised, onPrimaryContainer = buttonInk,
+                secondary = buttonInk, onSecondary = paper, secondaryContainer = raised, onSecondaryContainer = buttonInk,
+                outline = lerp(paper, ink, .60f), outlineVariant = lerp(paper, ink, .30f),
+                error = legible(base.error, paper, raised))
+        }
+    }
+    MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)
     }
 }
 

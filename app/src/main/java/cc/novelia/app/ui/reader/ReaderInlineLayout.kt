@@ -1,5 +1,7 @@
 package cc.novelia.app.ui.reader
 
+import androidx.compose.ui.graphics.toArgb
+
 import cc.novelia.app.ui.theme.LanguageFontFaces
 import cc.novelia.app.ui.theme.nativeTypeface
 import android.graphics.Canvas
@@ -163,6 +165,37 @@ internal fun StaticLayout.readerSelectionPath(start: Int, end: Int, path: androi
         if (rubyStart < right && rubyEnd > left) { left = minOf(left, rubyStart); right = maxOf(right, rubyEnd) }
     }
     getSelectionPath(left, right, path)
+}
+
+internal fun StaticLayout.drawNoteUnderline(canvas: android.graphics.Canvas, stroke: UnderlineStroke, thickness: Float,
+    sliceStart: Int = 0, sliceEnd: Int = text.length) {
+    val start = maxOf(stroke.range.min, sliceStart)
+    val end = minOf(stroke.range.max, sliceEnd)
+    val tip = stroke.range.min + stroke.fraction * stroke.range.length
+    if (end <= start || tip <= start) return
+    val visible = canvas.clipBounds
+    val first = maxOf(getLineForOffset(start), getLineForVertical(visible.top))
+    val last = minOf(getLineForOffset(end - 1), getLineForVertical(visible.bottom))
+    val path = android.graphics.Path()
+    val bounds = android.graphics.RectF()
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = stroke.ink.toArgb(); strokeWidth = thickness }
+    for (line in first..last) {
+        val left = maxOf(start, getLineStart(line))
+        val right = minOf(end, getLineVisibleEnd(line))
+        if (left >= right || tip <= left) continue
+        path.reset()
+        readerSelectionPath(left, right, path)
+        path.computeBounds(bounds, true)
+        val rtl = isRtlCharAt(left)
+        val from = if (rtl) bounds.right else bounds.left
+        val to = if (rtl) bounds.left else bounds.right
+        val progress = ((tip - left) / (right - left)).coerceAtMost(1f)
+        val y = minOf(getLineBaseline(line) + thickness, getLineBottom(line) - thickness / 2)
+        canvas.save()
+        canvas.clipPath(path)
+        canvas.drawLine(from, y, from + (to - from) * progress, y, paint)
+        canvas.restore()
+    }
 }
 
 /** 点击必须落在链接或脚注字形的行和水平范围内。 */

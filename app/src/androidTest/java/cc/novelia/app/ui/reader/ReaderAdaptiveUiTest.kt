@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -390,14 +391,14 @@ class ReaderAdaptiveUiTest {
         compose.onNodeWithText("笔记内容").performTextInput("记下这一句")
         compose.onNodeWithText("保存笔记").performClick()
         compose.onNodeWithText("选文与对照").assertIsSelected()
-        compose.onNodeWithText("记下这一句").assertDoesNotExist()
+        compose.onNodeWithText("记下这一句").assertIsDisplayed()
         saveTestScreenshot("reader-paragraph-panel.png")
         compose.onNodeWithText("本段记录").performClick()
         compose.onNodeWithTag("reader-paragraph-records").performScrollToNode(hasText("记下这一句"))
         compose.onNodeWithText("记下这一句").assertIsDisplayed()
         compose.onNodeWithText("选文与对照").performClick()
         compose.onNodeWithText("编辑笔记").performClick()
-        compose.onNodeWithText("记下这一句").assertIsDisplayed()
+        compose.onNode(hasText("记下这一句") and hasSetTextAction()).assertIsDisplayed()
         compose.onNodeWithText("取消").performClick()
         compose.onNodeWithText("删除笔记").assertIsDisplayed().performClick()
         compose.runOnIdle {
@@ -483,14 +484,18 @@ class ReaderAdaptiveUiTest {
             compose.onNodeWithTag("reader-toc-chapter-extra-80").assertIsDisplayed()
         }
 
-    @Test fun bookmarkSavesImmediatelyAndEditingOrClearingNotesPreservesItsIdentity() = withReader(390.dp) { app, ref, _ ->
-        compose.onNodeWithContentDescription("保存书签").performClick()
+    @Test fun bookmarkPanelSavesOnceAndEditingOrClearingNotesPreservesItsIdentity() = withReader(390.dp) { app, ref, _ ->
+        compose.onNodeWithContentDescription("本书书签与批注").performClick()
+        compose.runOnIdle { assertTrue(app.store.state.value.notes.none { it.key == ref.key }) }
+        compose.onNodeWithText("添加当前位置书签").performClick()
+        compose.onNodeWithText("已保存当前位置").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("记录操作").performClick()
         val bookmark = app.store.state.value.notes.single { it.key == ref.key }
         compose.onNodeWithText("编辑笔记").performClick()
         compose.onNodeWithText("笔记内容").performTextInput("回头再读这一段")
         compose.onNodeWithText("保存笔记").performClick()
         compose.runOnIdle { assertEquals("回头再读这一段", app.store.state.value.notes.single { it.id == bookmark.id }.text) }
-        compose.onNodeWithContentDescription("已保存书签").performSemanticsAction(SemanticsActions.OnClick) { it() }
+        compose.onNodeWithContentDescription("记录操作").performClick()
         compose.onNodeWithText("编辑笔记").performClick()
         compose.onNodeWithText("笔记内容").assertTextContains("回头再读这一段").performTextClearance()
         compose.onNodeWithText("保存笔记").performClick()
@@ -500,6 +505,300 @@ class ReaderAdaptiveUiTest {
             assertEquals("", saved.text)
             assertEquals(bookmark.paragraph, saved.paragraph)
         }
+    }
+
+    @Test fun bookRecordsFilterTheCurrentChapterAndOpenAnotherChapter() = withReader(390.dp) { app, ref, _ ->
+        compose.runOnIdle { app.store.update { state ->
+            state.copy(notes = state.notes + listOf(
+                cc.novelia.app.data.model.Note("first-bookmark", ref.key, "first", 0, "第一章书签", ""),
+                cc.novelia.app.data.model.Note("second-mark", ref.key, "second", 0, "下一章", "另一章批注", bookmarked = false,
+                    selection = cc.novelia.app.data.model.NoteSelection("original", start = 4, end = 7),
+                    markColor = cc.novelia.app.data.model.NoteColor.Blue)))
+        } }
+        compose.onNodeWithContentDescription("本书书签与批注").performClick()
+        compose.onNodeWithText("仅本章").performClick()
+        compose.onNodeWithText("另一章批注").assertDoesNotExist()
+        compose.onNodeWithText("仅本章").performClick()
+        compose.onNodeWithText("只看书签").performClick()
+        compose.onNodeWithText("另一章批注").assertDoesNotExist()
+        compose.onNodeWithText("只看书签").performClick()
+        compose.onNodeWithText("全部颜色").performClick()
+        compose.onNodeWithText("蓝色").performClick()
+        compose.onNodeWithText("第一章书签").assertDoesNotExist()
+        compose.onNodeWithText("另一章批注").performClick()
+        compose.waitUntil(15_000) { app.store.state.value.positions[ref.key]?.chapterId == "second" }
+        compose.onNodeWithText("本书书签与批注").assertDoesNotExist()
+    }
+
+    @Test fun scrollLongPressSelectsAndRecolorsTheTouchedWord() = checkBodyMark("scroll")
+    @Test fun fixedPageLongPressSelectsAndRecolorsTheTouchedWord() = checkBodyMark("auto")
+    @Test fun rowPageLongPressSelectsAndRecolorsTheTouchedWord() = checkBodyMark("row")
+
+    @Test fun expandedAnnotationPanelsUseDarkAppColorsOnReadingPaper() = checkAnnotationPanelTheme("dark", false)
+    @Test fun expandedAnnotationPanelsUseLightAppColorsDuringNightReading() = checkAnnotationPanelTheme("light", true)
+
+    private fun checkAnnotationPanelTheme(appTheme: String, nightReading: Boolean) = withReader(390.dp, appTheme = appTheme,
+        initialSettings = ReaderSettings(theme = "paper", nightReading = nightReading, paginationMode = "scroll", prefetchChapters = 0),
+        document = LocalDocument("paragraph-theme", "阅读纸色", "txt", listOf(LocalChapter("first", "第一章", listOf("起点甲乙", "第二段"))))
+    ) { app, ref, _ ->
+        compose.onNodeWithText("起点甲乙", substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
+        val surface = cc.novelia.app.ui.theme.baseAppColors(appTheme == "dark", false).surface
+        fun assertAppSurface() {
+            val image = compose.onNodeWithTag("reader-resizable-panel").captureToImage().toPixelMap()
+            assertTrue("展开面板应使用 App 底色", (0 until image.height).any { y ->
+                (0 until image.width).count { x -> image[x, y] == surface } > image.width / 2
+            })
+        }
+        assertAppSurface()
+        compose.onNodeWithTag("reader-selection-text").performTextInputSelection(androidx.compose.ui.text.TextRange(2, 4))
+        compose.onNodeWithText("延伸到下一段").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("reader-selection-text").assertTextContains("第二段", substring = true)
+        assertAppSurface()
+        compose.onNodeWithText("划线").performClick()
+        compose.runOnIdle { assertEquals("甲乙\n\n第二段", app.store.state.value.notes.single { it.key == ref.key }.quote) }
+    }
+
+    @Test fun threeParagraphsKeepTheirVersionsSelectionAndRecordsInOneSheet() {
+        val sentences = listOf("春の風", "春日的风", "春风拂过", "夏の雨", "夏天的雨", "秋の空", "秋日天空", "秋空澄净")
+        val pairs = LocalReadingContent(groups = listOf(
+            cc.novelia.app.data.model.LocalBilingualGroup(listOf(0), listOf(listOf(1), listOf(2))),
+            cc.novelia.app.data.model.LocalBilingualGroup(listOf(3), listOf(listOf(4))),
+            cc.novelia.app.data.model.LocalBilingualGroup(listOf(5), listOf(listOf(6), listOf(7)))))
+        withReader(390.dp, initialSettings = ReaderSettings(mode = "jp", paginationMode = "scroll", tapPageTurn = false),
+            document = LocalDocument("span-versions", "季节", "epub", listOf(LocalChapter("first", "三季", sentences, pairs)))) { app, ref, _ ->
+            compose.onNodeWithText("春の風", substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
+            val field = compose.onNodeWithTag("reader-selection-text")
+            field.performTextInputSelection(androidx.compose.ui.text.TextRange(1, 3))
+            repeat(2) { compose.onNodeWithText("延伸到下一段").assertIsDisplayed().performClick() }
+            val original = "春の風\n\n夏の雨\n\n秋の空"
+            val originals = androidx.compose.ui.text.TextRange(1, original.length - 1)
+            field.performTextInputSelection(originals)
+            compose.onNodeWithTag("reader-version-1").performScrollTo().performClick()
+            val translated = "春日的风\n\n夏天的雨\n\n秋日天空"
+            field.assertTextContains(translated)
+            saveTestScreenshot("reader-multiple-versions.png")
+            compose.onNodeWithText("划线").performClick()
+            compose.runOnIdle {
+                val mark = app.store.state.value.notes.single { it.key == ref.key }
+                assertEquals(translated, mark.quote)
+                assertEquals(listOf(0, 3, 5), mark.segments.map { it.paragraph })
+                assertTrue(mark.segments.all { it.source == "译文" && it.occurrence == 0 })
+            }
+            compose.onNodeWithText("选段记录").performClick()
+            compose.onNodeWithTag("reader-paragraph-records").performScrollToNode(hasText(translated))
+            compose.onNodeWithText("选文与对照").performClick()
+            compose.onNodeWithTag("reader-version-2").performScrollTo().performClick()
+            field.assertTextContains("春风拂过\n\n〔第 4 段暂无此版本〕\n\n秋空澄净")
+            compose.onNodeWithText("复制选文").performClick()
+            compose.runOnIdle {
+                val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+                assertEquals("春风拂过\n\n秋空澄净", clipboard.primaryClip?.getItemAt(0)?.text.toString())
+            }
+            compose.onNodeWithText("划线").performClick()
+            compose.onNodeWithText("取消划线").assertIsDisplayed()
+            field.performTextInputSelection(androidx.compose.ui.text.TextRange(8, 10))
+            compose.onNodeWithText("分享文本").assertIsNotEnabled()
+            compose.onNodeWithTag("reader-version-0").performScrollTo().performClick()
+            field.assertTextContains(original)
+            assertEquals(originals, field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+            compose.onNodeWithText("替换选文").performClick()
+            compose.onNodeWithText("选择要替换的段内文字").assertIsDisplayed()
+            compose.onNodeWithText("の風").assertIsDisplayed()
+            compose.onNodeWithText("取消").performClick()
+            compose.onNodeWithText("选择多段").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("の風") and isToggleable()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(hasText("の風") and isToggleable()).assertIsOn()
+            compose.onNode(hasText("夏の雨") and isToggleable()).assertIsOn()
+            compose.onNode(hasText("秋の") and isToggleable()).assertIsOn()
+            compose.onNodeWithText("取消").performClick()
+            compose.onNodeWithText("春の風", substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
+            field.performTextInputSelection(androidx.compose.ui.text.TextRange(1, 3))
+            compose.onNodeWithText("延伸到下一段").performClick()
+            compose.onNodeWithTag("reader-version-1").performScrollTo().performClick()
+            compose.onNodeWithText("返回正文").performClick()
+            field.assertDoesNotExist()
+            compose.onNodeWithTag("reader-annotation-callout").assertDoesNotExist()
+            compose.onNodeWithText("夏の雨", substring = true).assertIsDisplayed()
+        }
+    }
+
+    @Test fun crossParagraphActionsUseTheCurrentExcerptAndReturnToReading() {
+        val lines = listOf("车站的钟敲了两下，末班车还没有来。", "她把那封信折好，放回外套口袋里。", "远处的信号灯终于亮了。")
+        withReader(390.dp, appTheme = "dark", reducedMotion = false, initialSettings = ReaderSettings(theme = "dark", paginationMode = "scroll",
+            tapPageTurn = false), document = LocalDocument("span-actions", "站台", "txt",
+            listOf(LocalChapter("first", "末班车", lines + List(45) { "后续段落 $it" })))) { app, _, _ ->
+            fun openSpan() {
+                compose.onNodeWithText(lines.first(), substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
+                compose.onNodeWithTag("reader-selection-text").performTextInputSelection(androidx.compose.ui.text.TextRange(3, 6))
+                repeat(2) { compose.onNodeWithText("延伸到下一段").assertIsDisplayed().performClick() }
+            }
+            openSpan()
+            val excerpt = compose.onNodeWithTag("reader-selection-text")
+            val quote = (listOf(lines.first().drop(3)) + lines.drop(1)).joinToString("\n\n")
+            excerpt.assertTextContains(lines.joinToString("\n\n"), substring = true)
+            assertEquals(quote.length, excerpt.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].length)
+            saveTestScreenshot("reader-cross-paragraph-actions.png")
+            val end = lines.joinToString("\n\n").length - 2
+            excerpt.performTextInputSelection(androidx.compose.ui.text.TextRange(4, end))
+            val adjusted = lines.joinToString("\n\n").substring(4, end)
+            compose.onNodeWithText("复制选文").performClick()
+            compose.runOnIdle {
+                val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+                assertEquals(adjusted, clipboard.primaryClip?.getItemAt(0)?.text.toString())
+            }
+            for (label in listOf("分享文本", "查词翻译", "朗读选文", "替换选文")) compose.onNodeWithText(label).assertIsEnabled()
+            compose.onNodeWithText("生成段落卡").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("分享图片预览").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("关闭").performClick()
+            compose.onNodeWithTag("reader-annotation-callout").assertDoesNotExist()
+            openSpan()
+            compose.onNodeWithContentDescription("继续阅读").performClick()
+            excerpt.assertDoesNotExist()
+            compose.onNodeWithTag("reader-annotation-callout").assertDoesNotExist()
+            openSpan()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("reader-selection-text").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("reader-annotation-callout").assertDoesNotExist()
+            val reader = compose.onNodeWithTag("reader-scroll")
+            reader.assert(hasScrollAction())
+            val before = scrollPosition()
+            reader.performTouchInput { swipe(Offset(centerX, height * .72f), Offset(centerX, height * .28f)) }
+            compose.waitUntil(5_000) { scrollPosition() > before }
+        }
+    }
+
+    @Test fun dragAcrossThreeParagraphsAndEditFromTheMiddle() = checkSpan("scroll")
+    @Test fun holdingTheEndHandleAtAPageEdgeSelectsIntoTheNextPage() = withReader(390.dp,
+        initialSettings = ReaderSettings(theme = "paper", paginationMode = "auto", horizontalPageTurn = true, indentSize = 0, prefetchChapters = 0),
+        document = LocalDocument("span-edge", "跨页拖动", "txt", listOf(LocalChapter("first", "第一章",
+            listOf("甲") + List(100) { "段落编号${it + 1}，一路向前。" })))
+    ) { app, ref, _ ->
+        val first = compose.onNodeWithText("甲")
+        first.performTouchInput { longClick(Offset(6.dp.toPx(), centerY)) }
+        val page = compose.onNodeWithTag("reader-page")
+        val before = compose.onAllNodesWithText("段落编号", substring = true).fetchSemanticsNodes().size
+        val firstRect = first.fetchSemanticsNode().boundsInRoot
+        val pageRect = page.fetchSemanticsNode().boundsInRoot
+        page.performTouchInput {
+            down(Offset(firstRect.left - pageRect.left + 21.dp.toPx(), firstRect.bottom - pageRect.top - 5.dp.toPx()))
+            moveTo(Offset(width - 2f, centerY))
+        }
+        try {
+            compose.waitUntil(8_000) { compose.onAllNodesWithText("甲").fetchSemanticsNodes().isEmpty() }
+        } finally { page.performTouchInput { up() } }
+        compose.onNodeWithText("划线").performClick()
+        compose.runOnIdle {
+            val mark = app.store.state.value.notes.single { it.key == ref.key }
+            assertEquals(0, mark.paragraph)
+            assertTrue("终点必须越过原先可见的最后一段", mark.segments.last().paragraph > before)
+        }
+    }
+
+    @Test fun fixedPagesExtendAndReopenOneCrossParagraphRecord() = checkSpan("auto")
+    @Test fun rowPagesExtendAndReopenOneCrossParagraphRecord() = checkSpan("row")
+
+    private fun checkSpan(mode: String) = withReader(390.dp, initialSettings = ReaderSettings(
+        paginationMode = mode, theme = "paper", indentSize = 0, prefetchChapters = 0, showPageButtons = false, tapPageTurn = false),
+        document = LocalDocument("span-$mode", "跨段测试", "txt", listOf(LocalChapter("first", "第一章",
+            listOf("alpha beta", "middle line", "delta end", "last line"))))) { app, ref, _ ->
+        fun body(text: String) = compose.onNodeWithText(text, substring = true)
+        val first = body("alpha beta")
+        val middle = body("middle line")
+        first.performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
+        if (mode == "scroll") {
+            fun layout(node: SemanticsNodeInteraction): androidx.compose.ui.text.TextLayoutResult {
+                val result = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(result) }
+                return result.single()
+            }
+            val last = body("delta end")
+            val dy = last.getUnclippedBoundsInRoot().top - first.getUnclippedBoundsInRoot().top
+            val a = layout(first)
+            val b = layout(last)
+            first.performTouchInput {
+                val knob = 5.dp.toPx()
+                swipe(Offset(a.getBoundingBox(4).right + knob, a.getLineBottom(0) - knob),
+                    Offset(b.getBoundingBox(4).right + knob, dy.toPx() + b.getLineBottom(0) - knob))
+            }
+        } else {
+            compose.onNodeWithText("延伸到下一段").performClick()
+            compose.onNodeWithText("延伸到下一段").performClick()
+        }
+        compose.onNodeWithText("已选 3 段").assertIsDisplayed()
+        compose.onNodeWithText("对照").performClick()
+        compose.onNodeWithTag("reader-selection-text").assertTextContains("middle line", substring = true)
+        compose.onNodeWithText("写批注").performClick()
+        compose.onNodeWithText("笔记内容").performTextInput("三段共用")
+        compose.onNodeWithText("保存笔记").performClick()
+        val note = compose.runOnIdle { app.store.state.value.notes.single { it.key == ref.key } }
+        assertEquals(if (mode == "scroll") "alpha beta\n\nmiddle line\n\ndelta" else "alpha beta\n\nmiddle line\n\ndelta end", note.quote)
+        assertEquals(listOf(0, 1, 2), note.segments.map { it.paragraph })
+        assertTrue(note.validAnchor())
+        compose.onNodeWithText("返回正文").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("取消选文").performClick()
+        middle.performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
+        compose.onNodeWithText("三段共用").assertIsDisplayed()
+        compose.onNodeWithText("删除").performClick()
+        compose.runOnIdle { assertTrue(app.store.state.value.notes.none { it.id == note.id }) }
+    }
+
+    private fun checkBodyMark(mode: String) = withReader(390.dp, initialSettings = ReaderSettings(
+        paginationMode = mode, theme = "paper", indentSize = 0, prefetchChapters = 0, showPageButtons = false, tapPageTurn = false),
+        document = LocalDocument("body-mark-$mode", "批注手势测试", "txt", listOf(LocalChapter("first", "第一章",
+            listOf("第一段", "第二段", "第三段", "alpha beta gamma", "第五段"))))) { app, ref, _ ->
+        val body = compose.onNodeWithText("alpha beta gamma", substring = true)
+        fun pressWord() = body.performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
+        pressWord()
+        val callout = compose.onNodeWithTag("reader-annotation-callout")
+        val cardBounds = callout.getUnclippedBoundsInRoot()
+        val bodyBounds = body.getUnclippedBoundsInRoot()
+        val gap = if (cardBounds.bottom <= bodyBounds.top) bodyBounds.top - cardBounds.bottom else cardBounds.top - bodyBounds.bottom
+        assertTrue("批注卡应紧邻选文并避开手柄", gap in 0.dp..32.dp)
+        val surface = callout.captureToImage().toPixelMap()
+        val paper = androidx.compose.ui.graphics.Color(0xFFDED2B8)
+        assertTrue("浮层应使用纸张主题的工具栏底色", (0 until surface.height).any { y ->
+            (0 until surface.width).count { x -> surface[x, y] == paper } > surface.width / 3
+        })
+        if (mode == "scroll") {
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            body.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            body.performTouchInput {
+                val y = layout.getLineBottom(0) - 5.dp.toPx()
+                swipe(Offset(layout.getBoundingBox(4).right + 5.dp.toPx(), y),
+                    Offset(layout.getBoundingBox(9).right + 5.dp.toPx(), y))
+            }
+        }
+        compose.onNodeWithContentDescription("划线颜色", substring = true).performClick()
+        compose.onNodeWithText("蓝色").performClick()
+        compose.onNodeWithText("划线").performClick()
+        val saved = compose.runOnIdle { app.store.state.value.notes.single { it.key == ref.key } }
+        assertEquals(if (mode == "scroll") "alpha beta" else "alpha", saved.quote)
+        assertEquals(cc.novelia.app.data.model.NoteColor.Blue, saved.markColor)
+        val pixels = body.captureToImage().toPixelMap()
+        assertTrue("正文应显示保存的蓝色划线", (0 until pixels.height).any { y ->
+            (0 until pixels.width).count { x -> pixels[x, y].let { it.blue > it.red + .25f && it.blue > it.green + .12f } } >= 4
+        })
+        pressWord()
+        compose.onNodeWithContentDescription("划线颜色，蓝色").performClick()
+        compose.onNodeWithText("玫红").performClick()
+        compose.onNodeWithText("写批注").performClick()
+        compose.onNodeWithText("笔记内容").performTextInput("回读")
+        compose.onNodeWithText("保存笔记").performClick()
+        compose.runOnIdle {
+            val updated = app.store.state.value.notes.single { it.key == ref.key }
+            assertEquals(saved.id, updated.id)
+            assertEquals("回读", updated.text)
+            assertEquals(cc.novelia.app.data.model.NoteColor.Rose, updated.markColor)
+        }
+        compose.onNodeWithContentDescription("取消选文").performClick()
+        pressWord()
+        val preview = compose.onNode(hasText("回读") and hasAnyAncestor(hasTestTag("reader-annotation-callout")))
+        preview.assertIsDisplayed().performClick()
+        compose.onNodeWithText("笔记内容").assertTextContains("回读").performTextReplacement("放弃的修改")
+        compose.onNodeWithText("取消").performClick()
+        preview.assertIsDisplayed()
+        compose.runOnIdle { assertEquals("回读", app.store.state.value.notes.single { it.id == saved.id }.text) }
     }
 
     @Test fun allReadingModesOpenTheCurrentChaptersIllustrations() {
@@ -701,7 +1000,7 @@ class ReaderAdaptiveUiTest {
         .config[SemanticsProperties.VerticalScrollAxisRange].value()
 
     private fun withReader(initialWidth: Dp, eInk: Boolean = false, initialChapter: String = "first", onController: (AppController) -> Unit = {},
-        document: LocalDocument? = null, initialSettings: ReaderSettings? = null,
+        document: LocalDocument? = null, initialSettings: ReaderSettings? = null, appTheme: String = "light", reducedMotion: Boolean = true,
         block: (NoveliaApplication, BookRef, (Dp) -> Unit) -> Unit) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
         runBlocking { app.initialization.await() }
@@ -715,10 +1014,10 @@ class ReaderAdaptiveUiTest {
                 LocalChapter("second", "第二章 归途", listOf("恢复后的下一章正文。"))
             ) + (3..100).map { LocalChapter("extra-$it", "续章 $it", listOf("续章正文 $it")) }))
             app.store.update { it.copy(reader = initialSettings ?: ReaderSettings(paginationMode = "scroll", width = 900f, eInkMode = eInk, showPageButtons = false, prefetchChapters = 0),
-                reducedMotion = true, historyPaused = false, notes = it.notes.filterNot { note -> note.key == ref.key }, positions = it.positions - ref.key, bookSettings = it.bookSettings - ref.key) }
+                reducedMotion = reducedMotion, historyPaused = false, notes = it.notes.filterNot { note -> note.key == ref.key }, positions = it.positions - ref.key, bookSettings = it.bookSettings - ref.key) }
             compose.setContent {
-                NoveliaTheme("light") {
-                    AppInteractionMode(eInk, true) {
+                NoveliaTheme(appTheme) {
+                    AppInteractionMode(eInk, reducedMotion) {
                         val nav = rememberNavController()
                         val scope = rememberCoroutineScope()
                         val snackbar = remember { SnackbarHostState() }

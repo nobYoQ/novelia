@@ -69,7 +69,7 @@ internal fun MotionBasicTextField(
     secure: Boolean = false,
     mask: Char? = null,
     textOverlay: (DrawScope.(TextLayoutResult) -> Unit)? = null,
-    tapSelectionRanges: Set<TextRange> = emptySet(),
+    tapSelectionRanges: List<TextRange> = emptyList(),
     decoration: @Composable (@Composable () -> Unit, () -> Boolean) -> Unit,
 ) {
     val faces = LocalInterfaceFaces.current
@@ -103,19 +103,30 @@ internal fun MotionBasicTextField(
             val layout = getLayout?.invoke() ?: return@awaitEachGesture
             val origin = textViewportOrigin(layout, size.width.toFloat(), scroll.value, singleLine)
             val offset = layout.characterAt(down.position - origin) ?: return@awaitEachGesture
-            val range = tapSelectionRanges.asSequence().filter { offset >= it.min && offset < it.max }.minByOrNull { it.length }
+            // 调用方按整条标注的优先级排序，跨段标注在当前段的长度不能代表整条记录。
+            val range = tapSelectionRanges.firstOrNull { offset >= it.min && offset < it.max }
                 ?: return@awaitEachGesture
-            // 只接管短按抬手。按住、拖动手柄和滚动继续交给原生选区及外层列表。
-            do {
-                val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: return@awaitEachGesture
-                if (change.isConsumed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop ||
-                    change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) return@awaitEachGesture
-                if (!change.pressed) {
-                    change.consume()
-                    tapFocus.requestFocus()
-                    state.edit { selection = range }
+            // 已有划线拥有此次点按和长按。越过拖动阈值仍交给滚动容器。
+            down.consume()
+            val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                var tapped = false
+                while (true) {
+                    val pointer = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+                    if (pointer.isConsumed || (pointer.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                    if (!pointer.pressed) { pointer.consume(); tapped = true; break }
                 }
-            } while (change.pressed)
+                tapped
+            }
+            if (released != false) {
+                tapFocus.requestFocus()
+                state.edit { selection = range }
+                if (released == null) {
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
         }
     }
     val decorator = androidx.compose.foundation.text.input.TextFieldDecorator { input ->

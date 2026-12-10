@@ -106,7 +106,7 @@ internal fun AppTextField(
     colors: TextFieldColors = appTextFieldColors(),
     controlledSelection: Boolean = true,
     textOverlay: (DrawScope.(TextLayoutResult) -> Unit)? = null,
-    tapSelectionRanges: Set<TextRange> = emptySet(),
+    tapSelectionRanges: List<TextRange> = emptyList(),
 ) {
     val input = rememberBoundInput(value, controlledSelection, onValueChange)
     val interaction = remember { MutableInteractionSource() }

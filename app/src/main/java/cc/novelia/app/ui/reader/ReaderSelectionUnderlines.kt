@@ -16,26 +16,42 @@ import androidx.compose.ui.unit.dp
 import cc.novelia.app.ui.theme.appReducedMotion
 import kotlinx.coroutines.launch
 
-/** 输入控件仍负责文字、选区和手柄，这一层只画已保存的选文下划线。 */
-@Composable internal fun selectionUnderlines(ranges: Set<TextRange>, ink: Color): DrawScope.(TextLayoutResult) -> Unit {
-    if (appReducedMotion()) return { layout -> ranges.forEach { underline(layout, it, 1f, ink) } }
+internal data class UnderlineStroke(val range: TextRange, val ink: Color,
+    val animation: Animatable<Float, AnimationVector1D>? = null) {
+    val fraction get() = animation?.value ?: 1f
+}
+
+/** 已有记录首次显示为完整线条，仅新增和移除时播放动画。各渲染器在绘制阶段读取进度。 */
+@Composable internal fun rememberUnderlineStrokes(inks: Map<TextRange, Color>): List<UnderlineStroke> {
+    if (appReducedMotion()) return remember(inks) { inks.map { (range, ink) -> UnderlineStroke(range, ink) } }
     val strokes = remember {
-        mutableStateMapOf<TextRange, Animatable<Float, AnimationVector1D>>().apply {
-            ranges.forEach { put(it, Animatable(1f)) }
+        mutableStateMapOf<TextRange, UnderlineStroke>().apply {
+            inks.forEach { (range, ink) -> put(range, UnderlineStroke(range, ink, Animatable(1f))) }
         }
     }
-    LaunchedEffect(ranges) {
-        ranges.forEach { strokes.getOrPut(it) { Animatable(0f) } }
+    if (inks.isEmpty() && strokes.isEmpty()) return emptyList()
+    LaunchedEffect(inks) {
+        inks.forEach { (range, ink) ->
+            val prior = strokes[range]
+            if (prior == null) strokes[range] = UnderlineStroke(range, ink, Animatable(0f))
+            else if (prior.ink != ink) strokes[range] = prior.copy(ink = ink)
+        }
         for ((range, stroke) in strokes.toMap()) launch {
-            val target = if (range in ranges) 1f else 0f
-            if (stroke.value != target) stroke.animateTo(target, tween(175))
+            val target = if (range in inks) 1f else 0f
+            val animation = requireNotNull(stroke.animation)
+            if (animation.value != target) animation.animateTo(target, tween(175))
             if (target == 0f) strokes.remove(range)
         }
     }
-    return { layout -> strokes.forEach { (range, stroke) -> underline(layout, range, stroke.value, ink) } }
+    return strokes.values.toList()
 }
 
-private fun DrawScope.underline(layout: TextLayoutResult, range: TextRange, fraction: Float, ink: Color) {
+@Composable internal fun selectionUnderlines(ranges: Set<TextRange>, ink: Color, colors: Map<TextRange, Color> = emptyMap()): DrawScope.(TextLayoutResult) -> Unit {
+    val strokes = rememberUnderlineStrokes(ranges.associateWith { colors[it] ?: ink })
+    return { layout -> strokes.forEach { underline(layout, it.range, it.fraction, it.ink) } }
+}
+
+internal fun DrawScope.underline(layout: TextLayoutResult, range: TextRange, fraction: Float, ink: Color) {
     if (fraction <= 0f || range.collapsed || range.max > layout.layoutInput.text.length) return
     val visible = drawContext.canvas.nativeCanvas.clipBounds
     val first = maxOf(layout.getLineForOffset(range.min), layout.getLineForVerticalPosition(visible.top.toFloat()))

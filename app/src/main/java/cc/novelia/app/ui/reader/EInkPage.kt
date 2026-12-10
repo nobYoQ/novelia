@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package cc.novelia.app.ui.reader
 
+import cc.novelia.app.ui.notes.ink
+
 import cc.novelia.app.ui.theme.LanguageFontFaces
 import cc.novelia.app.data.model.FontLanguage
 import cc.novelia.app.ui.components.base.AppTextButton
@@ -261,7 +263,7 @@ internal fun measureChapterLines(paragraphs: List<ReadingParagraph>, settings: R
     onToggleMenu: () -> Unit, onSelect: (ReadingParagraph) -> Unit, onPage: (Int) -> Unit,
     background: Color = Color.White, foreground: Color = Color.Black,
     activeMatch: ReadingTextMatch? = null,
-    annotations: List<ReadingTextMatch> = emptyList(),
+    annotations: List<ReaderAnnotation> = emptyList(),
     highlightLayers: List<ReaderHighlightLayer> = listOfNotNull(activeMatch?.let { ReaderHighlightLayer(it, 1f) }),
     interactionEnabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(0.dp), onNavigate: () -> Unit = {},
     onNote: (String) -> Unit = {}, chapterTitle: String = "", titleLanguage: FontLanguage? = null, onLink: (String) -> Unit = {},
@@ -511,7 +513,7 @@ internal fun PageBody(
     settings: ReaderSettings,
     foreground: Color,
     highlightLayers: List<ReaderHighlightLayer>,
-    annotations: List<ReadingTextMatch>,
+    annotations: List<ReaderAnnotation>,
     density: Density,
     context: android.content.Context,
     tapNavigation: ReaderTapNavigation,
@@ -524,6 +526,7 @@ internal fun PageBody(
     modifier: Modifier = Modifier,
 ) {
 
+    val monochrome = LocalEInkMode.current || cc.novelia.app.ui.theme.isMonochromeTheme()
     // 连续行带可能同时露出超大单行和相邻行；分别缩放超大行，不能把整段一起压缩。
     val groups = remember(page, viewportHeight) {
         val result = mutableListOf<MutableList<PageLine>>()
@@ -567,6 +570,18 @@ internal fun PageBody(
                 // 超大系统字号可能使一行文字高于整个横屏视口；
                 // 此时缩放适配该行，避免裁切字形。
                 val drawScale = if(lines.size == 1) (viewportHeight.toFloat() / sliceHeight).coerceAtMost(1f) else 1f
+                val offsets = remember(paragraph, settings.parallel, settings.resolvedIndentSize) {
+                    paragraph?.let { paragraphPartStarts(it, settings).mapIndexed { part, start ->
+                        part to start + settings.resolvedIndentSize
+                    }.toMap() }.orEmpty()
+                }
+                val geometry = remember(layout, top, drawScale, lines) {
+                    layout.markLayout(top, drawScale, lines.first().start, lines.last().end)
+                }
+                val strokes = rememberUnderlineStrokes(annotations.filter { it.match.paragraph == index }.associate { mark ->
+                    val base = offsets.getValue(mark.match.part)
+                    androidx.compose.ui.text.TextRange(base + mark.match.start, base + mark.match.end) to mark.color.ink(foreground, monochrome)
+                })
                 val visibleText = layout.text.subSequence(lines.first().start, lines.last().end).toString()
                 Canvas(Modifier.fillMaxWidth().height(with(density) { (sliceHeight * drawScale).toDp() }).clipToBounds()
                     .then(if(index == CHAPTER_HEADING_PARAGRAPH) Modifier.testTag("reader-page-chapter-title") else Modifier)
@@ -578,7 +593,7 @@ internal fun PageBody(
                     }
                     .then(if(paragraph == null) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                         onClickLabel = "显示或收起阅读工具栏", onClick = tapNavigation::click)
-                    else Modifier.readerInlineActions({ position ->
+                    else Modifier.bodyTextActions(paragraph, offsets, { geometry }, { position ->
                         val action = position?.let { layout.inlineActionAt(it.x / drawScale, it.y / drawScale + top) }
                         if (action != null) action.activate(onNote, onLink) else tapNavigation.click()
                     }, { onSelect(paragraph) }))) {
@@ -587,19 +602,7 @@ internal fun PageBody(
                         native.save()
                         native.scale(drawScale, drawScale)
                         native.translate(0f, -top.toFloat())
-                        val annotationSpans = mutableListOf<UnderlineSpan>()
-                        val spannable = layout.text as? android.text.Spannable
                         if(paragraph != null) {
-                            annotations.filter { it.paragraph == index }.forEach { match ->
-                                val start = match.textOffset(paragraph, settings).coerceIn(0, layout.text.length)
-                                val end = (start + match.end - match.start).coerceIn(start, layout.text.length)
-                                val path = android.graphics.Path()
-                                layout.readerSelectionPath(start, end, path)
-                                native.drawPath(path, android.graphics.Paint().apply { color = foreground.copy(alpha = .1f).toArgb() })
-                                if(spannable != null) UnderlineSpan().also {
-                                    spannable.setSpan(it, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); annotationSpans += it
-                                }
-                            }
                             highlightLayers.filter { it.match.paragraph == index && it.match.end > it.match.start }.forEach { layer ->
                                 val match = layer.match
                                 val start = match.textOffset(paragraph, settings).coerceIn(0, layout.text.length)
@@ -610,7 +613,10 @@ internal fun PageBody(
                             }
                         }
                         layout.paint.color = foreground.toArgb()
-                        try { layout.draw(native) } finally { annotationSpans.forEach { spannable?.removeSpan(it) } }
+                        layout.draw(native)
+                        strokes.forEach { stroke ->
+                            layout.drawNoteUnderline(native, stroke, 1.3.dp.toPx(), lines.first().start, lines.last().end)
+                        }
                         native.restore()
                     }
                 }

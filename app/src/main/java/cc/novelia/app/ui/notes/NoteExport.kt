@@ -15,12 +15,12 @@ internal fun exportNotes(notes: List<NotePresentation>, format: NoteExportFormat
         for(item in book) {
             checkCancelled()
             val note = item.note
-            append(if(markdown) "### " else "章节：").append(plain(item.chapterTitle)).append(" · 第 ${note.paragraph + 1} 段\n\n")
-            val source = when(note.selection?.source) {
+            append(if(markdown) "### " else "章节：").append(plain(item.chapterTitle)).append(" · ${note.paragraphLabel}\n\n")
+            val source = when(note.firstSelection?.source) {
                 "original" -> "原文"; "gpt" -> "GPT 译文"; "sakura" -> "Sakura 译文"; "youdao" -> "有道译文"
-                else -> note.selection?.source
+                else -> note.firstSelection?.source
             }
-            append(if(note.selection != null) "划线" else "书签")
+            append(if(note.marked) "划线" else "书签")
             if(note.text.isNotBlank()) append(" · 批注")
             if(source != null) append(" · ").append(plain(source))
             append("\n\n")

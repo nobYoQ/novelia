@@ -26,6 +26,8 @@ internal data class ReaderChapterTarget(
     val returnPoint: ReadingReturnPoint? = null,
     val automatic: Boolean = false,
     val epubFragment: String? = null,
+    val noteId: String? = null,
+    val noteParagraph: Int? = null,
 )
 
 /**

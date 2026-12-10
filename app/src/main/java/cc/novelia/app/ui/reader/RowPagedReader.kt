@@ -70,7 +70,7 @@ private class RowMeasurement(val input: RowMeasureInput, val chapter: MeasuredEI
     modifier: Modifier = Modifier, imageModel: (ReadingParagraph) -> Any?,
     onToggleMenu: () -> Unit, onSelect: (ReadingParagraph) -> Unit, onPage: (Int) -> Unit,
     background: Color = Color.White, foreground: Color = Color.Black,
-    activeMatch: ReadingTextMatch? = null, annotations: List<ReadingTextMatch> = emptyList(),
+    activeMatch: ReadingTextMatch? = null, annotations: List<ReaderAnnotation> = emptyList(),
     highlightLayers: List<ReaderHighlightLayer> = listOfNotNull(activeMatch?.let { ReaderHighlightLayer(it, 1f) }),
     interactionEnabled: Boolean = true, contentPadding: PaddingValues = PaddingValues(0.dp),
     onNavigate: () -> Unit = {}, onNote: (String) -> Unit = {}, chapterTitle: String = "", titleLanguage: FontLanguage? = null, onLink: (String) -> Unit = {},

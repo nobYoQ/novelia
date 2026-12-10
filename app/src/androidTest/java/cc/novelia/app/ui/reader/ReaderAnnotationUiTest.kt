@@ -22,6 +22,32 @@ import org.junit.Test
 class ReaderAnnotationUiTest {
     @get:Rule val compose = createComposeRule()
 
+    private fun BodySpan.singleAnchor() = quote to requireNotNull(first.let {
+        cc.novelia.app.reader.selectionFor(it.paragraph, it.part, it.start, it.end)
+    })
+
+    @Test fun shortWindowKeepsThePassageAndActionsReachable() {
+        val paragraph = ReadingParagraph(0, listOf(TextPart("短屏上也能调整选文", "原文")))
+        var copied = ""
+        compose.setContent {
+            val shortWindow = android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current).apply {
+                screenHeightDp = 400
+            }
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides shortWindow) {
+                NoveliaTheme("light", reducedMotion = true) {
+                    ReaderParagraphSheet(paragraph, listOf(paragraph), emptyList(), {}, { copied = it }, {}, {}, {},
+                        { _, _ -> }, {}, {}, {}, onShareCard = {}, onReplace = {})
+                }
+            }
+        }
+        val field = compose.onNodeWithTag("reader-selection-text")
+        field.performScrollTo().performTextInputSelection(TextRange(1, 3))
+        compose.onNodeWithText("复制选文").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals("屏上", copied) }
+        compose.onNodeWithText("分享文本").assertIsDisplayed()
+        field.performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun backgroundTapClearsSelectionInBottomSheet() = checkBackgroundTap(reducedMotion = false)
 
     @Test fun backgroundTapClearsSelectionInReducedMotionDialog() = checkBackgroundTap(reducedMotion = true)
@@ -31,8 +57,8 @@ class ReaderAnnotationUiTest {
         val paragraph = ReadingParagraph(0, listOf(TextPart("在站台读书。", "gpt")))
         compose.setContent {
             NoveliaTheme("light", reducedMotion = false) {
-                ReaderParagraphSheet(paragraph, paragraph, emptyList(), {}, {}, {}, {}, {}, { _, _, _ -> },
-                    {}, {}, {}, onSpeak = { _, _ -> }, onReplace = {}, onShareCard = {}, onShareMultiple = {})
+                ReaderParagraphSheet(paragraph, listOf(paragraph), emptyList(), {}, {}, {}, {}, {}, { _, _ -> },
+                    {}, {}, {}, onSpeak = {}, onReplace = {}, onShareCard = {}, onShareMultiple = {})
             }
         }
         val share = compose.onNodeWithText("分享文本")
@@ -62,8 +88,9 @@ class ReaderAnnotationUiTest {
         var notes by mutableStateOf(emptyList<Note>())
         compose.setContent {
             NoveliaTheme("light") { AppInteractionMode(false, true) {
-                ReaderParagraphSheet(paragraph, versions, notes, {}, {}, {}, {}, {},
-                    onAnnotate = { quote, selection, _ ->
+                ReaderParagraphSheet(paragraph, versions?.let(::listOf), notes, {}, {}, {}, {}, {},
+                    onAnnotate = { span, _ ->
+                        val (quote, selection) = span.singleAnchor()
                         notes = listOf(Note("mark", "book", "chapter", 4, quote, "", bookmarked = false, selection = selection))
                     }, onEditNote = {}, onDeleteNote = { notes = emptyList() }, onNotes = {})
             } }
@@ -122,20 +149,24 @@ class ReaderAnnotationUiTest {
         var editing: Note? = null
         compose.setContent {
             NoveliaTheme("light") { AppInteractionMode(eInk, eInk) {
-                ReaderParagraphSheet(paragraph, paragraph, notes, {}, {}, {}, {}, {}, { _, _, _ -> },
+                ReaderParagraphSheet(paragraph, listOf(paragraph), notes, {}, {}, {}, {}, {}, { _, _ -> },
                     onEditNote = { editing = it }, onDeleteNote = { removed -> notes = notes.filterNot { it.id == removed.id } },
                     onNotes = {})
             } }
         }
         val field = compose.onNodeWithTag("reader-selection-text")
-        fun tapCharacter(offset: Int) {
+        fun tapCharacter(offset: Int, hold: Boolean = false) {
             val layouts = mutableListOf<TextLayoutResult>()
             field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             val glyph = layouts.single().getBoundingBox(offset).center
-            field.performTouchInput { click(glyph + Offset(16.dp.toPx(), 16.dp.toPx())) }
+            field.performTouchInput {
+                val point = glyph + Offset(16.dp.toPx(), 16.dp.toPx())
+                if (hold) longClick(point) else click(point)
+            }
         }
-        tapCharacter(start + 2)
+        tapCharacter(start + 2, hold = true)
         compose.onNodeWithTag("reader-selection-count").assertTextEquals("已选择 3 字")
+        compose.onNodeWithText("笔记正文").assertIsDisplayed()
         compose.onNodeWithText("编辑笔记").performClick()
         compose.runOnIdle { assertEquals(note.id, editing?.id) }
         compose.onNodeWithText("删除笔记").performClick()
@@ -157,8 +188,8 @@ class ReaderAnnotationUiTest {
         var copied = ""
         compose.setContent {
             NoveliaTheme("light") { AppInteractionMode(false, reducedMotion) {
-                ReaderParagraphSheet(paragraph, paragraph, emptyList(), { fail("点击空白关闭了面板") }, { copied = it }, {}, {}, {},
-                    { _, _, _ -> }, {}, {}, {}, onShareCard = { cardText = it })
+                ReaderParagraphSheet(paragraph, listOf(paragraph), emptyList(), { fail("点击空白关闭了面板") }, { copied = it }, {}, {}, {},
+                    { _, _ -> }, {}, {}, {}, onShareCard = { cardText = it.quote })
             } }
         }
 
@@ -201,9 +232,9 @@ class ReaderAnnotationUiTest {
         var saved: Pair<String, NoteSelection>? = null
         compose.setContent {
             NoveliaTheme("dark") {
-                ReaderParagraphSheet(visible, all, emptyList(), {}, {}, { shared = it }, { lookup = it }, {},
-                    { quote, range, _ -> saved = quote to range }, {}, {}, {}, onSpeak = { quote, range -> spoken = quote to range },
-                    onReplace = { replacement = it }, onShareCard = { cardText = it }, onShareMultiple = { multiple = it })
+                ReaderParagraphSheet(visible, listOf(all), emptyList(), {}, {}, { shared = it }, { lookup = it }, {},
+                    { span, _ -> saved = span.singleAnchor() }, {}, {}, {}, onSpeak = { spoken = it.singleAnchor() },
+                    onReplace = { replacement = it }, onShareCard = { cardText = it.quote }, onShareMultiple = { multiple = it })
             }
         }
         compose.onNodeWithText("划线").assertDoesNotExist()
@@ -245,8 +276,8 @@ class ReaderAnnotationUiTest {
         }
         compose.onNodeWithTag("reader-version-0").performScrollTo().performClick()
         compose.onNodeWithTag("reader-selection-text").assertTextContains("日本語の原文")
-        compose.onNodeWithText("写批注").assertDoesNotExist()
-        compose.onNodeWithText("选文工具").assertDoesNotExist()
+        compose.onNodeWithText("写批注").assertIsEnabled()
+        compose.onNodeWithText("选文工具").assertIsDisplayed()
         shareButtons.forEach { it.assertIsDisplayed().performClick() }
         compose.runOnIdle {
             assertEquals("日本語の原文", shared)

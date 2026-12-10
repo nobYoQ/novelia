@@ -62,11 +62,15 @@ import cc.novelia.app.ui.navigation.AppController
                 AppTextButton(onClick = { exporting = true }, enabled = notes.isNotEmpty() && !export.busy) { Text(if(export.busy) "正在导出…" else "导出筛选结果") }
             }
         }
-        if(allNotes.isEmpty()) item { ProfileEmptyState("记下喜欢的句子", "在阅读器长按段落，或点击书签按钮保存。", Icons.Outlined.EditNote) }
+        if(allNotes.isEmpty()) item { ProfileEmptyState("记下喜欢的句子", "长按正文可划线或写批注，阅读工具栏的书签图标可添加当前位置书签。", Icons.Outlined.EditNote) }
         else if(notes.isEmpty()) item { ProfileEmptyState("没有匹配的笔记", "调整关键词，或查看全部书籍的笔记。", Icons.Outlined.SearchOff, "清空筛选", { query = ""; bookKey = null }) }
         items(notes, key = { it.note.id }) { item -> val note = item.note; ProfileDetailCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(item.bookTitle, style = MaterialTheme.typography.titleSmall)
-            Text("${item.chapterTitle} · 第 ${note.paragraph + 1} 段", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${item.chapterTitle} · ${note.paragraphLabel}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (note.marked) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                NoteColorDot(note.markColor)
+                Text(note.markColor.label + "划线", style = MaterialTheme.typography.labelSmall)
+            }
             Text(note.quote, maxLines = 5, style = MaterialTheme.typography.bodyMedium); if(note.text.isNotBlank()) Text(note.text, color = MaterialTheme.colorScheme.primary)
             FlowRow {
                 AppTextButton(onClick = {
@@ -108,5 +112,5 @@ import cc.novelia.app.ui.navigation.AppController
             AppTextButton(onClick = { exporting = false; export.export(notes, NoteExportFormat.Text) }, enabled = notes.isNotEmpty()) { Text("纯文本（.txt）") }
         }
     }
-    editing?.let { note -> NoteEditorDialog(note, { editing = null }) { value -> c.store.update { it.copy(notes = it.notes.map { n -> if(n.id == note.id) n.copy(text = value) else n }.filter { it.bookmarked || it.text.isNotBlank() || it.selection != null }) } } }
+    editing?.let { note -> NoteEditorDialog(note, { editing = null }) { value -> c.store.update { it.copy(notes = it.notes.map { n -> if(n.id == note.id) n.copy(text = value) else n }.filter { it.bookmarked || it.text.isNotBlank() || it.marked }) } } }
 }

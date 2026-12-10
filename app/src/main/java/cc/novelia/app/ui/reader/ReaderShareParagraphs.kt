@@ -22,7 +22,8 @@ import cc.novelia.app.ui.components.base.AppCheckbox
 import cc.novelia.app.ui.components.base.AppLazyColumn
 import cc.novelia.app.ui.components.base.AppTextButton
 
-internal data class ParagraphShareStart(val index: Int, val text: String, val source: String, val occurrence: Int)
+internal data class ParagraphShareStart(val index: Int, val text: String, val source: String, val occurrence: Int,
+    val additional: Map<Int, String> = emptyMap())
 internal data class ShareableParagraph(val index: Int, val text: String, val version: String)
 
 internal fun shareableParagraphs(versions: List<ReadingParagraph>, visible: List<ReadingParagraph>, start: ParagraphShareStart,
@@ -33,15 +34,15 @@ internal fun shareableParagraphs(versions: List<ReadingParagraph>, visible: List
         if (paragraph.imageUrl != null || paragraph.localImageId != null) return@mapNotNull null
         val matching = paragraph.parts.filter { annotationSource(it) == start.source }.getOrNull(start.occurrence)
         val part = matching ?: visibleByIndex[paragraph.index]?.parts?.firstOrNull() ?: paragraph.parts.firstOrNull()
-        val text = if (paragraph.index == start.index) start.text else part?.text.orEmpty()
+        val text = if (paragraph.index == start.index) start.text else start.additional[paragraph.index] ?: part?.text.orEmpty()
         if (part == null || part.source == "插图" || text.isBlank()) null
         else ShareableParagraph(paragraph.index, text, annotationLabel(part, if (matching != null) start.occurrence else 0))
     }
 }
 
-@Composable internal fun ReaderShareParagraphs(paragraphs: List<ShareableParagraph>?, initialIndex: Int,
+@Composable internal fun ReaderShareParagraphs(paragraphs: List<ShareableParagraph>?, start: ParagraphShareStart,
     onDismiss: () -> Unit, onPreview: (String) -> Unit) {
-    var selected by remember(initialIndex) { mutableStateOf(setOf(initialIndex)) }
+    var selected by remember(start) { mutableStateOf(start.additional.keys + start.index) }
     ReaderSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.8f).padding(horizontal = 20.dp)) {
             Text("选择要分享的段落", style = MaterialTheme.typography.titleLarge)
@@ -49,7 +50,7 @@ internal fun shareableParagraphs(versions: List<ReadingParagraph>, visible: List
             if (paragraphs == null) {
                 Text("正在整理本章段落…", Modifier.weight(1f))
             } else {
-                val scroll = rememberLazyListState(paragraphs.indexOfFirst { it.index == initialIndex }.coerceAtLeast(0))
+                val scroll = rememberLazyListState(paragraphs.indexOfFirst { it.index == start.index }.coerceAtLeast(0))
                 AppLazyColumn(Modifier.weight(1f).testTag("share-paragraphs"), state = scroll) {
                     items(paragraphs, key = { it.index }) { paragraph ->
                         val checked = paragraph.index in selected

@@ -3,6 +3,7 @@ package cc.novelia.app.ui.reader
 
 import cc.novelia.app.ui.components.base.AppSheetDragHandle
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,7 +45,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
 
 /** 阅读偏好和选文面板共用两档高度，内容变化只影响内部滚动区域。 */
 @Composable internal fun ResizableReaderSheet(onDismissRequest: () -> Unit, initiallyExpanded: Boolean = false,
-    minCollapsedHeight: Dp = 0.dp,
+    minCollapsedHeight: Dp = 0.dp, scrimAlpha: Float = 0f,
     content: @Composable ColumnScope.(expanded: Boolean, onExpandedChange: (Boolean) -> Unit) -> Unit) {
     var expanded by remember { mutableStateOf(initiallyExpanded) }
     val session = remember { Any() }
@@ -61,7 +62,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         // 面板自行处理高度切换，避免大半屏下拖直接关闭。
         sheetGesturesEnabled = false,
-        scrimColor = Color.Transparent, dragHandle = {
+        scrimColor = Color.Black.copy(alpha = scrimAlpha), dragHandle = {
             Box(Modifier.fillMaxWidth().then(resizeGesture).testTag("reader-sheet-drag-handle"), contentAlignment = Alignment.Center) {
                 AppSheetDragHandle()
             }
@@ -72,8 +73,11 @@ import cc.novelia.app.ui.theme.monochromeBorder
         }
     } else AppDialog(onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect { window?.setDimAmount(0f) }
+        SideEffect { window?.setDimAmount(scrimAlpha) }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            if (scrimAlpha > 0f) Spacer(Modifier.matchParentSize().pointerInput(onDismissRequest) {
+                detectTapGestures { onDismissRequest() }
+            })
             Surface(Modifier.fillMaxWidth().height(sheetHeight).then(resizeGesture).testTag("reader-resizable-panel"),
                 shape = appPanelShape(), border = monochromeBorder()) {
                 CompositionLocalProvider(LocalInAppSheet provides true, LocalPanelSession provides session) {

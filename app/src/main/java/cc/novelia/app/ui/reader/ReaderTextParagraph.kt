@@ -1,7 +1,13 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package cc.novelia.app.ui.reader
 
+import cc.novelia.app.ui.notes.ink
+
 import cc.novelia.app.ui.theme.LanguageFontFaces
+import cc.novelia.app.ui.theme.LocalEInkMode
+import cc.novelia.app.ui.theme.isMonochromeTheme
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.text.TextRange
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,7 +34,7 @@ import kotlin.math.roundToInt
 
 @Composable internal fun ReaderTextParagraph(paragraph: ReadingParagraph, settings: ReaderSettings, layoutGeneration: Any, foreground: Color, onToggleMenu: () -> Unit, onSelect: () -> Unit, activeMatch: ReadingTextMatch?,
     fonts: LanguageFontFaces = rememberReaderFont(settings),
-    annotations: List<ReadingTextMatch> = emptyList(),
+    annotations: List<ReaderAnnotation> = emptyList(),
     highlightLayers: List<ReaderHighlightLayer> = listOfNotNull(activeMatch?.let { ReaderHighlightLayer(it, 1f) }),
     onNote: (String) -> Unit = {},
     onLink: (String) -> Unit = {},
@@ -36,6 +42,7 @@ import kotlin.math.roundToInt
     val starts = remember(paragraph, settings.resolvedIndentSize, settings.parallel) { paragraphPartStarts(paragraph, settings) }
     val density = LocalDensity.current
     val typography = remember(settings.typographyDp, settings.fontSize, settings.lineHeight, settings.letterSpacing, density) { settings.readerTypography(density) }
+    val monochrome = LocalEInkMode.current || isMonochromeTheme()
     val latestLayout by rememberUpdatedState(onLayout)
     Column(Modifier.fillMaxWidth().combinedClickable(
         interactionSource = remember { MutableInteractionSource() }, indication = null,
@@ -56,23 +63,23 @@ import kotlin.math.roundToInt
             }
             if(settings.parallel && (part.source == "sakura" || part.source == "gpt" || part.source == "youdao")) Text(part.source.uppercase(), style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = .65f))
             val styledPart = remember(part, settings.showEpubRuby, settings.epubFootnotePopup, settings.showEpubStyles) { part.withInlinePreferences(settings) }
+            val partMarks = annotations.filter { it.match.part == partIndex }
+            val indent = settings.indentText
+            val offsets = remember(partIndex, indent) { mapOf(partIndex to indent.length) }
             if (styledPart.inline.isNotEmpty()) {
                 ReaderInlineText(styledPart, settings, foreground, onToggleMenu, onSelect, onNote,
-                    annotations.filter { it.part == partIndex }, highlightLayers.filter { it.match.part == partIndex }, onLink, fonts) { layout, top ->
+                    partMarks, highlightLayers.filter { it.match.part == partIndex }, onLink, fonts, paragraph, offsets) { layout, top ->
                     latestLayout(partIndex, (0 until layout.lineCount).map { line ->
                         ReadingAnchorLine(starts[partIndex] + layout.getLineStart(line), starts[partIndex] + layout.getLineEnd(line), top + layout.getLineTop(line))
                     })
                 }
                 return@forEachIndexed
             }
+            val inks = partMarks.associate { mark -> TextRange(indent.length + mark.match.start, indent.length + mark.match.end) to
+                mark.color.ink(foreground, monochrome) }
+            val drawMarks = selectionUnderlines(inks.keys, foreground, inks)
             val highlighted = buildAnnotatedString {
-                val indent = settings.indentText
                 append(indent); append(part.text)
-                annotations.filter { it.part == partIndex }.forEach {
-                    val start = (indent.length + it.start).coerceIn(0, length)
-                    val end = (indent.length + it.end).coerceIn(start, length)
-                    addStyle(SpanStyle(textDecoration = TextDecoration.Underline, background = foreground.copy(alpha = .1f)), start, end)
-                }
                 highlightLayers.filter { it.match.part == partIndex && it.match.end > it.match.start }.forEach { layer ->
                     val it = layer.match
                     val start = (indent.length + it.start).coerceIn(0, length)
@@ -81,7 +88,11 @@ import kotlin.math.roundToInt
                 }
             }
             Text(remember(highlighted, fonts, part.fontLanguage) { fonts.style(highlighted, part.fontLanguage) },
-                modifier = Modifier.onGloballyPositioned { measurement.top = it.positionInParent().y.roundToInt(); reportLayout() },
+                modifier = Modifier.bodyTextActions(paragraph, offsets, { measurement.layout?.markLayout() }, { onToggleMenu() }, onSelect)
+                    .drawWithContent {
+                        drawContent()
+                        measurement.layout?.let { drawMarks(it) }
+                    }.onGloballyPositioned { measurement.top = it.positionInParent().y.roundToInt(); reportLayout() },
                 onTextLayout = { measurement.layout = it; reportLayout() },
                 fontSize = with(density) { typography.partFontSize(part.secondary).dp.toSp() },
                 lineHeight = (1f + typography.lineSpacing / typography.partFontSize(part.secondary)).em,

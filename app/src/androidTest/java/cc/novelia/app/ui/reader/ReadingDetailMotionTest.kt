@@ -3,6 +3,13 @@ package cc.novelia.app.ui.reader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import cc.novelia.app.data.model.ReaderSettings
+import cc.novelia.app.data.model.NoteColor
+import cc.novelia.app.reader.ReadingParagraph
+import cc.novelia.app.reader.ReadingTextMatch
+import cc.novelia.app.reader.TextPart
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -64,6 +71,47 @@ class ReadingDetailMotionTest {
             compose.runOnIdle { reduced = false; paper = true; marked = true }
             compose.mainClock.advanceTimeByFrame()
             assertEquals(full, linePixels())
+        } finally { compose.mainClock.autoAdvance = true }
+    }
+
+    @Test fun newUnderlinesAnimateInPlainInlineAndPagedText() {
+        val part = TextPart("甲乙丙丁戊己庚辛壬癸", "gpt")
+        val paragraph = ReadingParagraph(0, listOf(part))
+        val settings = ReaderSettings(indentSize = 0)
+        val page = EInkPageState(null)
+        var marked by mutableStateOf(false)
+        compose.setContent { NoveliaTheme("light") { AppInteractionMode(false, false) {
+            val marks = if (marked) listOf(ReaderAnnotation(ReadingTextMatch(0, 0, 1, 9), NoteColor.Blue)) else emptyList()
+            Column(Modifier.width(260.dp).background(Color.White)) {
+                Box(Modifier.testTag("plain")) {
+                    ReaderTextParagraph(paragraph, settings, Unit, Color.Black, {}, {}, null, annotations = marks) { _, _ -> }
+                }
+                Box(Modifier.testTag("inline")) {
+                    ReaderInlineText(part, settings, Color.Black, {}, {}, {}, marks, emptyList()) { _, _ -> }
+                }
+                EInkPage(listOf(paragraph), settings, page, Modifier.size(260.dp, 100.dp).testTag("page"),
+                    imageModel = { null }, onToggleMenu = {}, onSelect = {}, onPage = {}, annotations = marks)
+            }
+        } } }
+        compose.waitUntil(10_000) { page.ready }
+        val tags = listOf("plain", "inline", "page")
+        fun bluePixels(tag: String): Int {
+            val pixels = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+            return (0 until pixels.height).sumOf { y ->
+                (0 until pixels.width).count { x -> pixels[x, y].let { it.blue > it.red + .25f && it.blue > it.green + .12f } }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { marked = true }
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeBy(64)
+            val middle = tags.associateWith(::bluePixels)
+            compose.mainClock.advanceTimeBy(250)
+            for (tag in tags) assertTrue("$tag 应从选区起点逐步画线", middle.getValue(tag) in 1 until bluePixels(tag))
+            compose.runOnIdle { marked = false }
+            compose.mainClock.advanceTimeBy(250)
+            for (tag in tags) assertEquals(0, bluePixels(tag))
         } finally { compose.mainClock.autoAdvance = true }
     }
 

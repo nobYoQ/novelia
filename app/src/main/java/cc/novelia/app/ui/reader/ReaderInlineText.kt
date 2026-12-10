@@ -1,13 +1,13 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package cc.novelia.app.ui.reader
 
+import cc.novelia.app.ui.notes.ink
+
 import cc.novelia.app.ui.theme.LanguageFontFaces
 import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.text.TextPaint
-import android.text.Spannable
 import android.text.Spanned
-import android.text.style.UnderlineSpan
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -38,7 +38,7 @@ import cc.novelia.app.reader.*
 import kotlin.math.roundToInt
 
 /** combinedClickable 仍负责滚动取消和长按；这里只记录本次已确认点击的局部坐标。 */
-@Composable internal fun Modifier.readerInlineActions(onClick: (Offset?) -> Unit, onLongClick: () -> Unit): Modifier {
+@Composable internal fun Modifier.readerInlineActions(onClick: (Offset?) -> Unit, onLongClick: (Offset?) -> Unit): Modifier {
     val position = remember { arrayOfNulls<Offset>(1) }
     return pointerInput(Unit) {
         awaitEachGesture {
@@ -53,13 +53,15 @@ import kotlin.math.roundToInt
         }
     }.combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
         onClickLabel = "打开脚注或链接，或显示阅读工具栏", onClick = { onClick(position[0]) },
-        onLongClickLabel = "选择段落、分享或添加笔记", onLongClick = onLongClick)
+        onLongClickLabel = "选择段落、分享或添加笔记", onLongClick = { onLongClick(position[0]) })
 }
 
 @Composable internal fun ReaderInlineText(part: TextPart, settings: ReaderSettings, foreground: Color,
     onToggleMenu: () -> Unit, onSelect: () -> Unit, onNote: (String) -> Unit,
-    annotations: List<ReadingTextMatch>, highlights: List<ReaderHighlightLayer>, onLink: (String) -> Unit = {},
-    font: LanguageFontFaces = rememberReaderFont(settings), onLayout: (StaticLayout, Int) -> Unit) {
+    annotations: List<ReaderAnnotation>, highlights: List<ReaderHighlightLayer>, onLink: (String) -> Unit = {},
+    font: LanguageFontFaces = rememberReaderFont(settings), paragraph: ReadingParagraph = ReadingParagraph(0, listOf(part)),
+    partStarts: Map<Int, Int> = mapOf(0 to settings.resolvedIndentSize), onLayout: (StaticLayout, Int) -> Unit) {
+    val monochrome = cc.novelia.app.ui.theme.LocalEInkMode.current || cc.novelia.app.ui.theme.isMonochromeTheme()
     val density = LocalDensity.current
     val typography = settings.readerTypography(density)
     var top by remember { mutableIntStateOf(0) }
@@ -77,13 +79,17 @@ import kotlin.math.roundToInt
             }
             readerNativeLayout(text, paint, constraints.maxWidth, with(density) { typography.lineSpacing.dp.toPx() })
         }
+        val strokes = rememberUnderlineStrokes(annotations.associate { mark ->
+            androidx.compose.ui.text.TextRange(indent.length + mark.match.start, indent.length + mark.match.end) to
+                mark.color.ink(foreground, monochrome)
+        })
         SideEffect { latestLayout(layout, top) }
         Canvas(Modifier.fillMaxWidth().height(with(density) { layout.height.toDp() })
             .semantics {
                 text = AnnotatedString(indent + part.text)
                 customActions = (layout.text as? Spanned)?.readerAccessibilityActions(0, layout.text.length, onNote, onLink).orEmpty()
             }
-            .readerInlineActions({ position ->
+            .bodyTextActions(paragraph, partStarts, { layout.markLayout() }, { position ->
                 val action = position?.let { layout.inlineActionAt(it.x, it.y) }
                 if (action != null) action.activate(onNote, onLink) else onToggleMenu()
             }, onSelect)) {
@@ -95,17 +101,11 @@ import kotlin.math.roundToInt
                         (end + indent.length).coerceIn(0, layout.text.length), path)
                     native.drawPath(path, android.graphics.Paint().apply { color = foreground.copy(alpha = alpha).toArgb() })
                 }
-                annotations.forEach { highlight(it.start, it.end, .1f) }
                 highlights.forEach { highlight(it.match.start, it.match.end, .2f * it.alpha) }
                 layout.paint.color = foreground.copy(alpha = if (part.secondary) settings.secondaryAlpha else 1f).toArgb()
                 layout.paint.isUnderlineText = settings.underline && part.secondary
-                val spannable = layout.text as Spannable
-                val annotationSpans = annotations.mapNotNull { match ->
-                    val start = (match.start + indent.length).coerceIn(0, layout.text.length)
-                    val end = (match.end + indent.length).coerceIn(start, layout.text.length)
-                    if (end <= start) null else UnderlineSpan().also { spannable.setSpan(it, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-                }
-                try { layout.draw(native) } finally { annotationSpans.forEach(spannable::removeSpan) }
+                layout.draw(native)
+                strokes.forEach { stroke -> layout.drawNoteUnderline(native, stroke, 1.3.dp.toPx()) }
             }
         }
     }
