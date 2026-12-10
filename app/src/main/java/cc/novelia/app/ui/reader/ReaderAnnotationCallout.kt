@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -33,6 +34,7 @@ import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.AppTextField
 import cc.novelia.app.ui.notes.NoteColorMenu
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable internal fun SpanExtensionButtons(previous: Boolean, next: Boolean, extend: (Int) -> Unit) {
@@ -42,7 +44,7 @@ import kotlin.math.roundToInt
     }
 }
 
-@Composable internal fun ReaderAnnotationCallout(selection: BodySpan, anchor: Rect, note: Note?, color: NoteColor,
+@Composable internal fun ReaderAnnotationCallout(selection: BodySpan, fragments: List<SelectionFragment>, note: Note?, color: NoteColor,
     onColor: (NoteColor) -> Unit, onUnderline: () -> Unit, onSaveText: (String) -> Unit,
     onDelete: () -> Unit, onCompare: () -> Unit, onClose: () -> Unit, onExtend: (Int) -> Unit,
     previous: Boolean, next: Boolean, modifier: Modifier = Modifier) {
@@ -94,21 +96,53 @@ import kotlin.math.roundToInt
                 }
             }
         }) { items, constraints ->
-            val card = items.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+            val viewport = Rect(origin, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
+            val handles = fragments.flatMap { it.handles }
+            val spaces = handleFreeAreas(viewport, handles)
+            val space = spaces.maxWithOrNull(compareBy<Rect>(
+                { it.height >= 48.dp.toPx() && it.width >= minOf(viewport.width, 96.dp.toPx()) },
+                { minOf(it.width, 360.dp.toPx()) }, { it.height },
+            ))
+            val card = items.single().measure(constraints.copy(minWidth = 0, minHeight = 0,
+                maxWidth = space?.width?.toInt() ?: 0, maxHeight = space?.height?.toInt() ?: 0))
             layout(constraints.maxWidth, constraints.maxHeight) {
-                val gap = 12.dp.roundToPx()
-                val above = (anchor.top - origin.y).roundToInt() - gap - card.height
-                val below = (anchor.bottom - origin.y).roundToInt() + gap
-                val maxY = (constraints.maxHeight - card.height).coerceAtLeast(0)
-                val y = when {
-                    above >= 0 -> above
-                    below <= maxY -> below
-                    anchor.center.y - origin.y >= constraints.maxHeight / 2 -> 0
-                    else -> maxY
-                }
-                val x = (anchor.center.x - origin.x - card.width / 2).roundToInt()
-                card.place(x.coerceIn(0, constraints.maxWidth - card.width), y.coerceIn(0, maxY))
+                if (space == null) return@layout
+                val selection = (fragments.map { it.bounds } + handles).reduce { a, b ->
+                    Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
+                }.inflate(8.dp.toPx())
+                val bounds = placeCallout(spaces, selection, Size(card.width.toFloat(), card.height.toFloat()))
+                card.place((bounds.left - origin.x).roundToInt(), (bounds.top - origin.y).roundToInt())
             }
         }
     }
+}
+
+// 各候选区域都避开两个手柄的触摸范围。跨屏选文仍可利用两端之间的空间。
+private fun handleFreeAreas(viewport: Rect, handles: List<Rect>): List<Rect> {
+    var areas = listOf(viewport)
+    for (handle in handles) {
+        areas = areas.flatMap { area ->
+            val cut = area.intersect(handle.inflate(1f))
+            if (cut.isEmpty) listOf(area) else listOf(
+                area.copy(bottom = cut.top), area.copy(top = cut.bottom),
+                area.copy(right = cut.left), area.copy(left = cut.right),
+            ).filterNot { it.isEmpty }
+        }
+    }
+    return areas
+}
+
+private fun placeCallout(areas: List<Rect>, selection: Rect, size: Size): Rect {
+    val center = selection.center
+    val candidates = areas.filter { it.width >= size.width && it.height >= size.height }.flatMap { area ->
+        val x = (center.x - size.width / 2).coerceIn(area.left, (area.right - size.width).coerceAtLeast(area.left))
+        listOf(selection.top - size.height, selection.bottom).map { target ->
+            val y = target.coerceIn(area.top, (area.bottom - size.height).coerceAtLeast(area.top))
+            Rect(Offset(x, y), size)
+        }
+    }
+    return candidates.minWith(compareBy(
+        { val overlap = it.intersect(selection); if (overlap.isEmpty) 0f else overlap.width * overlap.height },
+        { abs(it.center.y - center.y) + abs(it.center.x - center.x) },
+    ))
 }

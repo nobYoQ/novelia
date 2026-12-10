@@ -96,7 +96,6 @@ import cc.novelia.app.ui.theme.LocalReducedMotion
 import cc.novelia.app.ui.theme.LocalScreenPageButtons
 import cc.novelia.app.ui.theme.ReaderPageTheme
 import cc.novelia.app.ui.theme.ReaderAnnotationTheme
-import androidx.compose.ui.geometry.Rect
 import cc.novelia.app.ui.theme.activityOrNull
 import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.readerColors
@@ -458,12 +457,10 @@ import kotlinx.serialization.encodeToString
         }
         var bodySelection by rememberSaveable(selectionDocument, saver = spanSaver) { mutableStateOf<BodySpan?>(null) }
         var spanPanel by rememberSaveable(selectionDocument) { mutableStateOf(false) }
-        var bodyAnchor by remember(paragraphs) { mutableStateOf<Rect?>(null) }
         var bookNotesOpen by rememberSaveable { mutableStateOf(false) }
         fun finishSelection() {
             bodySelection = null
             spanPanel = false
-            bodyAnchor = null
         }
         BackHandler(bodySelection != null && !spanPanel, onBack = ::finishSelection)
         var sharedQuote by remember(ref, chapterId) { mutableStateOf<ShareCard?>(null) }
@@ -1124,13 +1121,12 @@ import kotlinx.serialization.encodeToString
                     menu = false
                     val found = matchedBodyNotes(pick).filter { hit in it.second.start until it.second.end }
                         .minWithOrNull(compareBy({ it.first.quote.length }, { it.first.id }))
-                    bodyAnchor = null
                     spanPanel = false
                     bodySelection = found?.let { (note, range) ->
                         selectionDocument.reopen(note, pick.copy(start = range.start, end = range.end))
                     } ?: BodySpan(pick)
                 }
-            }, { bodyAnchor = it }, ::finishSelection)
+            }, ::finishSelection)
             CompositionLocalProvider(LocalBodyMarking provides marking) {
             Box(Modifier.matchParentSize().selectionHandles(selectionGeometry, marking.selection, selectionDocument,
                 settings.staticPagination, settings.horizontalPageTurn, settings.pageTurnAxis, { bodySelection = it }, { c.message(it) }) { direction ->
@@ -1288,9 +1284,10 @@ import kotlinx.serialization.encodeToString
                 }
                 val previous = selectionDocument.next(span, -1) != null
                 val next = selectionDocument.next(span, 1) != null
-                bodyAnchor?.let { bounds ->
+                val fragments = selectionGeometry.nodes.mapNotNull { it.fragment }
+                if (fragments.isNotEmpty()) {
                     ReaderAnnotationTheme(colors) {
-                        ReaderAnnotationCallout(span, bounds, existing, existing?.markColor ?: local.lastNoteColor,
+                        ReaderAnnotationCallout(span, fragments, existing, existing?.markColor ?: local.lastNoteColor,
                             onColor = { chooseColor(it, existing) },
                             onUnderline = { saveAnnotation(candidate, null); finishSelection() },
                             onSaveText = { saveAnnotation(candidate, it) },
@@ -1508,7 +1505,6 @@ import kotlinx.serialization.encodeToString
                     if (visible != null) {
                         scope.launch { revealSelectionFocus(visible) }
                     } else {
-                        bodyAnchor = null
                         val index = paragraphs.binarySearchBy(span.focus.paragraph.index) { it.index }
                         val part = paragraphs.getOrNull(index)?.parts?.indexOfFirst { it.text.isNotEmpty() } ?: -1
                         if (part >= 0) scope.launch { revealMatch(ReadingTextMatch(index, part, 0, 1), false) }

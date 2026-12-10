@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.NoteColor
 import cc.novelia.app.reader.ReadingParagraph
 import cc.novelia.app.reader.ReadingTextMatch
@@ -24,7 +23,7 @@ internal data class BodySelection(val paragraph: ReadingParagraph, val part: Int
 }
 
 internal data class BodyMarking(val selection: BodySpan?, val geometry: SelectionGeometry, val ink: Color, val onBegin: (BodySelection, Int) -> Unit,
-    val onAnchor: (Rect) -> Unit, val onDismiss: () -> Unit)
+    val onDismiss: () -> Unit)
 internal val LocalBodyMarking = compositionLocalOf<BodyMarking?> { null }
 
 internal fun selectReaderWord(paragraph: ReadingParagraph, part: Int, offset: Int): BodySelection? {
@@ -95,25 +94,30 @@ private fun MarkLayout.characterAt(point: Offset, paragraph: ReadingParagraph, s
     val span = host?.selection
     val active = span?.inParagraph(paragraph.index)?.takeIf { it.part in partStarts }
     val base = partStarts[active?.part] ?: 0
-    fun reportAnchor() {
-        val focus = span?.focus ?: return
-        if (active == null || focus.paragraph.index != paragraph.index || focus.part != active.part) return
-        val coords = node.coordinates?.takeIf { it.isAttached } ?: return
-        val g = layout() ?: return
-        val offset = base + focus.focusOffset.coerceIn(active.start, active.end - 1)
-        if (g.handle(offset, true) == null) return
-        val bounds = g.path(offset, offset + 1).getBounds()
-        host.onAnchor(Rect(coords.localToWindow(bounds.topLeft), coords.localToWindow(bounds.bottomRight)))
+    val radius = with(androidx.compose.ui.platform.LocalDensity.current) { SelectionHandleRadius.toPx() }
+    fun visibleFragment(): SelectionFragment? {
+        if (span == null || active == null) return null
+        val visible = node.bounds() ?: return null
+        val coords = node.coordinates ?: return null
+        val g = layout() ?: return null
+        val local = g.path(base + active.start, base + active.end).getBounds()
+        val text = Rect(coords.localToWindow(local.topLeft), coords.localToWindow(local.bottomRight)).intersect(visible)
+        if (text.isEmpty) return null
+        val handles = listOfNotNull(
+            if (active == span.first) node.handle(active, true, radius) else null,
+            if (active == span.last) node.handle(active, false, radius) else null,
+        ).map { Rect(it.tip, radius * HANDLE_HIT_SCALE) }
+        return SelectionFragment(text, handles)
     }
-    if (active != null) SideEffect { reportAnchor() }
-    return this.onGloballyPositioned { node.coordinates = it; reportAnchor() }.then(if (active == null) Modifier else Modifier.drawWithContent {
+    SideEffect { node.fragment = visibleFragment() }
+    return this.onGloballyPositioned { node.coordinates = it; node.fragment = visibleFragment() }.then(if (active == null) Modifier else Modifier.drawWithContent {
         drawContent()
         val g = layout() ?: return@drawWithContent
         drawPath(g.path(base + active.start, base + active.end), host.ink.copy(alpha = .23f))
         for (start in listOf(true, false)) {
             if (active != (if (start) span.first else span.last)) continue
             val anchor = g.handle(base + if (start) active.start else active.end, start) ?: continue
-            drawCircle(host.ink, 5.dp.toPx(), handleTip(anchor, start, 5.dp.toPx(), size.width, size.height))
+            drawCircle(host.ink, radius, handleTip(anchor, start, radius, size.width, size.height))
         }
     }).readerInlineActions({ point ->
         if (host?.selection != null) host.onDismiss() else onClick(point)

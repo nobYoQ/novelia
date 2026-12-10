@@ -16,17 +16,35 @@ import cc.novelia.app.reader.ReadingParagraph
 import cc.novelia.app.reader.annotationSource
 import kotlinx.coroutines.delay
 
+internal val SelectionHandleRadius = 5.dp
+internal const val HANDLE_HIT_SCALE = 4f
+
+internal data class SelectionFragment(val bounds: Rect, val handles: List<Rect>)
+internal data class SelectionHandle(val anchor: Offset, val tip: Offset)
+
 internal fun handleTip(p: Offset, start: Boolean, radius: Float, width: Float, height: Float) =
     Offset((p.x + if (start) -radius else radius).coerceIn(0f, width), (p.y - radius).coerceIn(0f, height))
 
 internal class SelectionNode(val paragraph: ReadingParagraph, val starts: Map<Int, Int>, val layout: () -> MarkLayout?) {
     var coordinates: LayoutCoordinates? = null
+    var fragment by mutableStateOf<SelectionFragment?>(null)
+
+    fun handle(edge: BodySelection, start: Boolean, radius: Float): SelectionHandle? {
+        if (paragraph.index != edge.paragraph.index) return null
+        val base = starts[edge.part] ?: return null
+        val bounds = bounds() ?: return null
+        val c = coordinates ?: return null
+        val anchor = layout()?.handle(base + if (start) edge.start else edge.end, start) ?: return null
+        val tip = c.localToWindow(handleTip(anchor, start, radius, c.size.width.toFloat(), c.size.height.toFloat()))
+        return if (bounds.inflate(radius).contains(tip)) SelectionHandle(c.localToWindow(anchor), tip) else null
+    }
+
     fun bounds() = coordinates?.takeIf { it.isAttached }?.boundsInWindow()?.takeUnless { it.isEmpty }
 }
 
 internal class SelectionDrag(val template: BodySelection, val fixed: SelectionEnd, val adjustment: Offset, val start: Boolean)
 internal class SelectionGeometry {
-    val nodes = mutableSetOf<SelectionNode>()
+    val nodes = mutableStateListOf<SelectionNode>()
     var viewport: LayoutCoordinates? = null
     var textViewport: LayoutCoordinates? = null
     var drag by mutableStateOf<SelectionDrag?>(null)
@@ -43,22 +61,16 @@ internal class SelectionGeometry {
     }
 
     fun grab(span: BodySpan, point: Offset, radius: Float): SelectionDrag? {
-        var nearest = 4 * radius
+        var nearest = HANDLE_HIT_SCALE * radius
         var found: SelectionDrag? = null
         for (start in listOf(true, false)) {
             val edge = if (start) span.first else span.last
             for (node in nodes) {
-                if (node.paragraph.index != edge.paragraph.index) continue
-                val bounds = node.bounds() ?: continue
-                val base = node.starts[edge.part] ?: continue
-                val c = node.coordinates ?: continue
-                val handle = node.layout()?.handle(base + if (start) edge.start else edge.end, start) ?: continue
-                val tip = c.localToWindow(handleTip(handle, start, radius, c.size.width.toFloat(), c.size.height.toFloat()))
-                if (!bounds.inflate(radius).contains(tip)) continue
-                val distance = (point - tip).getDistance()
+                val handle = node.handle(edge, start, radius) ?: continue
+                val distance = (point - handle.tip).getDistance()
                 if (distance < nearest) {
                     nearest = distance
-                    found = SelectionDrag(edge, span.end(!start), c.localToWindow(handle) - point - Offset(0f, 1f), start)
+                    found = SelectionDrag(edge, span.end(!start), handle.anchor - point - Offset(0f, 1f), start)
                 }
             }
         }
@@ -134,7 +146,7 @@ internal class SelectionGeometry {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val coords = geometry.viewport?.takeIf { it.isAttached } ?: return@awaitEachGesture
             val point = coords.localToWindow(down.position)
-            val held = current?.let { geometry.grab(it, point, 5.dp.toPx()) } ?: return@awaitEachGesture
+            val held = current?.let { geometry.grab(it, point, SelectionHandleRadius.toPx()) } ?: return@awaitEachGesture
             down.consume()
             geometry.finger = point
             geometry.limit = null

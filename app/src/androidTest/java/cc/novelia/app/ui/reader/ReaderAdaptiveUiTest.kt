@@ -667,6 +667,37 @@ class ReaderAdaptiveUiTest {
         }
     }
 
+    @Test fun multilineCalloutLeavesBothHandlesDraggable() {
+        val passage = "alpha beta gamma delta epsilon zeta ".repeat(5).trimEnd()
+        val document = LocalDocument("multiline-handles", "选文测试", "txt", listOf(LocalChapter("first", "第一章",
+            listOf("第一段", "第二段", "第三段", "第四段", passage, "末段"))))
+        withReader(390.dp, initialSettings = ReaderSettings(indentSize = 0), document = document) { app, ref, _ ->
+            val body = compose.onNodeWithText(passage)
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            body.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val radius = with(compose.density) { 5.dp.toPx() }
+            fun tip(index: Int, start: Boolean): Offset {
+                val glyph = layout.getBoundingBox(if (start) index else index - 1)
+                return Offset((if (start) glyph.left - radius else glyph.right + radius).coerceIn(0f, layout.size.width.toFloat()),
+                    layout.getLineBottom(layout.getLineForOffset(if (start) index else index - 1)) - radius)
+            }
+            body.performTouchInput { longClick(layout.getBoundingBox(2).center) }
+            val end = layout.getLineStart(2) + 4
+            body.performTouchInput { swipe(tip(5, false), tip(end, false)) }
+            val card = compose.onNodeWithTag("reader-annotation-callout").fetchSemanticsNode().boundsInRoot
+            val origin = body.fetchSemanticsNode().boundsInRoot.topLeft
+            for (handle in listOf(tip(0, true), tip(end, false))) {
+                assertFalse("面板不得覆盖游标的触摸区域", card.overlaps(androidx.compose.ui.geometry.Rect(origin + handle, 4 * radius)))
+            }
+            // 起点手柄贴在正文左沿；拖动时保持按下位置与文字边界的偏移。
+            val advance = layout.getBoundingBox(2).left - layout.getBoundingBox(0).left
+            body.performTouchInput { swipe(tip(0, true), tip(0, true) + Offset(advance, 0f)) }
+            compose.onNodeWithText("划线").performClick()
+            compose.runOnIdle { assertEquals(passage.substring(2, end), app.store.state.value.notes.single { it.key == ref.key }.quote) }
+        }
+    }
+
     @Test fun dragAcrossThreeParagraphsAndEditFromTheMiddle() = checkSpan("scroll")
     @Test fun holdingTheEndHandleAtAPageEdgeSelectsIntoTheNextPage() = withReader(390.dp,
         initialSettings = ReaderSettings(theme = "paper", paginationMode = "auto", horizontalPageTurn = true, indentSize = 0, prefetchChapters = 0),
