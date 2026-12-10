@@ -124,7 +124,7 @@ internal object LibraryBackupArchive {
         val manifestFile = File(staging, MANIFEST)
         require(manifestFile.length() <= MAX_MANIFEST_BYTES) { "备份索引过大" }
         val manifest = appJson.decodeFromString<LibraryBackupManifest>(manifestFile.readText(Charsets.UTF_8))
-        require(manifest.format == "novelia-library" && manifest.version in 1..2) { "不支持此备份格式或版本，请升级应用后重试" }
+        require(manifest.format == "novelia-library" && manifest.version in 1..3) { "不支持此备份格式或版本，请升级应用后重试" }
         require(manifest.assets.size <= MAX_ENTRIES && manifest.assets.values.sumOf { it.bytes } <= MAX_TOTAL_BYTES) { "备份体积过大" }
         extracted?.let { require(it == manifest.assets.keys) { "备份文件与索引不一致" } }
         manifest.assets.forEach { (path, asset) ->
@@ -166,7 +166,7 @@ internal object LibraryBackupArchive {
         }
         require(state.positions.values.all { it.index >= 0 && it.offset >= 0 && it.textOffset >= 0 }) { "备份阅读进度无效" }
         state.readingStatistics.requireValid()
-        require(state.notes.all { note -> note.selection?.let { it.valid && it.end - it.start == note.quote.length } != false }) { "备份批注选区无效" }
+        require(state.notes.all { note -> note.validAnchor() && (note.segments.isEmpty() || manifest.version >= 3) }) { "备份批注选区无效" }
         require(localDocumentIds(state).all { it in documentIds || it in missing }) { "备份包含未列入索引的本地文档" }
         val books = state.books.associateBy { it.book.ref.key }
         state.books.forEach { book ->

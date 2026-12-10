@@ -10,6 +10,20 @@ class ReaderAnnotationSyncTest {
     private fun documents(state: LibraryState, devices: Boolean = false) = SyncReplica(deviceId = "reader-test")
         .track(emptyMap(), WebDavProjection.library(state, includeDevicePreferences = devices)).bind("dataset").documents
 
+    @Test fun crossParagraphUnderlineRoundTripsWithoutTextAndSurvivesBookmarkOnlySync() {
+        val segments = listOf(NoteSegment(3, "gpt", 0, 2, 4, "段末"), NoteSegment(5, "gpt", 0, 0, 2, "段首"))
+        val note = Note("range", key, "one", 3, "段末\n\n段首", "", bookmarked = false,
+            markColor = NoteColor.Blue, segments = segments)
+        val docs = documents(LibraryState(notes = listOf(note)))
+        docs.values.forEach { WebDavProjection.validateRecords(it) }
+        val restored = WebDavProjection.applyLibrary(LibraryState(), docs, setOf(SyncDomain.NOTES))
+        assertEquals(note, restored.notes.single())
+        assertEquals(note, WebDavProjection.applyLibrary(restored, documents(LibraryState()), setOf(SyncDomain.BOOKMARKS)).notes.single())
+        assertFalse(note.copy(segments = segments.reversed()).validAnchor())
+        assertFalse(note.copy(segments = segments.mapIndexed { i, it -> if (i == 1) it.copy(source = "original") else it }).validAnchor())
+        assertFalse(note.copy(quote = note.quote.replace("\n\n", " ")).validAnchor())
+    }
+
     @Test fun partialLinePreferenceSyncsAndLegacyRecordsKeepLocalChoices() {
         val hidden = ReaderSettings(rowShowPartialLines = false)
         val remote = LibraryState(reader = hidden, bookSettings = mapOf(key to ReaderSettings()))
@@ -155,7 +169,7 @@ class ReaderAnnotationSyncTest {
     }
 
     @Test fun highlightsWithoutNoteTextSyncAndDeletingNotesDoesNotDeleteBookmarks() {
-        val highlight = Note("highlight", key, "one", 3, "选文", "", bookmarked = false, selection = NoteSelection("gpt", start = 2, end = 4))
+        val highlight = Note("highlight", key, "one", 3, "选文", "", bookmarked = false, selection = NoteSelection("gpt", start = 2, end = 4), markColor = NoteColor.Rose)
         val bookmark = Note("bookmark", key, "one", 3, "整个段落", "")
         val state = LibraryState(notes = listOf(highlight, bookmark))
         val docs = documents(state)
@@ -174,6 +188,7 @@ class ReaderAnnotationSyncTest {
         }
         docs.values.forEach { WebDavProjection.validateRecords(it) }
         assertEquals(bookmark, WebDavProjection.applyLibrary(LibraryState(), docs, setOf(SyncDomain.NOTES, SyncDomain.BOOKMARKS)).notes.single())
+        assertThrows(IllegalArgumentException::class.java) { WebDavProjection.validateField(SyncDomain.NOTES, "note", "markColor", JsonPrimitive("bad")) }
         val invalid = buildJsonObject { put("source", "gpt"); put("occurrence", 0); put("start", 5); put("end", 2) }
         assertThrows(IllegalArgumentException::class.java) { WebDavProjection.validateField(SyncDomain.NOTES, "note", "selection", invalid) }
     }

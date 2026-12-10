@@ -1,5 +1,6 @@
 package cc.novelia.app.data.webdav
 
+import cc.novelia.app.data.model.NoteColor
 import cc.novelia.app.data.catalog.KeywordCatalog
 import cc.novelia.app.data.catalog.KeywordLibrary
 import cc.novelia.app.data.model.DEFAULT_FOLDER
@@ -11,6 +12,7 @@ import cc.novelia.app.data.model.ReaderBrightness
 import cc.novelia.app.data.model.ReaderNightPreset
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -114,7 +116,7 @@ internal object WebDavValidation {
                 boolean(value.getValue("chapterCompleted"))
             }
             SyncDomain.BOOKMARKS, SyncDomain.NOTES -> {
-                require(field in annotationFields || domain == SyncDomain.NOTES && field == "text") { "书签或笔记包含无效字段" }
+                require(field in annotationFields || domain == SyncDomain.NOTES && field in setOf("text", "markColor", "segments")) { "书签或笔记包含无效字段" }
                 when (field) {
                     "key" -> require(isNetworkKey(text(value, 600, false))) { "书签或笔记不能引用本地文件" }
                     "chapterId" -> text(value, 512, false)
@@ -122,6 +124,30 @@ internal object WebDavValidation {
                     "createdAt" -> nonnegativeLong(value)
                     "quote" -> text(value, 100_000)
                     "text" -> text(value, 1_000_000)
+                    "segments" -> {
+                        require(value is JsonArray && value.size in 2..33_334) { "跨段批注片段数量无效" }
+                        var lastParagraph = -1
+                        var previousSource: Pair<JsonElement, JsonElement>? = null
+                        var lengthSum = (value.size - 1) * 2
+                        value.forEach { item ->
+                            require(item is JsonObject && item.keys == setOf("paragraph", "source", "occurrence", "start", "end", "quote")) { "跨段批注片段不完整" }
+                            nonnegativeInt(item.getValue("paragraph"), 10_000_000)
+                            text(item.getValue("source"), 80, false)
+                            nonnegativeInt(item.getValue("occurrence"), 1000)
+                            nonnegativeInt(item.getValue("start"), 10_000_000)
+                            nonnegativeInt(item.getValue("end"), 10_000_000)
+                            val paragraph = item.getValue("paragraph").jsonPrimitive.intOrNull!!
+                            val source = item.getValue("source") to item.getValue("occurrence")
+                            require(paragraph > lastParagraph && (previousSource == null || previousSource == source)) { "跨段片段顺序或来源不一致" }
+                            previousSource = source
+                            lastParagraph = paragraph
+                            val length = text(item.getValue("quote"), 100_000).length
+                            lengthSum += length
+                            require(lengthSum <= 100_000) { "跨段摘录过长" }
+                            require(length > 0 && item.getValue("end").jsonPrimitive.intOrNull!! - item.getValue("start").jsonPrimitive.intOrNull!! == length) { "跨段摘录长度无效" }
+                        }
+                    }
+                    "markColor" -> enumText(value, NoteColor.entries.map { it.name }.toSet())
                     "selection" -> if(value != JsonNull) {
                         require(value is JsonObject && value.keys == setOf("source", "occurrence", "start", "end")) { "批注选区不完整" }
                         text(value.getValue("source"), 80, false)
@@ -165,7 +191,7 @@ internal object WebDavValidation {
             SyncDomain.KEYWORDS -> if (key == ORDER) orderFields else if (key.startsWith(CATEGORY)) categoryFields else keywordEntryFields
             SyncDomain.PROGRESS -> setOf("position")
             SyncDomain.BOOKMARKS -> annotationFields
-            SyncDomain.NOTES -> annotationFields + "text"
+            SyncDomain.NOTES -> annotationFields + setOf("text", "markColor", "segments")
             SyncDomain.HISTORY -> historyFields
         }
         require(field in allowed) { "同步记录包含未知、设备专属或本地文件字段" }
@@ -199,7 +225,8 @@ internal object WebDavValidation {
             val optional = when {
                 document.domain == SyncDomain.SETTINGS && key == GLOBAL -> optionalGlobalFields
                 document.domain == SyncDomain.SETTINGS && (key == READER || key.startsWith(BOOK_SETTING)) -> WebDavSchema.optionalReaderFields + "devicePreferences"
-                document.domain == SyncDomain.NOTES || document.domain == SyncDomain.BOOKMARKS -> setOf("selection")
+                document.domain == SyncDomain.NOTES -> setOf("selection", "markColor", "segments")
+                document.domain == SyncDomain.BOOKMARKS -> setOf("selection")
                 else -> emptySet()
             }
             require(required.all { field -> record.fields[field]?.let { WebDavMerge.winner(it)?.deleted == false } == true } &&

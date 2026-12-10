@@ -72,7 +72,11 @@ class LibraryBackupService(private val store: LocalStore, private val keywords: 
             if (saved.book.ref.isLocal) saved.copy(book = saved.book.copy(cover = null)) else saved
         })
         val vocabulary = keywords.exportLibrary()
-        val version = if (portable.themePresets.images.isEmpty()) 1 else 2
+        val version = when {
+            portable.notes.any { it.segments.isNotEmpty() } -> 3
+            portable.themePresets.images.isNotEmpty() -> 2
+            else -> 1
+        }
         val manifest = LibraryBackupManifest("novelia-library", version, System.currentTimeMillis(), portable, documents,
             missing, includeOriginals, vocabulary.entries, files.mapValues { LibraryBackupArchive.digest(it.value) { work.ensureActive() } }, vocabulary.categories)
         LibraryBackupArchive.write(output, manifest, files) { work.ensureActive() }

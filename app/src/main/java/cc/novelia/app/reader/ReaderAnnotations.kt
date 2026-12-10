@@ -19,15 +19,18 @@ internal fun selectionFor(paragraph: ReadingParagraph, part: Int, start: Int, en
 }
 
 /** 内容更新后只接受仍匹配的范围或唯一摘录，不把失效批注涂到无关文字上。 */
-internal fun noteMatch(note: Note, paragraph: ReadingParagraph, displayIndex: Int): ReadingTextMatch? {
-    val selection = note.selection?.takeIf { it.valid } ?: return null
-    if(note.paragraph != paragraph.index || note.quote.isEmpty()) return null
+internal fun noteMatch(note: Note, paragraph: ReadingParagraph, displayIndex: Int, chapterStart: Int = 0): ReadingTextMatch? {
+    val local = paragraph.index - chapterStart
+    val segment = if (note.segments.isEmpty()) null else note.segments.getOrNull(note.segments.binarySearchBy(local) { it.paragraph })
+    val selection = (segment?.selection ?: note.selection?.takeIf { note.paragraph == local })?.takeIf { it.valid } ?: return null
+    val quote = segment?.quote ?: note.quote
+    if (quote.isEmpty()) return null
     val part = paragraph.parts.indices.filter { annotationSource(paragraph.parts[it]) == selection.source }
         .getOrNull(selection.occurrence) ?: return null
     val text = paragraph.parts[part].text
-    val start = if(selection.end <= text.length && text.substring(selection.start, selection.end) == note.quote) selection.start
-        else text.indexOf(note.quote).takeIf { it >= 0 && text.indexOf(note.quote, it + 1) < 0 } ?: return null
-    return ReadingTextMatch(displayIndex, part, start, start + note.quote.length)
+    val start = if(selection.end <= text.length && text.substring(selection.start, selection.end) == quote) selection.start
+        else text.indexOf(quote).takeIf { it >= 0 && text.indexOf(quote, it + 1) < 0 } ?: return null
+    return ReadingTextMatch(displayIndex, part, start, start + quote.length)
 }
 
 /** 整理选文可用的已有版本，不改变阅读设置，也不请求新的翻译。 */

@@ -7,6 +7,8 @@ import cc.novelia.app.data.model.LibraryState
 import cc.novelia.app.data.model.LocalChapter
 import cc.novelia.app.data.model.LocalDocument
 import cc.novelia.app.data.model.Note
+import cc.novelia.app.data.model.NoteColor
+import cc.novelia.app.data.model.NoteSelection
 import cc.novelia.app.data.model.PendingAction
 import cc.novelia.app.data.model.Position
 import cc.novelia.app.data.model.ReaderSettings
@@ -34,6 +36,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryBackupTest {
+    @Test fun crossParagraphBackupRequiresVersionThreeAndValidSegments() {
+        val segments = listOf(cc.novelia.app.data.model.NoteSegment(1, "gpt", 0, 3, 4, "甲"),
+            cc.novelia.app.data.model.NoteSegment(2, "gpt", 0, 0, 1, "乙"))
+        val note = Note("span", "web/test", "chap", 1, "甲\n\n乙", "", bookmarked = false, segments = segments)
+        fun restore(candidate: Note, version: Int): Note {
+            val root = temp()
+            try {
+                val value = manifest(LibraryState(notes = listOf(candidate))).copy(version = version)
+                val bytes = archive(mapOf("manifest.json" to appJson.encodeToString(value).toByteArray(Charsets.UTF_8)))
+                return LibraryBackupArchive.extract(ByteArrayInputStream(bytes), root).library.notes.single()
+            } finally { root.deleteRecursively() }
+        }
+        assertEquals(note, restore(note, 3))
+        fails { restore(note, 2) }
+        fails { restore(note.copy(paragraph = 0), 3) }
+    }
+
     @Test fun automaticReadingManagementBacksUpWithoutLosingManualProtectionOrDeviceSwitch() {
         val root = temp()
         try {
@@ -236,7 +255,8 @@ class LibraryBackupTest {
                 books = listOf(SavedBook(BookCard(parent, "系列"), volumeOrder = listOf(local.key)), SavedBook(BookCard(local, "卷一"), parentWenkuKey = parent.key)),
                 positions = mapOf(local.key to Position("chapter-1", index = 1, textOffset = 2)),
                 readingHistory = mapOf(local.key to ReadingHistoryEntry(local.key, "卷一", "chapter-1", "第一章", 123)),
-                notes = listOf(Note("n1", local.key, "chapter-1", 0, "正文", "笔记")),
+                notes = listOf(Note("n1", local.key, "chapter-1", 0, "正文", "笔记", bookmarked = false,
+                    selection = NoteSelection("original", start = 0, end = 2), markColor = NoteColor.Green)),
                 bookSettings = mapOf(local.key to ReaderSettings(fontSize = 24f)),
                 epubTocIncludeUnlisted = mapOf(local.key to true),
                 epubTocByReadingOrder = mapOf(local.key to true),

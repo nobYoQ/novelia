@@ -30,7 +30,13 @@ internal fun LibraryState.withRecoveredEpubChapter(id: String, previous: LocalCh
     }
     return copy(positions = if (migrated == null) positions else positions + (key to migrated),
         notes = notes.map { note ->
-            if (note.key == key && note.chapterId == restored.id) note.copy(paragraph = anchors[note.paragraph] ?: note.paragraph)
-            else note
+            when {
+                note.key != key || note.chapterId != restored.id -> note
+                note.segments.isEmpty() -> note.copy(paragraph = anchors[note.paragraph] ?: note.paragraph)
+                else -> {
+                    val moved = note.segments.map { it.copy(paragraph = anchors[it.paragraph] ?: it.paragraph) }
+                    note.copy(paragraph = moved.first().paragraph, segments = moved).takeIf { it.validAnchor() } ?: note
+                }
+            }
         })
 }

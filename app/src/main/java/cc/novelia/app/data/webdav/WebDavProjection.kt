@@ -25,6 +25,7 @@ import cc.novelia.app.data.model.DEFAULT_FOLDER
 import cc.novelia.app.data.model.DEFAULT_FOLDER_ID
 import cc.novelia.app.data.model.LibraryState
 import cc.novelia.app.data.model.Note
+import cc.novelia.app.data.model.NoteColor
 import cc.novelia.app.data.model.Position
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.data.model.ReadingHistoryEntry
@@ -44,6 +45,7 @@ import kotlinx.serialization.json.longOrNull
 /** 同步业务入口：生成和应用资料投影；共享字段与校验保证本地文件及账号资料不进入协议。 */
 object WebDavProjection {
     val libraryDomains = SyncDomain.entries.toSet() - SyncDomain.KEYWORDS
+    private val segmentList = kotlinx.serialization.builtins.ListSerializer(cc.novelia.app.data.model.NoteSegment.serializer())
     private val json = Json { encodeDefaults = true; explicitNulls = true }
     fun anchorSource(settings: ReaderSettings): String =
         "${settings.mode}:${settings.engines.joinToString(",")}:${settings.parallel}:${settings.traditional}:${settings.indent}" +
@@ -97,9 +99,13 @@ object WebDavProjection {
                 mapOf("position" to JsonObject(position)).asObject()
             }
             SyncDomain.BOOKMARKS, SyncDomain.NOTES -> state.notes.filter { isNetworkKey(it.key) &&
-                (if (domain == SyncDomain.BOOKMARKS) it.bookmarked else it.text.isNotEmpty() || it.selection != null) }.associate { note ->
+                (if (domain == SyncDomain.BOOKMARKS) it.bookmarked else it.text.isNotEmpty() || it.marked) }.associate { note ->
                 val fields = json.encodeToJsonElement(Note.serializer(), note).jsonObject.filterKeys { it in annotationFields }.toMutableMap()
-                if (domain == SyncDomain.NOTES) fields["text"] = JsonPrimitive(note.text)
+                if (domain == SyncDomain.NOTES) {
+                    if (note.segments.isNotEmpty()) fields["segments"] = json.encodeToJsonElement(segmentList, note.segments)
+                    fields["text"] = JsonPrimitive(note.text)
+                    if (note.markColor != NoteColor.Amber) fields["markColor"] = JsonPrimitive(note.markColor.name)
+                }
                 note.id to JsonObject(fields)
             }
             SyncDomain.HISTORY -> state.readingHistory.readingRecord(readingKey(domain)).filter { (key, value) -> isNetworkKey(key) && value.bookKey == key }
@@ -358,17 +364,23 @@ object WebDavProjection {
         val merged = keys.sorted().mapNotNull { id ->
             val old = existing[id]
             val bookmarked = if (bookmarks == null) old?.bookmarked ?: false else id in bookmarks
+            if (notes == null && old != null && old.segments.isNotEmpty()) return@mapNotNull old.copy(bookmarked = bookmarked)
             val text = if (notes == null) old?.text.orEmpty() else notes[id]?.get("text")?.jsonPrimitive?.content.orEmpty()
             val anchor = notes?.get(id) ?: bookmarks?.get(id)
             val selection = if(notes == null && old?.selection != null) old.selection else anchor?.get("selection")?.takeUnless { it == JsonNull }?.let {
                 json.decodeFromJsonElement(cc.novelia.app.data.model.NoteSelection.serializer(), it)
             }
-            if (!bookmarked && text.isEmpty() && selection == null) return@mapNotNull null
-            if (anchor == null) old?.copy(bookmarked = bookmarked, text = text, selection = selection)
+            val markColor = if (notes == null) old?.markColor ?: NoteColor.Amber
+                else notes[id]?.get("markColor")?.jsonPrimitive?.content?.let(NoteColor::valueOf) ?: NoteColor.Amber
+            val segments = if (notes == null) old?.segments.orEmpty() else notes[id]?.get("segments")?.let {
+                json.decodeFromJsonElement(segmentList, it)
+            }.orEmpty()
+            if (!bookmarked && text.isEmpty() && selection == null && segments.isEmpty()) return@mapNotNull null
+            if (anchor == null) old?.copy(bookmarked = bookmarked, text = text, selection = selection, markColor = markColor, segments = segments)
             else Note(id, anchor.getValue("key").jsonPrimitive.content, anchor.getValue("chapterId").jsonPrimitive.content,
                 anchor.getValue("paragraph").jsonPrimitive.intOrNull!!, anchor.getValue("quote").jsonPrimitive.content, text,
                 anchor.getValue("createdAt").jsonPrimitive.longOrNull!!, anchor.getValue("bookTitle").jsonPrimitive.content,
-                anchor.getValue("chapterTitle").jsonPrimitive.content, bookmarked, selection)
+                anchor.getValue("chapterTitle").jsonPrimitive.content, bookmarked, selection, markColor, segments).also { require(it.validAnchor()) { "笔记摘录与选区不一致" } }
         }
         return state.copy(notes = state.notes.filter { !isNetworkKey(it.key) } + merged)
     }

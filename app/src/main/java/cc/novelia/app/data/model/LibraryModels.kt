@@ -45,7 +45,41 @@ import kotlinx.serialization.Serializable
 
 /** key 为 BookRef.key；text 可为空，此时仍是一条保留章节和段落位置的书签。 */
 @Serializable data class Note(val id: String, val key: String, val chapterId: String, val paragraph: Int, val quote: String, val text: String, val createdAt: Long = System.currentTimeMillis(), val bookTitle: String = "", val chapterTitle: String = "", val bookmarked: Boolean = true,
-    val selection: NoteSelection? = null)
+    val selection: NoteSelection? = null, val markColor: NoteColor = NoteColor.Amber,
+    val segments: List<NoteSegment> = emptyList()) {
+    val marked get() = selection != null || segments.isNotEmpty()
+    val firstSelection get() = selection ?: segments.firstOrNull()?.selection
+    val paragraphLabel get() = if (segments.isEmpty()) "第 ${paragraph + 1} 段" else "第 ${paragraph + 1}–${segments.last().paragraph + 1} 段"
+
+    fun validAnchor(): Boolean {
+        if (segments.isEmpty()) return selection?.let { it.valid && it.end - it.start == quote.length } != false
+        if (selection != null || segments.size < 2 || paragraph != segments.first().paragraph || quote.length > 100_000) return false
+        var previous = -1
+        var offset = 0
+        val first = segments.first()
+        for (segment in segments) {
+            if (!segment.valid || segment.paragraph <= previous || segment.source != first.source || segment.occurrence != first.occurrence) return false
+            if (previous >= 0) {
+                if (!quote.startsWith("\n\n", offset)) return false
+                offset += 2
+            }
+            if (!quote.startsWith(segment.quote, offset)) return false
+            offset += segment.quote.length
+            previous = segment.paragraph
+        }
+        return offset == quote.length
+    }
+}
+
+@Serializable data class NoteSegment(val paragraph: Int, val source: String, val occurrence: Int = 0,
+    val start: Int, val end: Int, val quote: String) {
+    val selection get() = NoteSelection(source, occurrence, start, end)
+    val valid get() = paragraph in 0..10_000_000 && selection.valid && end - start == quote.length
+}
+
+@Serializable enum class NoteColor(val label: String) {
+    Amber("琥珀"), Green("绿色"), Blue("蓝色"), Rose("玫红")
+}
 
 /** 字符范围相对于某一份正文，不包含缩进、译源标签；同源译文以 occurrence 区分。 */
 @Serializable data class NoteSelection(val source: String, val occurrence: Int = 0, val start: Int, val end: Int) {
@@ -143,6 +177,7 @@ fun legacyFolderId(name: String): String = if(name == DEFAULT_FOLDER) DEFAULT_FO
     val interfaceFonts: LanguageFonts = LanguageFonts(),
     val downloadConcurrency: Int = DEFAULT_DOWNLOAD_CONCURRENCY,
     val forumHistory: List<ForumHistoryEntry> = emptyList(),
+    val lastNoteColor: NoteColor = NoteColor.Amber,
 )
 
 /** 收藏夹名称仅用于显示；改名时 ID 及所有本地分卷仍保持原关系。 */
