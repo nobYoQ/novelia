@@ -25,7 +25,7 @@ import cc.novelia.app.ui.theme.hasReaderLightSensor
 import cc.novelia.app.ui.theme.appRoundedCornerShape
 import kotlin.math.roundToInt
 
-@Composable internal fun ReaderDisplayPreferences(settings: ReaderSettings, onEditPreset: () -> Unit,
+@Composable internal fun ReaderNightPreferences(settings: ReaderSettings, onEditPreset: () -> Unit,
     onChange: (ReaderSettings) -> Unit) {
     Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         shape = appRoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface,
@@ -53,6 +53,9 @@ import kotlin.math.roundToInt
             }
         }
     }
+}
+
+@Composable internal fun ReaderBrightnessPreferences(settings: ReaderSettings, onChange: (ReaderSettings) -> Unit) {
     ReaderPreferenceSection("屏幕亮度", if(settings.nightReading) "正在调整夜间亮度 · 自动保存到夜间预设" else "正在调整普通亮度 · 自动保存", Icons.Outlined.Brightness6) {
         val preview = LocalReaderBrightnessPreview.current
         val latestPreview by rememberUpdatedState(preview)

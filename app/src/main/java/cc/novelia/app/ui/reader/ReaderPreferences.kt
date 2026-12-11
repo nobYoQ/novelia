@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.graphics.vector.ImageVector
 import cc.novelia.app.ui.theme.appRoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.*
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
@@ -136,12 +137,22 @@ import kotlin.math.roundToInt
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when(tab) {
                     0 -> {
-                        key(perBook) { ReaderDisplayPreferences(storedValue, { editNight() }, onStoredChange) }
+                        ReaderPreferenceSection("语言与译文", "显示语言、优先译文与繁体显示", Icons.Outlined.Translate) {
+                            ChoiceRow("显示语言", listOf("中文", "日文", "中日", "日中"), listOf("zh", "jp", "zh-jp", "jp-zh").indexOf(value.mode),
+                                defaultSelected = defaults?.let { listOf("zh", "jp", "zh-jp", "jp-zh").indexOf(it.mode) }) { onChange(value.copy(mode = listOf("zh", "jp", "zh-jp", "jp-zh")[it])) }
+                            ChoiceRow("优先译文", listOf("Sakura", "GPT", "有道"), listOf("sakura", "gpt", "youdao").indexOf(value.engines.firstOrNull()),
+                                defaultSelected = defaults?.let { listOf("sakura", "gpt", "youdao").indexOf(it.engines.firstOrNull()) }) { val engine = listOf("sakura", "gpt", "youdao")[it]; onChange(value.copy(engines = if(defaults?.engines?.firstOrNull() == engine) defaults.engines else listOf(engine) + value.engines.filterNot { e -> e == engine })) }
+                            TogglePreference("并列展示译文", "关闭时按优先顺序回退", value.parallel, defaultValue = defaults?.parallel) { onChange(value.copy(parallel = it)) }
+                            TogglePreference("繁体显示", "将简体译文转换为繁体", value.traditional, defaultValue = defaults?.traditional) { onChange(value.copy(traditional = it)) }
+                        }
                         if(!storedValue.nightReading) ReaderPreferenceSection("文字与主题", "普通阅读的字体、间距与配色", Icons.Outlined.TextFields) {
-                            ReaderFontPreference(value, defaults, onChange)
                             ReaderSlider("字号 ${formatReaderDp(typography.fontSize)} dp", typography.fontSize, ReaderTypographyDp.FONT_SIZE_RANGE,
                                 modifier = Modifier.testTag("reader-font-size"), defaultValue = defaultTypography?.fontSize, livePreviewStep = if(livePreview) .5f else null,
                                 eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(typographyDp = typography.copy(fontSize = it))) }
+                            ReaderFontPreference(value, defaults, onChange)
+                            ChoiceRow("阅读主题", listOf("跟随应用", "纸张", "浅色", "深色", "黑白", "自定义"), ReaderSettings.THEMES.indexOf(value.resolvedTheme),
+                                defaultSelected = defaults?.let { ReaderSettings.THEMES.indexOf(it.resolvedTheme) }) { onChange(value.withTheme(ReaderSettings.THEMES[it])) }
+                            if(value.resolvedTheme == "custom") ReaderThemeEditor(value, defaults, onChange)
                             ReaderSlider("行距 ${formatReaderDp(typography.lineSpacing)} dp", typography.lineSpacing, ReaderTypographyDp.LINE_SPACING_RANGE,
                                 modifier = Modifier.testTag("reader-line-height"), defaultValue = defaultTypography?.lineSpacing, livePreviewStep = if(livePreview) 1f else null,
                                 eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(typographyDp = typography.copy(lineSpacing = it))) }
@@ -151,18 +162,8 @@ import kotlin.math.roundToInt
                             ReaderSlider("段距 ${value.resolvedParagraphSpacing.roundToInt()} dp", value.resolvedParagraphSpacing, ReaderSettings.PARAGRAPH_SPACING_RANGE,
                                 modifier = Modifier.testTag("reader-paragraph-spacing"), defaultValue = defaults?.resolvedParagraphSpacing, livePreviewStep = if(livePreview) 1f else null,
                                 eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(paragraphSpacing = it)) }
-                            ChoiceRow("阅读主题", listOf("跟随应用", "纸张", "浅色", "深色", "黑白", "自定义"), ReaderSettings.THEMES.indexOf(value.resolvedTheme),
-                                defaultSelected = defaults?.let { ReaderSettings.THEMES.indexOf(it.resolvedTheme) }) { onChange(value.withTheme(ReaderSettings.THEMES[it])) }
-                            if(value.resolvedTheme == "custom") ReaderThemeEditor(value, defaults, onChange)
                         }
-                        ReaderPreferenceSection("语言与译文", "原文与译文的显示顺序", Icons.Outlined.Translate) {
-                            ChoiceRow("显示语言", listOf("中文", "日文", "中日", "日中"), listOf("zh", "jp", "zh-jp", "jp-zh").indexOf(value.mode),
-                                defaultSelected = defaults?.let { listOf("zh", "jp", "zh-jp", "jp-zh").indexOf(it.mode) }) { onChange(value.copy(mode = listOf("zh", "jp", "zh-jp", "jp-zh")[it])) }
-                            ChoiceRow("优先译文", listOf("Sakura", "GPT", "有道"), listOf("sakura", "gpt", "youdao").indexOf(value.engines.firstOrNull()),
-                                defaultSelected = defaults?.let { listOf("sakura", "gpt", "youdao").indexOf(it.engines.firstOrNull()) }) { val engine = listOf("sakura", "gpt", "youdao")[it]; onChange(value.copy(engines = if(defaults?.engines?.firstOrNull() == engine) defaults.engines else listOf(engine) + value.engines.filterNot { e -> e == engine })) }
-                            TogglePreference("并列展示译文", "关闭时按优先顺序回退", value.parallel, defaultValue = defaults?.parallel) { onChange(value.copy(parallel = it)) }
-                            TogglePreference("繁体显示", "将简体译文转换为繁体", value.traditional, defaultValue = defaults?.traditional) { onChange(value.copy(traditional = it)) }
-                        }
+                        key(perBook) { ReaderNightPreferences(storedValue, { editNight() }, onStoredChange) }
                     }
                     1 -> {
                         ReaderPreferenceSection("阅读模式", "选择适合屏幕的阅读方式", Icons.Outlined.AutoStories) {
@@ -201,17 +202,20 @@ import kotlin.math.roundToInt
                         }
                     }
                     2 -> {
-                        ReaderPreferenceSection("屏幕", "方向与阅读时的显示方式", Icons.Outlined.Brightness6) {
+                        ReaderPreferenceSection("屏幕", "阅读方向与屏幕常亮", Icons.Outlined.ScreenRotation) {
                             ChoiceRow("阅读方向", listOf("跟随系统", "竖屏", "横屏"), ReaderSettings.ORIENTATIONS.indexOf(value.resolvedOrientation),
                                 defaultSelected = defaults?.let { ReaderSettings.ORIENTATIONS.indexOf(it.resolvedOrientation) }) { onChange(value.copy(orientation = ReaderSettings.ORIENTATIONS[it])) }
                             Text("仅在阅读器中锁定方向，退出阅读后恢复跟随系统。", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall)
+                            TogglePreference("屏幕常亮", "仅在阅读器中生效", value.keepScreenOn, defaultValue = defaults?.keepScreenOn) { onChange(value.copy(keepScreenOn = it)) }
+                        }
+                        key(perBook) { ReaderBrightnessPreferences(storedValue, onStoredChange) }
+                        ReaderPreferenceSection("目录", "宽屏目录与 EPUB 目录显示", Icons.AutoMirrored.Outlined.List) {
                             TogglePreference("宽屏显示目录", "平板和横屏时在正文旁显示目录，可随时收起", value.showWideToc,
                                 defaultValue = defaults?.showWideToc) { onChange(value.copy(showWideToc = it)) }
                             if(epubTocIncludeUnlisted != null) TogglePreference("显示原书目录之外的条目",
                                 "仅对本书生效。额外条目可能是插图或正文续页。", epubTocIncludeUnlisted, onChange = onEpubTocIncludeUnlisted)
                             if(epubTocByReadingOrder != null) TogglePreference("按实际阅读顺序排序",
                                 "仅对本书生效。关闭时按原书目录顺序显示。", epubTocByReadingOrder, onChange = onEpubTocByReadingOrder)
-                            TogglePreference("屏幕常亮", "仅在阅读器中生效", value.keepScreenOn, defaultValue = defaults?.keepScreenOn) { onChange(value.copy(keepScreenOn = it)) }
                         }
                         ReaderPreferenceSection("工具栏", "顶底栏信息、进度与透明度", Icons.Outlined.Tune) {
                             for(top in listOf(true, false)) {

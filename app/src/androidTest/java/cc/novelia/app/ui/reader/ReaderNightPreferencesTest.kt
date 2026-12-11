@@ -56,10 +56,12 @@ class ReaderNightPreferencesTest {
             builtin = reader.resetNightPreset().inDp(LocalDensity.current).nightPreset
             Surface(Modifier.fillMaxSize().safeDrawingPadding()) { ReaderPreferences(reader) { reader = it } }
         } }
-        compose.onNodeWithText("夜间阅读").assertIsDisplayed()
+        compose.onNodeWithText("界面").performClick()
+        compose.onNodeWithText("屏幕亮度").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("自动").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("adaptive", reader.normalBrightness.mode) }
         val beforeEditing = reader
+        compose.onNodeWithText("常用").performClick()
         compose.onNodeWithTag("reader-edit-night-preset").performScrollTo().performClick()
         compose.onNodeWithTag("reader-night-editor-save").assertIsNotEnabled()
         compose.onNodeWithTag("reader-reset-night-preset").performClick()
@@ -100,7 +102,7 @@ class ReaderNightPreferencesTest {
                 } } }
             }
         }
-        compose.onNodeWithTag("reader-edit-night-preset").assertIsDisplayed()
+        compose.onNodeWithTag("reader-edit-night-preset").performScrollTo().assertIsDisplayed()
         saveTestScreenshot("night-settings-common-dark.png")
         compose.onNodeWithTag("reader-edit-night-preset").performClick()
         compose.onNodeWithTag("reader-night-editor-save").assertIsDisplayed()

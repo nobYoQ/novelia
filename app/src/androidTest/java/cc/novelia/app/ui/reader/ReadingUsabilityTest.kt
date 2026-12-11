@@ -39,9 +39,10 @@ class ReadingUsabilityTest {
         var settings by mutableStateOf(ReaderSettings())
         compose.setContent { NoveliaTheme("light") { ReaderPreferences(settings) { settings = it } } }
         compose.onNodeWithText("常用").assertIsSelected().assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithText("显示语言").assertExists()
+        compose.onNodeWithText("语言与译文").assertIsDisplayed().assertHasNoClickAction()
+        compose.onNodeWithText("显示语言").assertIsDisplayed()
+        compose.onNodeWithText("屏幕亮度").assertDoesNotExist()
         capture("reader-preferences-common")
-        compose.onNodeWithText("语言与译文").performScrollTo().assertHasNoClickAction()
         compose.onNodeWithText("中日").performScrollTo().performClick()
         compose.onNodeWithText("繁体显示").performScrollTo().assertIsDisplayed()
         capture("reader-preferences-language")

@@ -92,6 +92,7 @@ class ReaderToolbarOverlayTest {
         compose.onNode(hasContentDescription("阅读设置") and hasAnyAncestor(hasTestTag("reader-bottom-toolbar")))
             .assertIsDisplayed().performClick()
         compose.onNodeWithText("阅读偏好").assertIsDisplayed()
+        compose.onNodeWithText("显示语言").assertIsDisplayed()
         compose.onNodeWithText("关闭面板").performClick()
     }
 
