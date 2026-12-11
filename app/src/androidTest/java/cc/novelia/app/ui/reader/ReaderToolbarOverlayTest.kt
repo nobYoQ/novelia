@@ -669,6 +669,41 @@ class ReaderToolbarOverlayTest {
         compose.onNodeWithText("返回目录").assertIsDisplayed()
     }
 
+    @Test fun continuousReadingKeepsTheTopParagraphWhenALongChapterLeavesAndReentersTheWindow() = withReader(
+        ReaderSettings(continuousChapters = true), listOf(
+            LocalChapter("first", "长章", List(400) { "山路第${it}段。".repeat(8) }),
+            LocalChapter("second", "途中", List(40) { "河岸第${it}段。".repeat(8) }),
+            LocalChapter("third", "抵达", List(120) { "城中第${it}段。".repeat(8) })
+        )
+    ) { app, ref ->
+        val list = compose.onNodeWithTag("reader-scroll")
+        fun indexOf(key: String) = list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key)
+        fun scrollTo(key: String) {
+            compose.waitUntil(10_000) { indexOf(key) >= 0 }
+            list.performScrollToKey(key)
+        }
+        fun assertReadingAt(chapter: String, index: Int, text: String) {
+            compose.onNodeWithText(text, substring = true).assertIsDisplayed()
+            compose.waitUntil(10_000) {
+                app.store.state.value.positions[ref.key]?.let { it.chapterId == chapter && it.index == index } == true
+            }
+        }
+
+        scrollTo("first|p399")
+        scrollTo("second|p39")
+        scrollTo("third|p4")
+        compose.waitUntil(10_000) { indexOf("first|title") < 0 }
+        assertReadingAt("third", 5, "城中第4段。")
+
+        scrollTo("second|p2")
+        val paragraph = compose.onNodeWithText("河岸第2段。", substring = true)
+        val top = paragraph.fetchSemanticsNode().positionInRoot.y
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -40f) }
+        compose.waitUntil(10_000) { indexOf("first|title") >= 0 }
+        assertReadingAt("second", 2, "河岸第2段。")
+        assertEquals(top + 40f, paragraph.fetchSemanticsNode().positionInRoot.y, 1f)
+    }
+
     @Test fun continuousAutoReadingStopsWhenTheWholeBookFitsOnScreen() = withReader(
         ReaderSettings(continuousChapters = true, autoReadIntervalSeconds = 5), listOf(
             LocalChapter("first", "清晨", listOf("天色微亮。")),

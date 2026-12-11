@@ -69,11 +69,14 @@ internal class ReaderChapterWindow(initial: ScrollChapter) {
             val top = info.visibleItemsInfo.firstOrNull { it.index == scroll.firstVisibleItemIndex }
             val item = if (!scroll.canScrollForward && scroll.canScrollBackward && sections.last().chapter.nextId == null)
                 info.visibleItemsInfo.lastOrNull() else top
-            scrollChapterId(item?.key) to info.visibleItemsInfo.mapNotNull { scrollChapterId(it.key) }.toSet()
+            val visible = if (scroll.isScrollInProgress) null
+                else info.visibleItemsInfo.mapNotNullTo(mutableSetOf()) { scrollChapterId(it.key) }
+            scrollChapterId(item?.key) to visible
         }.collect { (id, visible) ->
             sections.find { it.id == id }?.let {
                 window.focus(it)
-                window.trim(visible)
+                // 回收列表头部需要重定位，等手势和惯性滚动结束后再做。
+                if (visible != null) window.trim(visible)
             }
         }
     }
@@ -81,6 +84,27 @@ internal class ReaderChapterWindow(initial: ScrollChapter) {
 
 // id 内允许包含分隔符，只有最后一段属于列表项。
 internal fun scrollChapterId(key: Any?) = (key as? String)?.substringBeforeLast('|')
+
+private fun List<ScrollChapter>.indexOfScrollItem(key: String): Int? {
+    val chapterId = scrollChapterId(key)
+    var start = 0
+    for (section in this) {
+        if (section.id == chapterId) {
+            val item = key.substringAfterLast('|')
+            return when (item) {
+                "title" -> start
+                "end" -> (start + section.itemCount).takeIf { section === last() }
+                else -> {
+                    val source = item.removePrefix("p").toIntOrNull() ?: return null
+                    val index = section.paragraphs.orEmpty().binarySearchBy(source) { it.index }
+                    if (index >= 0) start + index + 1 else null
+                }
+            }
+        }
+        start += section.itemCount
+    }
+    return null
+}
 
 @Composable internal fun PrepareScrollChapter(section: ScrollChapter, settings: ReaderSettings) {
     LaunchedEffect(section, settings.mode, settings.engines, settings.parallel, settings.traditional,
@@ -93,13 +117,29 @@ internal fun scrollChapterId(key: Any?) = (key as? String)?.substringBeforeLast(
 }
 
 // 重建时先打开屏顶章节，保存的列表坐标也必须相对于该章。
-@Composable internal fun rememberChapterListState(index: Int, offset: Int, chapterStart: Int): LazyListState {
+@Composable internal fun rememberChapterListState(
+    index: Int, offset: Int, chapterStart: Int, sections: List<ScrollChapter>,
+): LazyListState {
     val start by rememberUpdatedState(chapterStart)
-    return rememberSaveable(saver = listSaver(
+    val scroll = rememberSaveable(saver = listSaver(
         save = { state: LazyListState -> listOf((state.firstVisibleItemIndex - start).coerceAtLeast(0),
             if (state.firstVisibleItemIndex >= start) state.firstVisibleItemScrollOffset else 0) },
         restore = { LazyListState(it[0], it[1]) },
     )) { LazyListState(index, offset) }
+    var previousHead by remember(scroll) { mutableStateOf(sections.first()) }
+    SideEffect {
+        if (previousHead !== sections.first()) {
+            previousHead = sections.first()
+            // 整章移入或移出列表头部时，屏顶段落可能超出 LazyColumn 默认的键查找范围。
+            val indexBefore = scroll.firstVisibleItemIndex
+            val key = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == indexBefore }?.key as? String
+            val indexAfter = key?.let(sections::indexOfScrollItem)
+            if (indexAfter != null && indexAfter != indexBefore) {
+                scroll.requestScrollToItem(indexAfter, scroll.firstVisibleItemScrollOffset)
+            }
+        }
+    }
+    return scroll
 }
 
 internal class ChapterBoundary {
@@ -132,6 +172,7 @@ internal class ChapterBoundary {
             try {
                 val (chapter, cached) = latestLoad(target)
                 currentCoroutineContext().ensureActive()
+                if (previous) snapshotFlow { !scroll.isScrollInProgress }.first { it }
                 window.insert(ScrollChapter(target, chapter, cached), previous)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { boundary.failure = e }

@@ -427,7 +427,7 @@ import kotlinx.serialization.encodeToString
                 ?: coordinates.localToReading(Position(entryPart.id)).takeIf { entryPart != coordinates.first }
         }
         val chapterStart = sections.takeWhile { it !== section }.sumOf { it.itemCount }
-        val scroll = rememberChapterListState(position?.index ?: 0, position?.offset ?: 0, chapterStart)
+        val scroll = rememberChapterListState(position?.index ?: 0, position?.offset ?: 0, chapterStart, sections)
         val scope = rememberCoroutineScope()
         val focus = remember { FocusRequester() }
         val previousBoundary = if (continuous) rememberChapterBoundary(window, scroll, true, sections) { c.chapter(ref, it) } else null
