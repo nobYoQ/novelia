@@ -516,11 +516,14 @@ import kotlinx.serialization.encodeToString
             termIndex = pick.paragraph.index
         }
         var bookNotesOpen by rememberSaveable { mutableStateOf(false) }
-        fun finishSelection() {
-            bodySelection = null
-            spanPanel = false
+        // 连续阅读换章会重建选区状态，手势、浮层和返回键必须使用当前章的关闭回调。
+        val finishSelection: () -> Unit = remember(selectionDocument) {
+            {
+                bodySelection = null
+                spanPanel = false
+            }
         }
-        BackHandler(bodySelection != null && !spanPanel, onBack = ::finishSelection)
+        BackHandler(bodySelection != null && !spanPanel, onBack = finishSelection)
         var sharedQuote by remember(ref, chapterId) { mutableStateOf<ShareCard?>(null) }
         var multiQuote by remember(ref, chapterId) { mutableStateOf<ParagraphShareStart?>(null) }
         var epubNote by remember(ref, chapterId) { mutableStateOf<String?>(null) }
@@ -1201,10 +1204,10 @@ import kotlinx.serialization.encodeToString
                         selectionDocument.reopen(note, pick.copy(start = range.start, end = range.end))
                     } ?: BodySpan(pick)
                 }
-            }, ::finishSelection)
+            }, finishSelection)
             CompositionLocalProvider(LocalBodyMarking provides marking) {
             Box(Modifier.matchParentSize().selectionHandles(selectionGeometry, marking.selection, selectionDocument,
-                settings.staticPagination, settings.horizontalPageTurn, settings.pageTurnAxis, { bodySelection = it }, { c.message(it) }, ::finishSelection) { direction ->
+                settings.staticPagination, settings.horizontalPageTurn, settings.pageTurnAxis, { bodySelection = it }, { c.message(it) }, finishSelection) { direction ->
                 if (settings.staticPagination) {
                     if (if (direction > 0) eInk.canGoForward else eInk.canGoBack) eInk.move(direction)
                 } else scroll.scrollBy(with(density) { 20.dp.toPx() } * direction)
@@ -1386,7 +1389,7 @@ import kotlinx.serialization.encodeToString
                             onUnderline = { saveAnnotation(candidate, null); finishSelection() },
                             onSaveText = { saveAnnotation(candidate, it) },
                             onDelete = { existing?.let(::deleteNote); finishSelection() },
-                            onCompare = { spanPanel = true }, onClose = ::finishSelection,
+                            onCompare = { spanPanel = true }, onClose = finishSelection,
                             onGlossary = { collectTerm(span) },
                             modifier = Modifier.matchParentSize().windowInsetsPadding(bodyInsets).imePadding()
                                 .padding(bottom = persistentBottomHeight).padding(horizontal = 4.dp, vertical = 8.dp))

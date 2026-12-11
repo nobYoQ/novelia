@@ -869,7 +869,8 @@ class ReaderAdaptiveUiTest {
             assertEquals("回读", updated.text)
             assertEquals(cc.novelia.app.data.model.NoteColor.Rose, updated.markColor)
         }
-        compose.onNodeWithContentDescription("取消选文").performClick()
+        compose.onNodeWithContentDescription("取消选文").performTouchInput { click() }
+        callout.assertDoesNotExist()
         pressWord()
         val preview = compose.onNode(hasText("回读") and hasAnyAncestor(hasTestTag("reader-annotation-callout")))
         preview.assertIsDisplayed().performClick()

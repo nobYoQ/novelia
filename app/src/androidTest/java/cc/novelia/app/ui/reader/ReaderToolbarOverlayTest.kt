@@ -633,6 +633,39 @@ class ReaderToolbarOverlayTest {
         compose.onNodeWithText("下一页").assertDoesNotExist()
     }
 
+    @Test fun marginTapClearsSelectionAfterScrollingIntoAnotherChapter() = checkChapterSelectionDismissal(false)
+
+    @Test fun closeButtonClearsSelectionAfterScrollingIntoAnotherChapter() = checkChapterSelectionDismissal(true)
+
+    private fun checkChapterSelectionDismissal(closeButton: Boolean) = withReader(
+        ReaderSettings(continuousChapters = true, tapPageTurn = false, indentSize = 0),
+        listOf(LocalChapter("first", "出发", listOf("第一章的旅人。")),
+            LocalChapter("second", "途中", List(50) { "第${it}处路标。" }))
+    ) { app, ref ->
+        val list = compose.onNodeWithTag("reader-scroll")
+        val callout = compose.onNodeWithTag("reader-annotation-callout")
+        fun select(text: String) {
+            compose.onNodeWithText(text, substring = true).performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
+            callout.assertIsDisplayed()
+        }
+        fun dismiss() {
+            if (closeButton) compose.onNodeWithContentDescription("取消选文").performTouchInput { click() }
+            else list.performTouchInput { click(Offset(3.dp.toPx(), height * .75f)) }
+            callout.assertDoesNotExist()
+            compose.onNodeWithTag("reader-top-toolbar").assertDoesNotExist()
+        }
+        list.performTouchInput { click(center) }
+        select("第一章的旅人。")
+        dismiss()
+        compose.waitUntil(10_000) { list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey]("second|p3") >= 0 }
+        list.performScrollToKey("second|p3")
+        waitForChapter(app, ref, "second")
+        select("第6处路标。")
+        dismiss()
+        list.performTouchInput { click(center) }
+        compose.onNodeWithTag("reader-top-toolbar").assertIsDisplayed()
+    }
+
     @Test fun continuousChaptersShareTheViewportAndRestoreChapterLocalProgress() = withReader(
         ReaderSettings(), listOf(
             LocalChapter("first", "出发", listOf("旅人走出了小镇。")),
