@@ -204,7 +204,6 @@ import kotlinx.serialization.encodeToString
             tocLocateRequest++
         }
     }
-    var bookSearch by remember { mutableStateOf(false) }
     var returnPointJson by rememberSaveable(ref.key, routeChapterId) {
         mutableStateOf(readerEntry?.savedStateHandle?.remove<String>("readerReturnPoint"))
     }
@@ -218,6 +217,12 @@ import kotlinx.serialization.encodeToString
     val bookCacheGeneration = bookCacheGenerations[ref.key] ?: 0L
     val profile by c.session.profile.collectAsStateWithLifecycle()
     val tocState = remember(c, ref, profile, c.session.capture(), cacheGeneration) { c.readerToc(ref) }
+    val whole = tocState.bookSearch
+    var bookSearch by whole::panel
+    LaunchedEffect(whole, settings.mode, settings.engines, settings.parallel, settings.traditional,
+        settings.activeTextReplacements, bookCacheGeneration) {
+        whole.checkProjection(settings, bookCacheGeneration)
+    }
     val epubTocIncludeUnlisted = ref.isLocal && local.epubTocIncludeUnlisted[ref.key] == true
     val epubTocByReadingOrder = local.epubTocByReadingOrder[ref.key] == true
     val enteredCacheGeneration = remember(ref, routeChapterId) { c.store.cacheGeneration.value }
@@ -674,7 +679,13 @@ import kotlinx.serialization.encodeToString
         var pageButtonsHeight by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
         val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-        val statusWidth = readingWidth - (if(inlineToc) 293.dp else 0.dp)
+        val sideSearch = wideDirectory && bookSearch
+        val searchWidth = 328.dp
+        val statusWidth = readingWidth - when {
+            sideSearch -> searchWidth + 1.dp
+            inlineToc -> 293.dp
+            else -> 0.dp
+        }
         // 限制文字宽度而非手势视口，宽屏两侧留白也交给同一个列表处理拖动。
         val bodyHorizontalPadding = ((statusWidth - settings.width.dp) / 2).coerceAtLeast(0.dp) + settings.resolvedHorizontalMargin.dp
         val statusColumns = ReaderStatusItems.columns(statusWidth.value, density.fontScale)
@@ -805,7 +816,7 @@ import kotlinx.serialization.encodeToString
             onDispose { readingLifecycle.lifecycle.removeObserver(observer) }
         }
         val contentPanelsClosed = preferenceState == null && !editingTapZones && !search && (!toc || wideDirectory) &&
-            !autoReadSheet && !replacementsSheet && !bookSearch && !nextVolumePrompt && !chapterTitleOpen &&
+            !autoReadSheet && !replacementsSheet && (!bookSearch || sideSearch) && !nextVolumePrompt && !chapterTitleOpen &&
             !bookNotesOpen && bodySelection == null && selected == null && multiQuote == null && sharedQuote == null && note == null && illustration == null
         val panelsClosed = contentPanelsClosed && !speechSheet && epubNote == null
         val showTapTutorial = settings.tapPageTurn && !local.readerTapTutorialSeen && panelsClosed && !leaving &&
@@ -843,6 +854,7 @@ import kotlinx.serialization.encodeToString
             if(leaving) return
             recordReadingStatus(true)
             seekGeneration++; seekJob?.cancel(); seekTarget = null; chapterLoad.cancel()
+            whole.close()
             savePosition(); leaving = true
             destination()
         }
@@ -895,6 +907,7 @@ import kotlinx.serialization.encodeToString
             if(target == null) return
             pauseReadingAutomation()
             searchGeneration++; searchJob?.cancel(); finding = false; activeMatch = null
+            whole.navigating = false
             search = false; bookSearch = false; toc = false; focusManager.clearFocus()
             if(target.position.chapterId != coordinates.first.id) {
                 openChapter(target.position.chapterId, restore = target)
@@ -925,6 +938,7 @@ import kotlinx.serialization.encodeToString
             }
         }
         fun refreshChapter() {
+            if(whole.result != null || whole.busy) whole.invalidate()
             pauseReadingAutomation()
             seekGeneration++; seekJob?.cancel(); seekTarget = null
             chapterLoad.cancel()
@@ -1015,6 +1029,71 @@ import kotlinx.serialization.encodeToString
                     animate = !markSearch && !reducedMotion, overlay = overlay) { scrollLayouts[paragraph.index] }
                 savePosition()
             }
+        }
+        fun openBookSearch(returning: Boolean = false) {
+            pauseReadingAutomation()
+            focusManager.clearFocus()
+            if(!returning || whole.anchor == null) {
+                val place = currentReadingPlace()
+                whole.anchor = place?.let {
+                    BookSearchBoundary(currentPart.id, it.position.index - 1 - coordinates.displayStart(currentPart.id),
+                        it.position.textOffset)
+                }
+            }
+            if(returning) whole.scrollToSelection = true
+            bookSearch = true
+            if(wideDirectory) search = false
+        }
+        fun closeMatches() {
+            whole.navigating = false
+            bookSearch = false
+            activeMatch = null
+            searchGeneration++
+            searchJob?.cancel()
+        }
+        fun openBookMatch(index: Int) {
+            val match = whole.result?.matches?.getOrNull(index) ?: return
+            if(leaving || chapterLoad.loading || positionState.restoringAnchor) return
+            val here = coordinates.contains(match.chapterId)
+            val localMatch = if(here) match.readingMatch.copy(
+                paragraph = coordinates.displayStart(match.chapterId) + match.paragraph) else null
+            if(localMatch != null && !match.matchesText(paragraphs.getOrNull(localMatch.paragraph), whole.query.trim())) {
+                whole.invalidate()
+                bookSearch = true
+                return
+            }
+            rememberReadingPlace()
+            pauseReadingAutomation()
+            searchGeneration++
+            searchJob?.cancel()
+            finding = false
+            whole.selected = index
+            whole.collapsed = whole.collapsed - match.chapterId
+            whole.navigating = true
+            whole.scrollToSelection = true
+            bookSearch = wideDirectory
+            search = false
+            menu = true
+            focusManager.clearFocus()
+            if(localMatch != null) searchJob = scope.launch {
+                withFrameNanos { }
+                revealMatch(localMatch)
+            } else openChapter(match.chapterId, match = match.readingMatch)
+        }
+        fun bookmarkResult(match: BookTextMatch) {
+            val entry = Note(UUID.randomUUID().toString(), ref.key, match.chapterId, match.sourceParagraph,
+                match.snippet, "", bookTitle = bookTitle, chapterTitle = match.chapterLabel)
+            c.store.update { state ->
+                val existing = state.notes.firstOrNull { it.key == ref.key && it.chapterId == match.chapterId &&
+                    it.paragraph == match.sourceParagraph && !it.marked }
+                if(existing == null) state.copy(notes = state.notes + entry)
+                else state.copy(notes = state.notes.map { if(it.id == existing.id) it.copy(bookmarked = true) else it })
+            }
+            c.message("已添加段落书签")
+        }
+        @Composable fun searchPanel(inline: Boolean) {
+            BookSearchPanel(c, ref, chapterId, chapter, settings, whole, inline, { bookSearch = false },
+                ::bookmarkResult, ::openBookMatch)
         }
         suspend fun revealSelectionFocus(span: BodySpan) {
             val p = span.focus
@@ -1111,6 +1190,8 @@ import kotlinx.serialization.encodeToString
         }
         BackHandler(panelsClosed && !showTapTutorial) {
             if(chapterLoad.loading || chapterLoad.error != null) chapterLoad.cancel()
+            else if(bookSearch) bookSearch = false
+            else if(whole.navigating) closeMatches()
             else leaveReader(c::back)
         }
         key(section) { ReaderPositionEffects(positionLayout, ref, chapterId, chapterProgress) { savePosition() } }
@@ -1123,7 +1204,12 @@ import kotlinx.serialization.encodeToString
             if(arrivalMatch != null && !arrivalApplied) {
                 snapshotFlow { positionState.initialAnchorRestored && !positionState.restoringAnchor }.first { it }
                 if(menu) snapshotFlow { topOverlayHeight }.first { it > 0 }
-                revealMatch(arrivalMatch)
+                val selectedMatch = whole.current
+                if(whole.navigating && selectedMatch != null && !selectedMatch.matchesText(paragraphs.getOrNull(arrivalMatch.paragraph), whole.query.trim())) {
+                    activeMatch = null
+                    whole.invalidate()
+                    bookSearch = true
+                } else revealMatch(arrivalMatch)
                 arrivalApplied = true
             }
         }
@@ -1137,10 +1223,27 @@ import kotlinx.serialization.encodeToString
         }
         // 阅读器专用颜色仅作用于正文页面，所有设置弹层继承应用主题。
         ReaderPageTheme(settings.resolvedTheme == "monochrome") {
-        val highlightLayers = rememberReaderHighlightLayers(if(search) activeMatch else spokenMatch ?: activeMatch,
-            animate = !reducedMotion && !search)
+        val browsing = whole.navigating && whole.current != null && !search
+        val secondaryHits = remember(browsing, whole.result, coordinates, paragraphs, whole.selected) {
+            if(!browsing) emptyList() else whole.result?.matches.orEmpty().mapIndexedNotNull { i, hit ->
+                if(i == whole.selected || !coordinates.contains(hit.chapterId)) return@mapIndexedNotNull null
+                val offset = coordinates.displayStart(hit.chapterId) + hit.paragraph
+                if(!hit.matchesText(paragraphs.getOrNull(offset), whole.query.trim())) return@mapIndexedNotNull null
+                ReaderHighlightLayer(hit.readingMatch.copy(paragraph = offset), .38f)
+            }
+        }
+        val primaryHits = rememberReaderHighlightLayers(if(search) activeMatch else spokenMatch ?: activeMatch,
+            animate = !reducedMotion && !search && !browsing)
+        val highlightLayers = remember(secondaryHits, primaryHits) {
+            if(secondaryHits.isEmpty()) primaryHits else secondaryHits + primaryHits
+        }
         Row(Modifier.fillMaxSize().background(background).testTag(if(wide) "reader-wide-layout" else "reader-compact-layout")) {
-        if(inlineToc) {
+        if(sideSearch) {
+            Surface(Modifier.width(searchWidth).fillMaxHeight().windowInsetsPadding(safeInsets).testTag("book-search-side")) {
+                searchPanel(true)
+            }
+            VerticalDivider(Modifier.fillMaxHeight())
+        } else if(inlineToc) {
             Surface(Modifier.width(292.dp).fillMaxHeight().windowInsetsPadding(safeInsets),
                 color = if (background == Color.Transparent) Color.Transparent else MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.onSurface) {
@@ -1330,7 +1433,13 @@ import kotlinx.serialization.encodeToString
                 Modifier.fillMaxWidth().background(toolbarBackground)
                     .windowInsetsPadding(readingInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).height(topStatusHeight),
                 top = true, devices = devices, onChapterTitle = showChapterTitle)
-            ReaderTopToolbar(
+            if(browsing && menu) {
+                val navigationInsets = if(topItems.isEmpty()) WindowInsetsSides.Top + WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal
+                BookMatchNavigation(whole, !leaving && !chapterLoad.loading && !positionState.restoringAnchor && positionState.initialAnchorRestored,
+                    Modifier.onSizeChanged { topOverlayHeight = it.height }.windowInsetsPadding(readingInsets.only(navigationInsets)),
+                    ::openBookMatch, { openBookSearch(returning = true) },
+                    returnPoint?.let { point -> { returnToReadingPlace(point) } }, ::closeMatches)
+            } else ReaderTopToolbar(
                 state = ReaderTopToolbarState(chapter.title, ref.isLocal, leaving, translationUpdate != null,
                     returnPoint != null, !leaving && !chapterLoad.loading && !positionState.restoringAnchor && positionState.initialAnchorRestored, speechStatus),
                 search = ReaderChapterSearchState(search, query, finding, chapterMatches.indexOf(activeMatch), chapterMatches.size),
@@ -1342,7 +1451,7 @@ import kotlinx.serialization.encodeToString
                 onSpeech = { autoReading = false; speechSheet = true },
                 onAutoRead = { autoReading = false; autoReadSheet = true }, onReturnToReading = { returnToReadingPlace(returnPoint) },
                 onQueryChange = { searchGeneration++; searchJob?.cancel(); finding = false; query = it; activeMatch = null; chapterMatches = emptyList(); matchedQuery = "" },
-                onFind = { findNext(it) }, onBookSearch = { focusManager.clearFocus(); bookSearch = true },
+                onFind = { findNext(it) }, onBookSearch = { openBookSearch() },
             )
             }
             ReaderBottomToolbar(
@@ -1356,7 +1465,7 @@ import kotlinx.serialization.encodeToString
                     nextIsVolume = chapter.nextId == null && nextVolume != null,
                     reading = barState, wide = wideDirectory, cached = cached, seekOrigin = seekOrigin?.seekFraction,
                 ),
-                settings = settings, menu = menu && !search, reducedMotion = reducedMotion, toolbarBackground = toolbarBackground,
+                settings = settings, menu = menu && !search && !browsing && !sideSearch, reducedMotion = reducedMotion, toolbarBackground = toolbarBackground,
                 foreground = foreground, readingStatusBarHeight = readingStatusBarHeight, statusColumns = statusColumns, devices = devices, modifier = Modifier.align(Alignment.BottomCenter),
                 onChapterTitle = showChapterTitle,
                 onHeightChanged = { bottomOverlayHeight = it }, onPage = { page(it) }, onSeek = { seekChapter(it) },
@@ -1443,19 +1552,8 @@ import kotlinx.serialization.encodeToString
             if(wideDirectory) { setWideToc(true); tocLocateRequest++ } else toc = true
         })
         if(nextVolumePrompt && nextVolume != null) AppAlertDialog(onDismissRequest = { nextVolumePrompt = false }, title = { Text("切换分卷") }, text = { Column { Text("按书架中的分卷顺序接续：${nextVolume.book.title}"); volumeError?.let { Text(it, color = MaterialTheme.colorScheme.error) } } }, confirmButton = { AppTextButton(onClick = { openNextVolume() }, enabled = !openingVolume) { Text(if(openingVolume) "正在打开…" else "阅读下一分卷") } }, dismissButton = { AppTextButton(onClick = { nextVolumePrompt = false }) { Text("稍后") } })
-        if(bookSearch) ReaderSheet(onDismissRequest = { bookSearch = false }) {
-            BookSearchPanel(c, ref, chapterId, chapter, settings) { match ->
-                rememberReadingPlace()
-                bookSearch = false; search = false; focusManager.clearFocus()
-                if(coordinates.contains(match.chapterId)) {
-                    searchGeneration++; searchJob?.cancel(); finding = false
-                    searchJob = scope.launch {
-                        revealMatch(match.readingMatch.copy(paragraph = coordinates.displayStart(match.chapterId) + match.readingMatch.paragraph))
-                    }
-                } else {
-                    openChapter(match.chapterId, match = match.readingMatch)
-                }
-            }
+        if(bookSearch && !wideDirectory) ReaderSheet(onDismissRequest = { bookSearch = false }) {
+            searchPanel(false)
         }
         if(toc && !wideDirectory) ReaderSheet(onDismissRequest = { toc = false }) {
             ReaderTocPane(c, ref, tocState, { scope.launch { tocState.ensureLoaded(chapterId, knownChapterCount, refresh = true) } }, currentPart.id, tocScroll, tocQuery, { tocQuery = it }, tocReversed, { tocReversed = it }, tocLocateRequest, { tocLocateRequest = 0; tocLocated = true },

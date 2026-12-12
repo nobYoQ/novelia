@@ -62,6 +62,45 @@ class ReaderExactSearchTest {
         assertTrue(result.truncated)
     }
 
+    @Test fun readRangeExcludesFutureTextFromBothHitsAndSnippets() = runBlocking {
+        val toc = listOf(TocItem("一", chapterId = "a"), TocItem("二", chapterId = "b"))
+        val settings = ReaderSettings(mode = "jp", indent = true)
+        val chapter = Chapter(paragraphs = listOf("已知星光，秘密星光", "星光"))
+        val loaded = mutableListOf<String>()
+        val options = BookSearchOptions(BookSearchRange.Read, boundary = BookSearchBoundary("a", 0, settings.resolvedIndentSize + 4))
+        val result = searchBookText(toc, "星光", settings, { loaded += it; chapter }, options = options)
+        val hit = result.matches.single()
+        assertEquals("已知星光", hit.snippet)
+        assertEquals(2, hit.snippetStart)
+        assertEquals(listOf("a"), loaded)
+        assertTrue(hit.matchesText(prepareReadingParagraphs(chapter, settings).first(), "星光"))
+        assertFalse(hit.matchesText(ReadingParagraph(0, listOf(TextPart("已知星光", "日文"))), "星光"))
+        assertTrue(searchBookText(toc, "星光", settings, { chapter },
+            options = options.copy(boundary = BookSearchBoundary("a", -1, 0))).matches.isEmpty())
+    }
+
+    @Test fun chapterFiltersKeepOriginalNumbersAndRejectMissingBoundaries() = runBlocking {
+        val toc = listOf(TocItem("卷"), TocItem("一", chapterId = "a"), TocItem("别名", chapterId = "a"), TocItem("二", chapterId = "b"))
+        suspend fun find(options: BookSearchOptions) = searchBookText(toc, "星", ReaderSettings(mode = "jp"),
+            { Chapter(paragraphs = listOf("星")) }, options = options)
+        assertEquals("第 2 章 · 二", find(BookSearchOptions(BookSearchRange.Current,
+            boundary = BookSearchBoundary("b", 0, 0))).matches.single().chapterLabel)
+        assertEquals("a", find(BookSearchOptions(BookSearchRange.Through, through = 1)).matches.single().chapterId)
+        assertTrue(runCatching { find(BookSearchOptions(BookSearchRange.Read)) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { find(BookSearchOptions(BookSearchRange.Through, through = 3)) }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test fun bilingualFiltersPreserveVisiblePartIndicesAndTreatMissingTranslationAsOriginal() = runBlocking {
+        val toc = listOf(TocItem("章", chapterId = "a"))
+        val chapter = Chapter(paragraphs = listOf("星の夜"), youdaoParagraphs = listOf("夜星"))
+        suspend fun find(language: BookSearchLanguage, input: Chapter = chapter) = searchBookText(toc, "星",
+            ReaderSettings(mode = "zh-jp"), { input }, options = BookSearchOptions(language = language)).matches
+        assertEquals(listOf(0, 1), find(BookSearchLanguage.Display).map { it.part })
+        assertEquals(1, find(BookSearchLanguage.Original).single().part)
+        assertEquals(1, find(BookSearchLanguage.Translation).single().start)
+        assertTrue(find(BookSearchLanguage.Translation, Chapter(paragraphs = listOf("星"))).isEmpty())
+    }
+
     @Test fun conversionAndSearchCanBeCancelledWithinOneHugeParagraph() {
         var checks = 0
         try {

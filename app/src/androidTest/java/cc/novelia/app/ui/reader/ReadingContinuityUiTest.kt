@@ -82,7 +82,35 @@ class ReadingContinuityUiTest {
         compose.waitUntil(15_000) { compose.onAllNodesWithText("第 2 章 · 第二章 归途").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("第 2 章 · 第二章 归途").performClick()
         compose.waitUntil(15_000) { app.store.state.value.positions[ref.key]?.chapterId == "second" }
-        compose.onNodeWithText("这里出现独特检索词，可以准确跳转。", substring = true).assertIsDisplayed()
+        compose.onNode(hasText("这里出现独特检索词，可以准确跳转。", substring = true) and
+            hasAnyAncestor(hasTestTag("reader-scroll"))).assertIsDisplayed()
+    }
+
+    @Test fun browseWholeBookAcrossChaptersReopenResultsAndReturnToOrigin() = withLocalBook { app, ref ->
+        fun waitChapter(id: String) {
+            compose.waitUntil(15_000) { app.store.state.value.positions[ref.key]?.chapterId == id &&
+                compose.onAllNodesWithTag("book-match-navigation").fetchSemanticsNodes().size == 1 }
+        }
+        compose.onNodeWithContentDescription("搜索本章").performClick()
+        compose.onNodeWithText("整本搜索（本地 / 已缓存章节）").performClick()
+        compose.onNodeWithTag("book-search-query").performTextInput("旅人")
+        compose.onNodeWithTag("book-search-query").performImeAction()
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("book-result-0").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("book-result-0").performClick()
+        waitChapter("first")
+        compose.onNodeWithContentDescription("全书上一处").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("全书下一处").performClick()
+        waitChapter("second")
+        compose.onNodeWithContentDescription("全书上一处").performClick()
+        waitChapter("first")
+        compose.onNodeWithContentDescription("全书下一处").performClick()
+        waitChapter("second")
+        compose.onNodeWithContentDescription("返回搜索结果").performClick()
+        compose.onNodeWithTag("book-search-query").assertTextContains("旅人")
+        compose.onNodeWithTag("book-result-1").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("reader-return-to-reading").performClick()
+        compose.waitUntil(15_000) { app.store.state.value.positions[ref.key]?.chapterId == "first" }
+        compose.onNodeWithTag("book-match-navigation").assertDoesNotExist()
     }
 
     @Test fun volumeEndTracksMountedCompletionAndOpensTheNextSiblingInOrder() = withLocalBook { app, ref ->
@@ -134,6 +162,12 @@ class ReadingContinuityUiTest {
             }
             compose.onNodeWithText("本地文件").performClick()
             compose.onNodeWithText("连续阅读测试").performClick()
+            // 展开屏在右栏展示详情，窄屏直接进入正文。
+            compose.waitUntil(15_000) {
+                app.store.state.value.positions[ref.key]?.chapterId == "first" ||
+                    compose.onAllNodesWithText("开始阅读").fetchSemanticsNodes().isNotEmpty()
+            }
+            if(app.store.state.value.positions[ref.key]?.chapterId != "first") compose.onNodeWithText("开始阅读").performClick()
             compose.waitUntil(15_000) { app.store.state.value.positions[ref.key]?.chapterId == "first" }
             block(app, ref)
         } finally { compose.runOnIdle { app.store.update { previous } } }

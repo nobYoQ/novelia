@@ -21,6 +21,7 @@ internal class ReaderTocState(
     private val loadSaved: (suspend () -> ReaderTocSnapshot?)? = null,
     private val load: suspend (forceNetwork: Boolean) -> ReaderTocSnapshot,
 ) {
+    val bookSearch by lazy { BookSearchSession() }
     private var snapshot by mutableStateOf<ReaderTocSnapshot?>(null)
     val toc get() = snapshot?.readingOrder
     val navigation get() = snapshot?.navigation

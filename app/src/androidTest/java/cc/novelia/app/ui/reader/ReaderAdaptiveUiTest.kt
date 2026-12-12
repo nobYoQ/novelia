@@ -293,6 +293,33 @@ class ReaderAdaptiveUiTest {
         } finally { service.playback.value = previous }
     }
 
+    @Test fun wholeBookSidePanelKeepsTheSelectedHitAndBookmarkAfterFolding() = withReader(1024.dp,
+        document = LocalDocument("search-layout", "折叠屏搜索", "txt", listOf(
+            LocalChapter("first", "第一章", listOf("出发。")),
+            LocalChapter("second", "第二章", listOf("前一段。", "归途的路标。"))
+        ))) { app, ref, resize ->
+        compose.onNodeWithContentDescription("搜索本章").performClick()
+        compose.onNodeWithText("整本搜索（本地 / 已缓存章节）").performClick()
+        compose.onNodeWithTag("book-search-side").assertIsDisplayed()
+        compose.onNodeWithTag("book-search-query").performTextInput("路标")
+        compose.onNodeWithTag("book-search-query").performImeAction()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("book-result-0").fetchSemanticsNodes().isNotEmpty() }
+        repeat(2) { compose.onNodeWithContentDescription("添加第 1 条结果为书签").performClick() }
+        val saved = app.store.state.value.notes.single { it.key == ref.key }
+        assertEquals("second", saved.chapterId)
+        assertEquals(1, saved.paragraph)
+        assertTrue(saved.bookmarked)
+        assertEquals("first", app.store.state.value.positions[ref.key]?.chapterId)
+        compose.onNodeWithTag("book-result-0").performClick()
+        compose.waitUntil(10_000) { app.store.state.value.positions[ref.key]?.chapterId == "second" }
+        compose.onNodeWithTag("book-search-side").assertIsDisplayed()
+        compose.onNodeWithTag("book-match-navigation").assertExists()
+        compose.runOnIdle { resize(390.dp) }
+        compose.onNodeWithTag("book-search-side").assertDoesNotExist()
+        compose.onNodeWithTag("book-search-query").assertTextContains("路标")
+        compose.onNodeWithTag("book-result-0").assertIsDisplayed()
+    }
+
     @Test fun wideDirectoryCanCollapseAndReopenWithoutLosingItsSession() = withReader(1024.dp) { app, ref, _ ->
         val initial = app.store.state.value.positions.getValue(ref.key)
         compose.onNodeWithTag("reader-hide-wide-toc").performClick()
