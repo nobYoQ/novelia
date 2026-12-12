@@ -29,10 +29,11 @@ internal data class BookRowStatus(
     val progress: Float? = 0f,
     val progressLabel: String = "未读",
     val updateLabel: String? = null,
+    val compactProgressLabel: String = progressLabel,
 )
 
 /**
- * 书架按已到达的章节计算进度，与云端记录使用同一口径；章内锚点仅用于恢复阅读。
+ * 在线书按已到达的章节计算。已定位的本地书按章内段落估算，不把刚进入末章显示为读完。
  * 云端只能提供到达的章节，按账号隔离后再与本地记录比较，preferCloud 可要求优先展示。
  * 云端时间为秒，本地 Position.updatedAt 为毫秒；比较时统一单位，未知云端进度不视为未读。
  */
@@ -50,6 +51,14 @@ internal fun bookRowStatus(book: BookCard, saved: SavedBook?, position: Position
         (position?.chapterCount == null || position.chapterCount >= count)
     // 云端记录到达的章节，文字与进度填充均采用同一从 1 开始的章号。
     val cloudChapter = cloud?.chapterIndex?.takeIf { it >= 0 && it < (cloud.chapterCount ?: 0) }?.plus(1)
+    val localFraction = if(book.ref.isLocal && !useCloud && !finished && position != null &&
+        chapter != null && chapter in 0 until count && !position.chapterCompleted) {
+        position.paragraphCount?.takeIf { it > 0 }?.let { paragraphs ->
+            // index 0 是标题，1 是首段。末页可能停在段落中间，完成以独立标记为准。
+            val before = (position.index.coerceAtLeast(1) - 1).coerceAtMost(paragraphs - 1)
+            ((chapter + before.toDouble() / paragraphs) / count).toFloat().coerceAtMost(.999999f)
+        }
+    } else null
     val progress = when {
         finished -> 1f
         useCloud -> cloudChapter?.let { it.toFloat() / maxOf(count, cloud?.chapterCount ?: 0) }
@@ -57,6 +66,7 @@ internal fun bookRowStatus(book: BookCard, saved: SavedBook?, position: Position
         unknownCloud -> null
         position == null -> 0f
         chapter == null || chapter < 0 || count <= 0 || chapter >= count -> null
+        localFraction != null -> localFraction
         else -> ((chapter + 1).toFloat() / count).coerceIn(0f, 1f)
     }
     val label = when {
@@ -64,6 +74,7 @@ internal fun bookRowStatus(book: BookCard, saved: SavedBook?, position: Position
         useCloud -> cloudChapter?.let { "读到第 $it 章" } ?: "有阅读记录"
         unknownCloud && progress == null -> "云端进度待同步"
         position == null && progress == 0f -> "未读"
+        localFraction != null -> if(localFraction < .01f) "阅读中" else "已读约 ${(localFraction * 100).toInt()}%"
         progress == null -> "继续阅读"
         else -> "已读 ${floor(progress * 100).toInt().coerceIn(0, 100)}%"
     }
@@ -74,7 +85,13 @@ internal fun bookRowStatus(book: BookCard, saved: SavedBook?, position: Position
         saved?.hasUpdates == true || update?.hasChanges == true -> "有更新"
         else -> null
     }
-    return BookRowStatus(progress, label, updates)
+    val compact = when {
+        progress == null || progress == 0f -> label
+        localFraction != null && localFraction < .01f -> label
+        localFraction != null -> "约 ${(progress * 100).toInt()}%"
+        else -> "${(progress * 100).toInt()}%"
+    }
+    return BookRowStatus(progress, label, updates, compact)
 }
 
 internal fun bookUpdateDate(epochSeconds: Long?, zone: ZoneId = ZoneId.systemDefault()): String? =

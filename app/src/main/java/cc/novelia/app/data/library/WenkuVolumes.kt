@@ -72,6 +72,7 @@ private fun LibraryState.pruneVolumeOrders(): LibraryState {
 }
 
 private fun orderedVolumes(parent: SavedBook, volumes: List<SavedBook>): List<SavedBook> {
+    if(volumes.size < 2) return volumes
     val ranks = parent.volumeOrder.withIndex().associate { it.value to it.index }
     return volumes.sortedWith { a, b ->
         val order = (ranks[a.book.ref.key] ?: Int.MAX_VALUE).compareTo(ranks[b.book.ref.key] ?: Int.MAX_VALUE)
@@ -93,15 +94,30 @@ fun LibraryState.withReadingStatus(keys: Set<String>, status: String): LibrarySt
 /** 不匹配筛选条件的父项仅作分卷上下文显示，不应被批量全选。 */
 data class ShelfGroup(val saved: SavedBook, val volumes: List<SavedBook> = emptyList(), val matchesFilters: Boolean = true)
 
+/** 关系只随书目变化。保留完整分卷顺序，筛选、排序和进度变化只生成显示分组。 */
+internal class ShelfVolumeIndex(books: List<SavedBook>) {
+    val parents = books.filter { it.book.ref.isVolumeParent }.associateBy { it.book.ref.key }
+    private val byParent by lazy {
+        if(parents.isEmpty()) emptyMap()
+        else books.filter { parentOf(it) != null }.groupBy { it.parentWenkuKey }
+            .mapValues { (key, volumes) -> orderedVolumes(requireNotNull(parents[key]), volumes) }
+    }
+    fun parentOf(saved: SavedBook) = if(saved.book.ref.isLocal) parents[saved.parentWenkuKey] else null
+    fun volumes(saved: SavedBook) = if(saved.book.ref.isVolumeParent) byParent[saved.book.ref.key].orEmpty() else emptyList()
+}
+
 /**
  * 构造书架显示分组：普通书架将分卷放在文库父项下，本地视图则平铺本地书。
  * 搜索命中子卷时保留父项作为上下文，父项命中时保留全部子卷；文件夹按有效父项判断。
  * 最近阅读排序取当前分组中父项和子卷的最新时间；自定义顺序按书目键排序。
  */
 fun LibraryState.shelfGroups(localOnly: Boolean, folder: String, query: String, sort: Int,
-    type: ShelfBookType = ShelfBookType.All, status: String = "全部"): List<ShelfGroup> {
-    val parents = books.filter { it.book.ref.isVolumeParent }.associateBy { it.book.ref.key }
-    fun parentOf(saved: SavedBook) = if(saved.book.ref.isLocal) parents[saved.parentWenkuKey] else null
+    type: ShelfBookType = ShelfBookType.All, status: String = "全部"): List<ShelfGroup> =
+    shelfGroups(ShelfVolumeIndex(books), localOnly, folder, query, sort, type, status)
+
+internal fun LibraryState.shelfGroups(index: ShelfVolumeIndex, localOnly: Boolean, folder: String, query: String, sort: Int,
+    type: ShelfBookType, status: String): List<ShelfGroup> {
+    fun parentOf(saved: SavedBook) = index.parentOf(saved)
     val keyword = query.trim()
     fun matchesQuery(saved: SavedBook): Boolean = saved.book.let { book ->
         book.title.contains(keyword, true) || book.originalTitle.contains(keyword, true) || book.authors.any { it.contains(keyword, true) }
@@ -114,26 +130,36 @@ fun LibraryState.shelfGroups(localOnly: Boolean, folder: String, query: String, 
         ShelfBookType.Local -> saved.book.ref.isLocal && parentOf(saved) == null
         ShelfBookType.Series -> saved.book.ref.isLocalSeries || parentOf(saved)?.book?.ref?.isLocalSeries == true
     }
-    val mounted = books.filter { parentOf(it) != null }.groupBy { it.parentWenkuKey }
     val groups = books.asSequence().filter { if(localOnly) it.book.ref.isLocal else parentOf(it) == null }
         .filter(::matchesType)
         .filter { folder == "全部" || (parentOf(it)?.folder ?: it.folder) == folder }
         .map { saved ->
-            val volumes = if(localOnly) emptyList() else orderedVolumes(saved, mounted[saved.book.ref.key].orEmpty())
-            val parentMatchesQuery = matchesQuery(saved) || (parentOf(saved)?.let(::matchesQuery) == true)
-            ShelfGroup(saved, volumes.filter { matchesStatus(it) && (parentMatchesQuery || matchesQuery(it)) },
+            val volumes = if(localOnly) emptyList() else index.volumes(saved)
+            val parentMatchesQuery = keyword.isEmpty() || matchesQuery(saved) || (parentOf(saved)?.let(::matchesQuery) == true)
+            val visible = if(volumes.isEmpty() || (status == "全部" && parentMatchesQuery)) volumes
+                else volumes.filter { matchesStatus(it) && (parentMatchesQuery || matchesQuery(it)) }
+            ShelfGroup(saved, visible,
                 matchesFilters = parentMatchesQuery && matchesStatus(saved))
         }
         .filter { it.matchesFilters || it.volumes.isNotEmpty() }
-    fun recent(group: ShelfGroup): Long = (listOf(group.saved) + group.volumes).maxOf { positions[it.book.ref.key]?.updatedAt ?: it.addedAt }
+    // 比较器会多次访问同一分组。只扫描一次命中的子卷，空进度书库跳过键构造。
+    fun readAt(saved: SavedBook) = if(positions.isEmpty()) saved.addedAt else positions[saved.book.ref.key]?.updatedAt ?: saved.addedAt
+    val latest = mutableMapOf<String, Long>()
+    val rows = groups.toMutableList()
+    if(sort == 0 || sort == CUSTOM_SHELF_SORT) for(group in rows) {
+        if(group.volumes.isNotEmpty()) latest[group.saved.book.ref.key] = maxOf(readAt(group.saved), group.volumes.maxOf(::readAt))
+    }
+    fun recent(group: ShelfGroup): Long = if(group.volumes.isEmpty()) readAt(group.saved) else latest.getValue(group.saved.book.ref.key)
     if(sort == CUSTOM_SHELF_SORT) {
         val ranks = shelfBookOrder.withIndex().associate { it.value to it.index }
-        return groups.sortedWith(compareBy<ShelfGroup> { ranks[it.saved.book.ref.key] ?: Int.MAX_VALUE }
-            .thenByDescending { it.saved.pinned }.thenByDescending(::recent).thenBy { it.saved.book.title }).toList()
+        rows.sortWith(compareBy<ShelfGroup> { ranks[it.saved.book.ref.key] ?: Int.MAX_VALUE }
+            .thenByDescending { it.saved.pinned }.thenByDescending(::recent).thenBy { it.saved.book.title })
+        return rows
     }
-    return groups.sortedWith(compareByDescending<ShelfGroup> { it.saved.pinned }
+    rows.sortWith(compareByDescending<ShelfGroup> { it.saved.pinned }
         .thenByDescending { if(sort == 0) recent(it) else if(sort == 1) it.saved.addedAt else 0 }
-        .thenBy { it.saved.book.title }).toList()
+        .thenBy { it.saved.book.title })
+    return rows
 }
 
 // 文件名中的数字按 1、2、10 排序，即使没有补齐前导零。

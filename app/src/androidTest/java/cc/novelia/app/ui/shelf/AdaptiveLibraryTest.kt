@@ -162,6 +162,8 @@ class AdaptiveLibraryTest {
         compose.onNodeWithTag("library-position").performScrollToIndex(37)
         compose.onNodeWithTag("select-a").performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.onNodeWithTag("detail-query").performTextReplacement("A 的目录搜索")
+        compose.runOnIdle { assertEquals(37, shelfScroll.firstVisibleItemIndex); assertFalse(compactDetail); width = 772.dp }
+        compose.onNodeWithTag("library-dual-pane").assertExists()
         compose.runOnIdle { assertEquals(37, shelfScroll.firstVisibleItemIndex); assertFalse(compactDetail); width = 390.dp }
         compose.onNodeWithTag("library-detail-only").assertExists()
         compose.onNodeWithTag("library-query").assertDoesNotExist()

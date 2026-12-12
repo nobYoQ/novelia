@@ -24,7 +24,7 @@ import kotlinx.coroutines.ensureActive
     account: String?, cacheGeneration: Long): ShelfCharacterCounts {
     val state = remember(account, cacheGeneration) { ShelfCharacterCounts() }
     val latestBooks by rememberUpdatedState(books)
-    val keys = books.map { it.ref.key }.sorted()
+    val keys = remember(books) { books.map { it.ref.key }.sorted() }
     LaunchedEffect(enabled, keys, account, cacheGeneration, state.request) {
         if(!enabled) return@LaunchedEffect
         val pending = latestBooks.filter { state.count(it) == null && it.ref.key !in state.values }.take(20)

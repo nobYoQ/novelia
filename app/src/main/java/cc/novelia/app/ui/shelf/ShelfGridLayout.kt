@@ -89,15 +89,30 @@ internal class ShelfLayoutState(val list: LazyListState, val grid: LazyListState
     val state = remember(listState, gridState) { ShelfLayoutState(listState, gridState) }
     var previousGrid by remember { mutableStateOf(grid) }
     var previousColumns by remember { mutableIntStateOf(columns) }
+    var listAnchor by remember(state) { mutableStateOf<String?>(null) }
+    var listOffset by remember(state) { mutableIntStateOf(0) }
     LaunchedEffect(grid, columns) {
         if(previousGrid != grid || (grid && previousColumns != columns)) {
             val source = state.current(previousGrid)
             val target = state.current(grid)
-            val keySet = keys.toSet()
-            val key = source.layoutInfo.visibleItemsInfo.firstOrNull { it.key in keySet }?.key
-            val index = keys.indexOf(key)
-            if(index >= 0) target.scrollToItem(if(grid) index / columns else index,
-                if(grid == previousGrid) source.firstVisibleItemScrollOffset else 0)
+            val first = source.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String
+            val index = keys.indexOf(first)
+            if(index >= 0) {
+                // 返回列表时，如果原作品仍在网格首行，恢复到该作品和原来的像素位置。
+                if(!previousGrid) {
+                    listAnchor = first
+                    listOffset = source.firstVisibleItemScrollOffset
+                }
+                val original = if(previousGrid) keys.indexOf(listAnchor) else -1
+                val sameRow = original >= 0 && original / previousColumns == index / previousColumns
+                val anchor = if(sameRow) original else index
+                val offset = when {
+                    grid == previousGrid -> source.firstVisibleItemScrollOffset
+                    !grid && sameRow -> listOffset
+                    else -> 0
+                }
+                target.requestScrollToItem(if(grid) anchor / columns else anchor, offset)
+            }
         }
         previousGrid = grid; previousColumns = columns
     }
@@ -165,22 +180,17 @@ internal class ShelfLayoutState(val list: LazyListState, val grid: LazyListState
 }
 
 @Composable private fun ShelfGridCaption(book: BookCard, status: BookRowStatus, compact: Boolean, fullCover: Boolean, modifier: Modifier) {
-    val percent = status.progress?.let { (it * 100).toInt() }
-    val label = when {
-        status.progress == 0f -> "未读"
-        percent != null -> "已读 ${percent}%"
-        else -> status.progressLabel
-    }
+    val label = status.progressLabel
     val titleColor = if(fullCover) MaterialTheme.colorScheme.onSurface else Color.White
     val progressColor = if(fullCover) MaterialTheme.colorScheme.onSurfaceVariant else Color.White.copy(alpha = if(isMonochromeTheme()) 1f else .9f)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if(compact) 2.dp else 4.dp)) {
         Text(book.title, language = book.displayLanguage, color = titleColor, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
             maxLines = if(fullCover || compact || LocalDensity.current.fontScale > 1.3f) 2 else 3,
             overflow = TextOverflow.Ellipsis)
-        if(fullCover && percent != null) {
+        if(fullCover && status.progress != null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                BookReadingProgressBar(status.copy(progressLabel = label), Modifier.weight(1f))
-                Text(if(status.progress == 0f) "未读" else "${percent}%", style = MaterialTheme.typography.labelSmall,
+                BookReadingProgressBar(status, Modifier.weight(1f))
+                Text(status.compactProgressLabel, style = MaterialTheme.typography.labelSmall,
                     color = progressColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else Text(label, color = progressColor, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

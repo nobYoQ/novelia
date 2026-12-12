@@ -44,7 +44,9 @@ class ShelfGridUiTest {
         runBlocking { app.initialization.await() }
         assertNull("Use an anonymous dedicated test emulator", app.session.profile.value)
         before = app.store.state.value
-        app.store.update { it.copy(books = books, positions = emptyMap(), shelfGrid = true, localFilesGrid = false, cloudShelfGrid = false,
+        // 独立于测试设备上次打开的分区和工具栏状态。
+        app.store.update { it.copy(books = books, positions = emptyMap(), rememberLastShelfFolder = false, shelfControlsExpanded = true,
+            shelfGrid = true, localFilesGrid = false, cloudShelfGrid = false,
             shelfGridDensity = ShelfGridDensity.Auto, shelfGridStyle = ShelfGridStyle.Classic) }
     }
     @After fun restore() { app.store.update { before } }

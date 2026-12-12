@@ -168,7 +168,9 @@ import cc.novelia.app.ui.navigation.AppController
             val cachedPage = c.uiResults.cloudPages.snapshot(requestKey)?.value
             var pageCount by remember(requestKey) { mutableStateOf(cachedPage?.items?.size) }
             var controlsHeight by remember { mutableIntStateOf(0) }
-            val toolsExpanded = local.shelfControlsExpanded
+            val (toolsExpanded, toggleTools) = rememberShelfControls(maxHeight, local.shelfControlsExpanded) { open ->
+                c.store.update { it.copy(shelfControlsExpanded = open) }
+            }
             val showControlsToggle = !managing && !bulkBusy
             Column(Modifier.fillMaxSize()) {
                 CompactCloudControls(choices, current, { folderId = it; page = 0 }, sort, { value ->
@@ -196,9 +198,7 @@ import cc.novelia.app.ui.navigation.AppController
                         if(showControlsToggle) {
                             val hasActiveFilters = (choices.size > 1 && current?.id != ALL_CLOUD_FAVORITES) ||
                                 kind == 1 || filter != CloudWebFilter()
-                            ShelfControlsToggle(toolsExpanded, hasActiveFilters, enabled = active) {
-                                c.store.update { it.copy(shelfControlsExpanded = !it.shelfControlsExpanded) }
-                            }
+                            ShelfControlsToggle(toolsExpanded, hasActiveFilters, enabled = active, onToggle = toggleTools)
                         }
                     }) { close ->
                     DropdownMenuItem({ Text("新建收藏夹") }, { close(); create = true }, leadingIcon = { Icon(Icons.Outlined.Add, null) })

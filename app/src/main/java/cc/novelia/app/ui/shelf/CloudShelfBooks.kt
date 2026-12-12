@@ -41,12 +41,12 @@ import cc.novelia.app.ui.components.book.bookRowStatus
         onDismiss = { reviewing = false })
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val density = LocalDensity.current
-    val keys = books.map { it.ref.key }
+    val keys = remember(books) { books.map { it.ref.key } }
     val columns = shelfGridColumns(maxWidth, local.shelfGridDensity)
     val compactGridCards = compactShelfGridCards(maxWidth, columns)
     val gridRows = remember(books, columns) { books.chunked(columns) }
     val layout = rememberShelfLayoutState(grid, keys, columns, listState = listState, restoredGridState = gridState)
-    val gridHit = rememberShelfGridHitTest(layout.grid, gridRows.map { row -> row.map { it.ref.key } }, columns)
+    val gridHit = rememberShelfGridHitTest(layout.grid, remember(keys, columns) { keys.chunked(columns) }, columns)
     val dragSelection = rememberShelfDragSelection(layout.current(grid), keys, selection.keys, managing, active && !busy,
         onBegin = { onManaging(true) }, onSelection = { chosen ->
             // 另一页的选择不能因本页开始拖选而丢失。

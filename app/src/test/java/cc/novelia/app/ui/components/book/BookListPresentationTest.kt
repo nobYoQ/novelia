@@ -23,6 +23,16 @@ import java.time.ZoneId
 class BookListPresentationTest {
     private val book = BookCard(BookRef("syosetu", "n1"), "风与书页", total = 10)
 
+    @Test fun aSingleLocalChapterOnlyReachesOneHundredWhenCompleted() {
+        val local = BookCard(BookRef("local", "txt"), "长文", total = 1)
+        val start = Position("one", index = 1, chapterIndex = 0, chapterCount = 1, paragraphCount = 100)
+        fun status(position: Position) = bookRowStatus(local, null, position, null)
+        assertEquals("阅读中", status(start).progressLabel)
+        assertEquals("已读约 50%", status(start.copy(index = 51)).progressLabel)
+        assertEquals(.99f, status(start.copy(index = 100)).progress!!, .001f)
+        assertEquals("已读 100%", status(start.copy(index = 100, chapterCompleted = true)).progressLabel)
+    }
+
     @Test fun discoveryFavoritesUseBookIdentityAndCurrentAccountIntent() {
         val cloud = book.copy(favored = "reading")
         val local = BookListPresentation(books = mapOf(book.ref.key to SavedBook(cloud)))

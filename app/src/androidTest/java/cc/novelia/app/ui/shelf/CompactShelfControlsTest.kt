@@ -48,6 +48,25 @@ class CompactShelfControlsTest {
         }
     }
 
+    @Test fun shortWindowTemporarilyCollapsesTheToolbarWithoutOverwritingThePreference() {
+        var available by mutableStateOf(180.dp)
+        var saved by mutableStateOf(true)
+        compose.setContent {
+            val (visible, toggle) = rememberShelfControls(available, saved) { saved = it }
+            Column(Modifier.height(available)) {
+                ShelfControlsPanel(true, !visible, Modifier, "toolbar", {}, {
+                    ShelfControlsToggle(visible, false, true, toggle)
+                }) { Spacer(Modifier.height(300.dp)) }
+            }
+        }
+        compose.onNodeWithTag("toolbar").assertDoesNotExist()
+        compose.onNodeWithTag("shelf-controls-toggle").performClick()
+        compose.onNodeWithTag("toolbar").assertIsDisplayed()
+        compose.onNodeWithTag("shelf-controls-toggle").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(saved); available = 400.dp }
+        compose.onNodeWithTag("toolbar").assertIsDisplayed()
+    }
+
     @Test fun foldersAndSortingStayDropdownsAndFiltersAreDraftsUntilApplied() {
         show()
         compose.onNodeWithText("批量整理").assertDoesNotExist()

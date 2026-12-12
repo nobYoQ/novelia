@@ -3,6 +3,7 @@ package cc.novelia.app.ui.shelf
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,7 +74,7 @@ import kotlinx.coroutines.flow.map
 /**
  * 尺寸变化时通过 movableContentOf 移动现有面板，保留仍在使用的输入和滚动状态。
  * 隐藏面板由 SaveableStateHolder 按书目键保存可恢复状态；两个机制负责不同生命周期。
- * 840 dp 起显示书架与详情双栏，更窄时显示当前选中的一栏，选择本身由导航页面持有。
+ * 按扣除导航后的可用宽度分栏。窄窗口仅显示当前选中的一栏，选择由导航页面持有。
  */
 @Composable internal fun AdaptiveLibraryLayout(
     selectedKey: String?,
@@ -94,8 +95,9 @@ import kotlinx.coroutines.flow.map
     }
     BackHandler(enabled = selectedKey != null, onBack = onBack)
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val expanded = maxWidth >= 840.dp
         val shelfWidth = (maxWidth * .42f).coerceIn(360.dp, 460.dp)
+        val detailMin = 400.dp + 80.dp * ((LocalDensity.current.fontScale - 1f) * 2f).coerceIn(0f, 1f)
+        val expanded = maxWidth >= 840.dp || (maxHeight >= 480.dp && maxWidth - shelfWidth - 1.dp >= detailMin)
         SideEffect { onCompactDetailChanged(!expanded && selectedKey != null) }
         if(expanded) {
             Row(Modifier.fillMaxSize().testTag("library-dual-pane")) {

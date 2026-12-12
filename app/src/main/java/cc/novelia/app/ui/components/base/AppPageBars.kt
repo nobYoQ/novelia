@@ -12,6 +12,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import cc.novelia.app.ui.theme.LocalEInkMode
 import kotlinx.coroutines.launch
@@ -28,6 +32,25 @@ import cc.novelia.app.ui.theme.themeBarBackground
     val bar = themeBarBackground(ThemeBar.Top, TopAppBarDefaults.topAppBarColors().containerColor)
     TopAppBar(title = title, modifier = bar.modifier.monochromeDivider().testTag("page-top-bar"), navigationIcon = navigationIcon, actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(containerColor = bar.color, scrolledContainerColor = bar.color))
+}
+
+/** 两组四字分区标题共用宽度策略，短标题也保留完整的读屏名称。 */
+@Composable internal fun SectionTabs(
+    index: Int, titles: List<String>, shortTitles: List<String>, tag: String,
+    enabled: Boolean = true, onSelect: (Int) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val cellWidth = maxWidth / titles.size
+        val compact = cellWidth < 32.dp + 60.dp * scale
+        AppPageTabs(index, titles.size, scrollable = cellWidth < 32.dp + 30.dp * scale) { i ->
+            Tab(index == i, onClick = { onSelect(i) }, enabled = enabled,
+                text = { AppText(if(compact) shortTitles[i] else titles[i], maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.testTag("$tag-$i").then(if(compact) Modifier.semantics {
+                    contentDescription = titles[i]
+                } else Modifier))
+        }
+    }
 }
 
 @Composable internal fun AppPageTabs(index: Int, count: Int, scrollable: Boolean = false, tab: @Composable (Int) -> Unit) {
