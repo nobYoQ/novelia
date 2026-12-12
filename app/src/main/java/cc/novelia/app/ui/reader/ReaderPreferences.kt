@@ -24,6 +24,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
@@ -44,6 +46,10 @@ import cc.novelia.app.ui.components.base.AppSwitch
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.ChoiceRow
 import cc.novelia.app.ui.components.base.TogglePreference
+import cc.novelia.app.ui.settings.SettingTarget
+import cc.novelia.app.ui.settings.SettingsSearchButton
+import cc.novelia.app.ui.settings.preferenceTabs
+import cc.novelia.app.ui.settings.settingHighlight
 import cc.novelia.app.ui.markdown.format
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.LocalEInkMode
@@ -57,6 +63,35 @@ import kotlin.math.roundToInt
     internal val expandedGroup = mutableStateOf(if(openSpeech) "speech" else "")
     internal val scrollStates = List(4) { ScrollState(0) }
     internal var locateSpeech by mutableStateOf(openSpeech)
+    internal var target by mutableStateOf<String?>(null)
+    internal var origin: LayoutCoordinates? = null
+
+    internal fun locate(item: SettingTarget, reader: ReaderSettings) {
+        tab.intValue = requireNotNull(item.tab)
+        expandedGroup.value = item.group
+        locateSpeech = false
+        target = item.destination(reader)
+    }
+}
+
+private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> { null }
+
+@Composable private fun PreferenceTarget(key: String, content: @Composable () -> Unit) {
+    val state = LocalPreferenceSearch.current
+    val active = state != null && state.target == key
+    var offset by remember { mutableStateOf<Int?>(null) }
+    val position = if(active) Modifier.onGloballyPositioned { child ->
+        val origin = state?.origin
+        if(origin != null && origin.isAttached) offset = origin.localPositionOf(child, Offset.Zero).y.roundToInt()
+    } else Modifier
+    Column(Modifier.fillMaxWidth().then(position).settingHighlight(key.takeIf { active })) { content() }
+    if(active) {
+        val scroll = state.scrollStates[state.tab.intValue]
+        val inset = with(LocalDensity.current) { 8.dp.roundToPx() }
+        LaunchedEffect(offset, scroll.maxValue) {
+            offset?.let { scroll.scrollTo((it - inset).coerceAtLeast(0)) }
+        }
+    }
 }
 
 @Composable fun rememberReaderPreferencesState(open: Boolean = true): ReaderPreferencesState = remember(open) {
@@ -112,6 +147,9 @@ import kotlin.math.roundToInt
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("阅读偏好", Modifier.weight(1f).padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
+            SettingsSearchButton(storedValue, readerOnly = true, perBook = perBook == true,
+                replacements = onTextReplacements != null, unlisted = epubTocIncludeUnlisted != null,
+                readingOrder = epubTocByReadingOrder != null) { state.locate(it, storedValue) }
             headerActions()
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 48.dp),
@@ -125,66 +163,103 @@ import kotlin.math.roundToInt
             }
         }
         PrimaryTabRow(tab) {
-            listOf("常用", "翻页", "界面", "更多").forEachIndexed { index, title ->
+            preferenceTabs.forEachIndexed { index, title ->
                 Tab(tab == index, { tab = index }, modifier = Modifier.heightIn(min = 48.dp), text = { Text(title) })
             }
         }
-        key(tab) {
+        LaunchedEffect(state.target) {
+            if(state.target != null) {
+                kotlinx.coroutines.delay(2200)
+                state.target = null
+            }
+        }
+        key(tab) { CompositionLocalProvider(LocalPreferenceSearch provides state) {
             val scrollState = state.scrollStates[tab]
-            AppScrollColumn(modifier = Modifier.weight(1f, fill = false), state = scrollState, contentModifier = Modifier.padding(bottom = 20.dp)) {
+            AppScrollColumn(modifier = Modifier.weight(1f, fill = false), state = scrollState,
+                contentModifier = Modifier.onGloballyPositioned { state.origin = it }.padding(bottom = 20.dp)) {
                 if(defaults != null) Text("点击滑条默认进度或浅色选项可恢复",
                     Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when(tab) {
                     0 -> {
                         ReaderPreferenceSection("语言与译文", "显示语言、优先译文与繁体显示", Icons.Outlined.Translate) {
-                            ChoiceRow("显示语言", listOf("中文", "日文", "中日", "日中"), listOf("zh", "jp", "zh-jp", "jp-zh").indexOf(value.mode),
-                                defaultSelected = defaults?.let { listOf("zh", "jp", "zh-jp", "jp-zh").indexOf(it.mode) }) { onChange(value.copy(mode = listOf("zh", "jp", "zh-jp", "jp-zh")[it])) }
-                            ChoiceRow("优先译文", listOf("Sakura", "GPT", "有道"), listOf("sakura", "gpt", "youdao").indexOf(value.engines.firstOrNull()),
-                                defaultSelected = defaults?.let { listOf("sakura", "gpt", "youdao").indexOf(it.engines.firstOrNull()) }) { val engine = listOf("sakura", "gpt", "youdao")[it]; onChange(value.copy(engines = if(defaults?.engines?.firstOrNull() == engine) defaults.engines else listOf(engine) + value.engines.filterNot { e -> e == engine })) }
-                            TogglePreference("并列展示译文", "关闭时按优先顺序回退", value.parallel, defaultValue = defaults?.parallel) { onChange(value.copy(parallel = it)) }
-                            TogglePreference("繁体显示", "将简体译文转换为繁体", value.traditional, defaultValue = defaults?.traditional) { onChange(value.copy(traditional = it)) }
+                            PreferenceTarget("language") {
+                                ChoiceRow("显示语言", listOf("中文", "日文", "中日", "日中"), listOf("zh", "jp", "zh-jp", "jp-zh").indexOf(value.mode),
+                                    defaultSelected = defaults?.let { listOf("zh", "jp", "zh-jp", "jp-zh").indexOf(it.mode) }) { onChange(value.copy(mode = listOf("zh", "jp", "zh-jp", "jp-zh")[it])) }
+                            }
+                            PreferenceTarget("translation") {
+                                ChoiceRow("优先译文", listOf("Sakura", "GPT", "有道"), listOf("sakura", "gpt", "youdao").indexOf(value.engines.firstOrNull()),
+                                    defaultSelected = defaults?.let { listOf("sakura", "gpt", "youdao").indexOf(it.engines.firstOrNull()) }) { val engine = listOf("sakura", "gpt", "youdao")[it]; onChange(value.copy(engines = if(defaults?.engines?.firstOrNull() == engine) defaults.engines else listOf(engine) + value.engines.filterNot { e -> e == engine })) }
+                            }
+                            PreferenceTarget("parallel") {
+                                TogglePreference("并列展示译文", "关闭时按优先顺序回退", value.parallel, defaultValue = defaults?.parallel) { onChange(value.copy(parallel = it)) }
+                            }
+                            PreferenceTarget("traditional") {
+                                TogglePreference("繁体显示", "将简体译文转换为繁体", value.traditional, defaultValue = defaults?.traditional) { onChange(value.copy(traditional = it)) }
+                            }
                         }
                         if(!storedValue.nightReading) ReaderPreferenceSection("文字与主题", "普通阅读的字体、间距与配色", Icons.Outlined.TextFields) {
-                            ReaderSlider("字号 ${formatReaderDp(typography.fontSize)} dp", typography.fontSize, ReaderTypographyDp.FONT_SIZE_RANGE,
-                                modifier = Modifier.testTag("reader-font-size"), defaultValue = defaultTypography?.fontSize, livePreviewStep = if(livePreview) .5f else null,
-                                eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(typographyDp = typography.copy(fontSize = it))) }
-                            ReaderFontPreference(value, defaults, onChange)
-                            ChoiceRow("阅读主题", listOf("跟随应用", "纸张", "浅色", "深色", "黑白", "自定义"), ReaderSettings.THEMES.indexOf(value.resolvedTheme),
-                                defaultSelected = defaults?.let { ReaderSettings.THEMES.indexOf(it.resolvedTheme) }) { onChange(value.withTheme(ReaderSettings.THEMES[it])) }
+                            PreferenceTarget("font-size") {
+                                ReaderSlider("字号 ${formatReaderDp(typography.fontSize)} dp", typography.fontSize, ReaderTypographyDp.FONT_SIZE_RANGE,
+                                    modifier = Modifier.testTag("reader-font-size"), defaultValue = defaultTypography?.fontSize, livePreviewStep = if(livePreview) .5f else null,
+                                    eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(typographyDp = typography.copy(fontSize = it))) }
+                            }
+                            PreferenceTarget("font") {
+                                ReaderFontPreference(value, defaults, onChange)
+                            }
+                            PreferenceTarget("reader-theme") {
+                                ChoiceRow("阅读主题", listOf("跟随应用", "纸张", "浅色", "深色", "黑白", "自定义"), ReaderSettings.THEMES.indexOf(value.resolvedTheme),
+                                    defaultSelected = defaults?.let { ReaderSettings.THEMES.indexOf(it.resolvedTheme) }) { onChange(value.withTheme(ReaderSettings.THEMES[it])) }
+                            }
                             if(value.resolvedTheme == "custom") ReaderThemeEditor(value, defaults, onChange)
-                            ReaderSlider("行距 ${formatReaderDp(typography.lineSpacing)} dp", typography.lineSpacing, ReaderTypographyDp.LINE_SPACING_RANGE,
-                                modifier = Modifier.testTag("reader-line-height"), defaultValue = defaultTypography?.lineSpacing, livePreviewStep = if(livePreview) 1f else null,
-                                eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(typographyDp = typography.copy(lineSpacing = it))) }
-                            ReaderSlider("字距 ${formatReaderDp(typography.letterSpacing)} dp", typography.letterSpacing, ReaderTypographyDp.LETTER_SPACING_RANGE,
-                                modifier = Modifier.testTag("reader-letter-spacing"), defaultValue = defaultTypography?.letterSpacing,
-                                eInkStep = .1f, eInkCoarseStep = 1f) { onChange(value.copy(typographyDp = typography.copy(letterSpacing = it))) }
-                            ReaderSlider("段距 ${value.resolvedParagraphSpacing.roundToInt()} dp", value.resolvedParagraphSpacing, ReaderSettings.PARAGRAPH_SPACING_RANGE,
-                                modifier = Modifier.testTag("reader-paragraph-spacing"), defaultValue = defaults?.resolvedParagraphSpacing, livePreviewStep = if(livePreview) 1f else null,
-                                eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(paragraphSpacing = it)) }
+                            PreferenceTarget("line") {
+                                ReaderSlider("行距 ${formatReaderDp(typography.lineSpacing)} dp", typography.lineSpacing, ReaderTypographyDp.LINE_SPACING_RANGE,
+                                    modifier = Modifier.testTag("reader-line-height"), defaultValue = defaultTypography?.lineSpacing, livePreviewStep = if(livePreview) 1f else null,
+                                    eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(typographyDp = typography.copy(lineSpacing = it))) }
+                            }
+                            PreferenceTarget("letter") {
+                                ReaderSlider("字距 ${formatReaderDp(typography.letterSpacing)} dp", typography.letterSpacing, ReaderTypographyDp.LETTER_SPACING_RANGE,
+                                    modifier = Modifier.testTag("reader-letter-spacing"), defaultValue = defaultTypography?.letterSpacing,
+                                    eInkStep = .1f, eInkCoarseStep = 1f) { onChange(value.copy(typographyDp = typography.copy(letterSpacing = it))) }
+                            }
+                            PreferenceTarget("paragraph") {
+                                ReaderSlider("段距 ${value.resolvedParagraphSpacing.roundToInt()} dp", value.resolvedParagraphSpacing, ReaderSettings.PARAGRAPH_SPACING_RANGE,
+                                    modifier = Modifier.testTag("reader-paragraph-spacing"), defaultValue = defaults?.resolvedParagraphSpacing, livePreviewStep = if(livePreview) 1f else null,
+                                    eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(paragraphSpacing = it)) }
+                            }
                         }
-                        key(perBook) { ReaderNightPreferences(storedValue, { editNight() }, onStoredChange) }
+                        PreferenceTarget("night") {
+                            key(perBook) { ReaderNightPreferences(storedValue, { editNight() }, onStoredChange) }
+                        }
                     }
                     1 -> {
                         ReaderPreferenceSection("阅读模式", "选择适合屏幕的阅读方式", Icons.Outlined.AutoStories) {
-                            TogglePreference("电子纸阅读模式", if(perBook == true) "仅影响当前阅读器；与普通模式分别保存阅读配置" else "全应用按屏翻动；与普通模式分别保存阅读配置", value.eInkMode, defaultValue = defaults?.eInkMode) { onStoredChange(storedValue.withEInkMode(it)) }
+                            PreferenceTarget("reader-eink") {
+                                TogglePreference("电子纸阅读模式", if(perBook == true) "仅影响当前阅读器；与普通模式分别保存阅读配置" else "全应用按屏翻动；与普通模式分别保存阅读配置", value.eInkMode, defaultValue = defaults?.eInkMode) { onStoredChange(storedValue.withEInkMode(it)) }
+                            }
                             Text("首次开启继承当前配置，并使用横向分页、不透明工具栏；再次切换恢复该模式的设置。",
                                 Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         ReaderPreferenceSection("正文翻页", "选择分页方式", Icons.Outlined.Swipe) {
-                            ChoiceRow("分页模式", ReaderSettings.PAGINATION_LABELS, ReaderSettings.PAGINATION_MODES.indexOf(value.paginationMode).coerceAtLeast(0),
-                                defaultSelected = defaults?.let { ReaderSettings.PAGINATION_MODES.indexOf(it.paginationMode).coerceAtLeast(0) }) { onChange(value.withPaginationMode(ReaderSettings.PAGINATION_MODES[it])) }
+                            PreferenceTarget("pagination") {
+                                ChoiceRow("分页模式", ReaderSettings.PAGINATION_LABELS, ReaderSettings.PAGINATION_MODES.indexOf(value.paginationMode).coerceAtLeast(0),
+                                    defaultSelected = defaults?.let { ReaderSettings.PAGINATION_MODES.indexOf(it.paginationMode).coerceAtLeast(0) }) { onChange(value.withPaginationMode(ReaderSettings.PAGINATION_MODES[it])) }
+                            }
                             ReaderPagingModeOptions(value, defaults, readingWidth, onChange)
                         }
                         ReaderPreferenceSection("通用翻页设置", "适用于三种分页方式", Icons.Outlined.TouchApp) {
-                            TogglePreference("点击区域翻页", if(value.tapPageTurn) "在正文覆盖层调整区域大小，分别设置单击和双击动作" else "开启后可配置区域大小，以及翻页、目录和工具栏等点击动作",
-                                value.tapPageTurn, defaultValue = defaults?.tapPageTurn) { onChange(value.copy(tapPageTurn = it)) }
+                            PreferenceTarget("tap") {
+                                TogglePreference("点击区域翻页", if(value.tapPageTurn) "在正文覆盖层调整区域大小，分别设置单击和双击动作" else "开启后可配置区域大小，以及翻页、目录和工具栏等点击动作",
+                                    value.tapPageTurn, defaultValue = defaults?.tapPageTurn) { onChange(value.copy(tapPageTurn = it)) }
+                            }
                             if(value.tapPageTurn) {
                                 val eInk = LocalEInkMode.current
-                                TogglePreference("点击翻页高亮", "点击翻页时短暂显示所点区域",
-                                    value.tapPageTurnFeedbackEnabled(value.eInkMode || eInk),
-                                    defaultValue = defaults?.let { it.tapPageTurnFeedbackEnabled(it.eInkMode || eInk) }) {
-                                    onChange(value.copy(tapPageTurnFeedback = it))
+                                PreferenceTarget("tap-highlight") {
+                                    TogglePreference("点击翻页高亮", "点击翻页时短暂显示所点区域",
+                                        value.tapPageTurnFeedbackEnabled(value.eInkMode || eInk),
+                                        defaultValue = defaults?.let { it.tapPageTurnFeedbackEnabled(it.eInkMode || eInk) }) {
+                                        onChange(value.copy(tapPageTurnFeedback = it))
+                                    }
                                 }
                                 val currentMap = value.resolvedTapZoneMap
                                 AppTextButton(onClick = { if(onEditTapZones != null) onEditTapZones() else previewZones = true },
@@ -196,99 +271,149 @@ import kotlin.math.roundToInt
                                 if(onShowTapTutorial != null) AppTextButton(onClick = onShowTapTutorial,
                                     modifier = Modifier.padding(horizontal = 12.dp)) { Text("查看点击分区教程") }
                             }
-                            TogglePreference("显示翻页按钮", if(value.staticPagination) "显示上一页、下一页按钮" else "显示上一屏、下一屏，每次移动约一屏正文", value.showPageButtons, defaultValue = defaults?.showPageButtons) { onChange(value.copy(showPageButtons = it)) }
-                            TogglePreference("列表与面板翻屏按钮", "电子纸模式下显示目录、设置等面板的上一屏／下一屏；关闭后仍可滑动翻屏", value.showEInkScreenButtons, defaultValue = defaults?.showEInkScreenButtons) { onChange(value.copy(showEInkScreenButtons = it)) }
-                            TogglePreference("音量键翻页", "音量键控制阅读位置", value.volumeKeys, defaultValue = defaults?.volumeKeys) { onChange(value.copy(volumeKeys = it)) }
+                            PreferenceTarget("page-buttons") {
+                                TogglePreference("显示翻页按钮", if(value.staticPagination) "显示上一页、下一页按钮" else "显示上一屏、下一屏，每次移动约一屏正文", value.showPageButtons, defaultValue = defaults?.showPageButtons) { onChange(value.copy(showPageButtons = it)) }
+                            }
+                            PreferenceTarget("reader-paging-buttons") {
+                                TogglePreference("列表与面板翻屏按钮", "电子纸模式下显示目录、设置等面板的上一屏／下一屏；关闭后仍可滑动翻屏", value.showEInkScreenButtons, defaultValue = defaults?.showEInkScreenButtons) { onChange(value.copy(showEInkScreenButtons = it)) }
+                            }
+                            PreferenceTarget("volume") {
+                                TogglePreference("音量键翻页", "音量键控制阅读位置", value.volumeKeys, defaultValue = defaults?.volumeKeys) { onChange(value.copy(volumeKeys = it)) }
+                            }
                         }
                     }
                     2 -> {
                         ReaderPreferenceSection("屏幕", "阅读方向与屏幕常亮", Icons.Outlined.ScreenRotation) {
-                            ChoiceRow("阅读方向", listOf("跟随系统", "竖屏", "横屏"), ReaderSettings.ORIENTATIONS.indexOf(value.resolvedOrientation),
-                                defaultSelected = defaults?.let { ReaderSettings.ORIENTATIONS.indexOf(it.resolvedOrientation) }) { onChange(value.copy(orientation = ReaderSettings.ORIENTATIONS[it])) }
+                            PreferenceTarget("orientation") {
+                                ChoiceRow("阅读方向", listOf("跟随系统", "竖屏", "横屏"), ReaderSettings.ORIENTATIONS.indexOf(value.resolvedOrientation),
+                                    defaultSelected = defaults?.let { ReaderSettings.ORIENTATIONS.indexOf(it.resolvedOrientation) }) { onChange(value.copy(orientation = ReaderSettings.ORIENTATIONS[it])) }
+                            }
                             Text("仅在阅读器中锁定方向，退出阅读后恢复跟随系统。", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall)
-                            TogglePreference("屏幕常亮", "仅在阅读器中生效", value.keepScreenOn, defaultValue = defaults?.keepScreenOn) { onChange(value.copy(keepScreenOn = it)) }
+                            PreferenceTarget("awake") {
+                                TogglePreference("屏幕常亮", "仅在阅读器中生效", value.keepScreenOn, defaultValue = defaults?.keepScreenOn) { onChange(value.copy(keepScreenOn = it)) }
+                            }
                         }
-                        key(perBook) { ReaderBrightnessPreferences(storedValue, onStoredChange) }
+                        PreferenceTarget("brightness") {
+                            key(perBook) { ReaderBrightnessPreferences(storedValue, onStoredChange) }
+                        }
                         ReaderPreferenceSection("目录", "宽屏目录与 EPUB 目录显示", Icons.AutoMirrored.Outlined.List) {
-                            TogglePreference("宽屏显示目录", "平板和横屏时在正文旁显示目录，可随时收起", value.showWideToc,
-                                defaultValue = defaults?.showWideToc) { onChange(value.copy(showWideToc = it)) }
-                            if(epubTocIncludeUnlisted != null) TogglePreference("显示原书目录之外的条目",
-                                "仅对本书生效。额外条目可能是插图或正文续页。", epubTocIncludeUnlisted, onChange = onEpubTocIncludeUnlisted)
-                            if(epubTocByReadingOrder != null) TogglePreference("按实际阅读顺序排序",
-                                "仅对本书生效。关闭时按原书目录顺序显示。", epubTocByReadingOrder, onChange = onEpubTocByReadingOrder)
+                            PreferenceTarget("toc") {
+                                TogglePreference("宽屏显示目录", "平板和横屏时在正文旁显示目录，可随时收起", value.showWideToc,
+                                    defaultValue = defaults?.showWideToc) { onChange(value.copy(showWideToc = it)) }
+                            }
+                            PreferenceTarget("unlisted") {
+                                if(epubTocIncludeUnlisted != null) TogglePreference("显示原书目录之外的条目",
+                                    "仅对本书生效。额外条目可能是插图或正文续页。", epubTocIncludeUnlisted, onChange = onEpubTocIncludeUnlisted)
+                            }
+                            PreferenceTarget("reading-order") {
+                                if(epubTocByReadingOrder != null) TogglePreference("按实际阅读顺序排序",
+                                    "仅对本书生效。关闭时按原书目录顺序显示。", epubTocByReadingOrder, onChange = onEpubTocByReadingOrder)
+                            }
                         }
                         ReaderPreferenceSection("工具栏", "顶底栏信息、进度与透明度", Icons.Outlined.Tune) {
-                            for(top in listOf(true, false)) {
-                                val edge = if(top) "顶" else "底"
-                                val enabled = if(top) value.showTopReadingStatusBar else value.showReadingStatusBar
-                                TogglePreference("${edge}部阅读信息", "", enabled, defaultValue = defaults?.let { if(top) it.showTopReadingStatusBar else it.showReadingStatusBar }) {
-                                    onChange(if(top) value.copy(showTopReadingStatusBar = it) else value.copy(showReadingStatusBar = it))
-                                }
-                                if(enabled) {
-                                    val items = if(top) value.resolvedTopReadingStatusItems else value.resolvedReadingStatusItems
-                                    ReaderPreferenceGroup("${edge}栏内容与顺序", items.joinToString(" · ") { cc.novelia.app.data.model.ReaderStatusItems.labels.getValue(it) }.ifEmpty { "无" },
-                                        expandedBar == edge, { expandedBar = if(expandedBar == edge) "" else edge }) {
-                                        ReaderStatusBarPreferences(value, top, defaults) { onChange(if(top) value.copy(topReadingStatusItems = it) else value.copy(readingStatusItems = it)) }
+                            PreferenceTarget("bars") {
+                                for(top in listOf(true, false)) {
+                                    val edge = if(top) "顶" else "底"
+                                    val enabled = if(top) value.showTopReadingStatusBar else value.showReadingStatusBar
+                                    TogglePreference("${edge}部阅读信息", "", enabled, defaultValue = defaults?.let { if(top) it.showTopReadingStatusBar else it.showReadingStatusBar }) {
+                                        onChange(if(top) value.copy(showTopReadingStatusBar = it) else value.copy(showReadingStatusBar = it))
+                                    }
+                                    if(enabled) {
+                                        val items = if(top) value.resolvedTopReadingStatusItems else value.resolvedReadingStatusItems
+                                        ReaderPreferenceGroup("${edge}栏内容与顺序", items.joinToString(" · ") { cc.novelia.app.data.model.ReaderStatusItems.labels.getValue(it) }.ifEmpty { "无" },
+                                            expandedBar == edge, { expandedBar = if(expandedBar == edge) "" else edge }) {
+                                            ReaderStatusBarPreferences(value, top, defaults) { onChange(if(top) value.copy(topReadingStatusItems = it) else value.copy(readingStatusItems = it)) }
+                                        }
                                     }
                                 }
                             }
-                            TogglePreference("阅读时隐藏状态栏", "隐藏顶部时间、电量和 Wi-Fi 等图标；从顶部下滑可临时显示，退出阅读后恢复", value.hideStatusBar, defaultValue = defaults?.hideStatusBar) { onChange(value.copy(hideStatusBar = it)) }
-                            TogglePreference("阅读进度条", "展开工具栏时显示，可快速跳转本章位置", value.showProgressBar, defaultValue = defaults?.showProgressBar) { onChange(value.copy(showProgressBar = it)) }
-                            if(storedValue.nightReading) AppTextButton(onClick = { editNight(1) }, modifier = Modifier.padding(horizontal = 12.dp)) {
-                                Text("在夜间预设中调整工具栏外观")
+                            PreferenceTarget("reader-status") {
+                                TogglePreference("阅读时隐藏状态栏", "隐藏顶部时间、电量和 Wi-Fi 等图标；从顶部下滑可临时显示，退出阅读后恢复", value.hideStatusBar, defaultValue = defaults?.hideStatusBar) { onChange(value.copy(hideStatusBar = it)) }
                             }
-                            else {
-                            ReaderSlider("工具栏透明度 ${(value.resolvedToolbarTransparency * 100).roundToInt()}%", value.resolvedToolbarTransparency, 0f..1f,
-                                modifier = Modifier.testTag("reader-toolbar-transparency"), defaultValue = defaults?.resolvedToolbarTransparency) { onChange(value.copy(toolbarTransparency = it)) }
-                            Text("0% 为不透明，100% 为背景完全透明；文字和图标保持清晰。工具栏覆盖正文，显示或收起不会改变排版。",
-                                Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            PreferenceTarget("progress") {
+                                TogglePreference("阅读进度条", "展开工具栏时显示，可快速跳转本章位置", value.showProgressBar, defaultValue = defaults?.showProgressBar) { onChange(value.copy(showProgressBar = it)) }
+                            }
+                            PreferenceTarget("toolbar") {
+                                if(storedValue.nightReading) AppTextButton(onClick = { editNight(1) }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                    Text("在夜间预设中调整工具栏外观")
+                                }
+                                else {
+                                ReaderSlider("工具栏透明度 ${(value.resolvedToolbarTransparency * 100).roundToInt()}%", value.resolvedToolbarTransparency, 0f..1f,
+                                    modifier = Modifier.testTag("reader-toolbar-transparency"), defaultValue = defaults?.resolvedToolbarTransparency) { onChange(value.copy(toolbarTransparency = it)) }
+                                Text("0% 为不透明，100% 为背景完全透明；文字和图标保持清晰。工具栏覆盖正文，显示或收起不会改变排版。",
+                                    Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
                     else -> {
                         var expanded by state.expandedGroup
                         ReaderPreferenceGroup("EPUB 附加显示", "假名注音、脚注弹窗与原书强调样式", expanded == "epub", { expanded = if (expanded == "epub") "" else "epub" }) {
-                            TogglePreference("显示假名注音", "在汉字上方显示原书提供的读音", value.showEpubRuby, defaultValue = defaults?.showEpubRuby) { onChange(value.copy(showEpubRuby = it)) }
-                            TogglePreference("点击脚注弹窗", "点击脚注引用查看说明；关闭后仍保留脚注文字", value.epubFootnotePopup, defaultValue = defaults?.epubFootnotePopup) { onChange(value.copy(epubFootnotePopup = it)) }
-                            TogglePreference("显示原书强调样式", "保留加粗、斜体、下划线和删除线", value.showEpubStyles, defaultValue = defaults?.showEpubStyles) { onChange(value.copy(showEpubStyles = it)) }
+                            PreferenceTarget("ruby") {
+                                TogglePreference("显示假名注音", "在汉字上方显示原书提供的读音", value.showEpubRuby, defaultValue = defaults?.showEpubRuby) { onChange(value.copy(showEpubRuby = it)) }
+                            }
+                            PreferenceTarget("note") {
+                                TogglePreference("点击脚注弹窗", "点击脚注引用查看说明；关闭后仍保留脚注文字", value.epubFootnotePopup, defaultValue = defaults?.epubFootnotePopup) { onChange(value.copy(epubFootnotePopup = it)) }
+                            }
+                            PreferenceTarget("styles") {
+                                TogglePreference("显示原书强调样式", "保留加粗、斜体、下划线和删除线", value.showEpubStyles, defaultValue = defaults?.showEpubStyles) { onChange(value.copy(showEpubStyles = it)) }
+                            }
                         }
-                        if(onTextReplacements != null) Surface(onClick = onTextReplacements,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                            shape = appRoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Icon(Icons.Outlined.FindReplace, null)
-                                Column(Modifier.weight(1f)) {
-                                    Text("本书文字替换 · ${value.textReplacements.size} 条", style = MaterialTheme.typography.titleSmall)
-                                    Text("调整本书中的词句显示", style = MaterialTheme.typography.bodySmall)
+                        PreferenceTarget("replace") {
+                            if(onTextReplacements != null) Surface(onClick = onTextReplacements,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                shape = appRoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Icon(Icons.Outlined.FindReplace, null)
+                                    Column(Modifier.weight(1f)) {
+                                        Text("本书文字替换 · ${value.textReplacements.size} 条", style = MaterialTheme.typography.titleSmall)
+                                        Text("调整本书中的词句显示", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Icon(Icons.Outlined.ChevronRight, null)
                                 }
-                                Icon(Icons.Outlined.ChevronRight, null)
                             }
                         }
                         ReaderPreferenceGroup("离线预读", "提前缓存后续章节与网络限制", expanded == "offline", { expanded = if(expanded == "offline") "" else "offline" }) {
-                            ChoiceRow("自动预读后续章节", listOf("关闭", "1 章", "3 章", "5 章"), listOf(0, 1, 3, 5).indexOf(value.prefetchChapters).coerceAtLeast(0),
-                                defaultSelected = defaults?.let { listOf(0, 1, 3, 5).indexOf(it.prefetchChapters) }) { onChange(value.copy(prefetchChapters = listOf(0, 1, 3, 5)[it])) }
-                            if(value.prefetchChapters > 0) TogglePreference("仅 Wi-Fi 自动预读", "退出阅读或清理缓存时停止预读", value.prefetchWifiOnly, defaultValue = defaults?.prefetchWifiOnly) { onChange(value.copy(prefetchWifiOnly = it)) }
+                            PreferenceTarget("prefetch") {
+                                ChoiceRow("自动预读后续章节", listOf("关闭", "1 章", "3 章", "5 章"), listOf(0, 1, 3, 5).indexOf(value.prefetchChapters).coerceAtLeast(0),
+                                    defaultSelected = defaults?.let { listOf(0, 1, 3, 5).indexOf(it.prefetchChapters) }) { onChange(value.copy(prefetchChapters = listOf(0, 1, 3, 5)[it])) }
+                            }
+                            PreferenceTarget("prefetch-wifi") {
+                                if(value.prefetchChapters > 0) TogglePreference("仅 Wi-Fi 自动预读", "退出阅读或清理缓存时停止预读", value.prefetchWifiOnly, defaultValue = defaults?.prefetchWifiOnly) { onChange(value.copy(prefetchWifiOnly = it)) }
+                            }
                         }
                         ReaderPreferenceGroup("进阶排版", "内容宽度、缩进与双语样式", expanded == "layout", { expanded = if(expanded == "layout") "" else "layout" }) {
-                            ReaderSlider("内容宽度 ${value.width.toInt()} dp", value.width, 300f..900f, defaultValue = defaults?.width,
-                                eInkStep = 20f, eInkCoarseStep = 100f) { onChange(value.copy(width = it)) }
-                            ReaderSlider("左右页边距 ${value.resolvedHorizontalMargin.toInt()} dp", value.resolvedHorizontalMargin, 0f..64f,
-                                modifier = Modifier.testTag("reader-horizontal-margin"), defaultValue = defaults?.resolvedHorizontalMargin,
-                                eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(horizontalMargin = it)) }
-                            ReaderSlider("上下页边距 ${value.resolvedVerticalMargin.toInt()} dp", value.resolvedVerticalMargin, 0f..64f,
-                                modifier = Modifier.testTag("reader-vertical-margin"), defaultValue = defaults?.resolvedVerticalMargin,
-                                eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(verticalMargin = it)) }
-                            if(storedValue.nightReading) AppTextButton(onClick = { editNight(2) }, modifier = Modifier.padding(horizontal = 12.dp)) {
-                                Text("在夜间预设中调整字体与文字外观")
+                            PreferenceTarget("width") {
+                                ReaderSlider("内容宽度 ${value.width.toInt()} dp", value.width, 300f..900f, defaultValue = defaults?.width,
+                                    eInkStep = 20f, eInkCoarseStep = 100f) { onChange(value.copy(width = it)) }
                             }
-                            else {
-                                ReaderSlider("辅文本不透明度 ${(value.secondaryAlpha * 100).toInt()}%", value.secondaryAlpha, .45f..1f, defaultValue = defaults?.secondaryAlpha) { onChange(value.copy(secondaryAlpha = it)) }
+                            PreferenceTarget("margin-x") {
+                                ReaderSlider("左右页边距 ${value.resolvedHorizontalMargin.toInt()} dp", value.resolvedHorizontalMargin, 0f..64f,
+                                    modifier = Modifier.testTag("reader-horizontal-margin"), defaultValue = defaults?.resolvedHorizontalMargin,
+                                    eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(horizontalMargin = it)) }
                             }
-                            ReaderIndentPreference(value.resolvedIndentSize, defaults?.resolvedIndentSize ?: 2) {
-                                onChange(value.copy(indent = it > 0, indentSize = it))
+                            PreferenceTarget("margin-y") {
+                                ReaderSlider("上下页边距 ${value.resolvedVerticalMargin.toInt()} dp", value.resolvedVerticalMargin, 0f..64f,
+                                    modifier = Modifier.testTag("reader-vertical-margin"), defaultValue = defaults?.resolvedVerticalMargin,
+                                    eInkStep = 1f, eInkCoarseStep = 10f) { onChange(value.copy(verticalMargin = it)) }
                             }
-                            TogglePreference("辅文本下划线", "用于双语对照", value.underline, defaultValue = defaults?.underline) { onChange(value.copy(underline = it)) }
+                            PreferenceTarget("alpha") {
+                                if(storedValue.nightReading) AppTextButton(onClick = { editNight(2) }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                    Text("在夜间预设中调整字体与文字外观")
+                                }
+                                else {
+                                    ReaderSlider("辅文本不透明度 ${(value.secondaryAlpha * 100).toInt()}%", value.secondaryAlpha, .45f..1f, defaultValue = defaults?.secondaryAlpha) { onChange(value.copy(secondaryAlpha = it)) }
+                                }
+                            }
+                            PreferenceTarget("indent") {
+                                ReaderIndentPreference(value.resolvedIndentSize, defaults?.resolvedIndentSize ?: 2) {
+                                    onChange(value.copy(indent = it > 0, indentSize = it))
+                                }
+                            }
+                            PreferenceTarget("underline") {
+                                TogglePreference("辅文本下划线", "用于双语对照", value.underline, defaultValue = defaults?.underline) { onChange(value.copy(underline = it)) }
+                            }
                         }
                         var speechTop by remember { mutableStateOf<Int?>(null) }
                         val speechAnchor = if(state.locateSpeech) Modifier.onGloballyPositioned {
@@ -303,20 +428,31 @@ import kotlin.math.roundToInt
                         }
                         ReaderPreferenceGroup("朗读", "语速、语言、定时停止与连续听书", expanded == "speech",
                             { expanded = if(expanded == "speech") "" else "speech" }, modifier = speechAnchor) {
-                            ChoiceRow("朗读语言", listOf("随显示模式", "中文", "日文"), listOf("auto", "zh", "jp").indexOf(value.speechLanguage),
-                                defaultSelected = defaults?.let { listOf("auto", "zh", "jp").indexOf(it.speechLanguage) }) { onChange(value.copy(speechLanguage = listOf("auto", "zh", "jp")[it])) }
-                            TogglePreference("连续听书", "本章结束后自动进入下一章，定时停止不会重新计时", value.speechContinueChapters, defaultValue = defaults?.speechContinueChapters) { onChange(value.copy(speechContinueChapters = it)) }
-                            if(value.speechContinueChapters) TogglePreference("允许联网续章", "优先读取本地和缓存；关闭后遇到未缓存章节暂停", value.speechNetworkContinuation, defaultValue = defaults?.speechNetworkContinuation) { onChange(value.copy(speechNetworkContinuation = it)) }
-                            ReaderSlider("朗读速度 ${"%.1f".format(value.speechRate)}×", value.speechRate, .5f..2f, defaultValue = defaults?.speechRate) { onChange(value.copy(speechRate = it)) }
-                            ChoiceRow("朗读定时停止", ReaderSettings.SPEECH_TIMER_OPTIONS.map { ReaderSettings.speechTimerLabel(it) }, ReaderSettings.SPEECH_TIMER_OPTIONS.indexOf(value.resolvedSpeechMinutes),
-                                defaultSelected = defaults?.let { ReaderSettings.SPEECH_TIMER_OPTIONS.indexOf(it.resolvedSpeechMinutes) }) { onChange(value.copy(speechMinutes = ReaderSettings.SPEECH_TIMER_OPTIONS[it])) }
+                            PreferenceTarget("speech-language") {
+                                ChoiceRow("朗读语言", listOf("随显示模式", "中文", "日文"), listOf("auto", "zh", "jp").indexOf(value.speechLanguage),
+                                    defaultSelected = defaults?.let { listOf("auto", "zh", "jp").indexOf(it.speechLanguage) }) { onChange(value.copy(speechLanguage = listOf("auto", "zh", "jp")[it])) }
+                            }
+                            PreferenceTarget("continue") {
+                                TogglePreference("连续听书", "本章结束后自动进入下一章，定时停止不会重新计时", value.speechContinueChapters, defaultValue = defaults?.speechContinueChapters) { onChange(value.copy(speechContinueChapters = it)) }
+                            }
+                            PreferenceTarget("speech-net") {
+                                if(value.speechContinueChapters) TogglePreference("允许联网续章", "优先读取本地和缓存；关闭后遇到未缓存章节暂停", value.speechNetworkContinuation, defaultValue = defaults?.speechNetworkContinuation) { onChange(value.copy(speechNetworkContinuation = it)) }
+                            }
+                            PreferenceTarget("speed") {
+                                ReaderSlider("朗读速度 ${"%.1f".format(value.speechRate)}×", value.speechRate, .5f..2f, defaultValue = defaults?.speechRate) { onChange(value.copy(speechRate = it)) }
+                            }
+                            PreferenceTarget("sleep") {
+                                ChoiceRow("朗读定时停止", ReaderSettings.SPEECH_TIMER_OPTIONS.map { ReaderSettings.speechTimerLabel(it) }, ReaderSettings.SPEECH_TIMER_OPTIONS.indexOf(value.resolvedSpeechMinutes),
+                                    defaultSelected = defaults?.let { ReaderSettings.SPEECH_TIMER_OPTIONS.indexOf(it.resolvedSpeechMinutes) }) { onChange(value.copy(speechMinutes = ReaderSettings.SPEECH_TIMER_OPTIONS[it])) }
+                            }
                         }
                     }
                 }
             }
-        }
+        } }
     }
 }
+
 @Composable private fun ReaderPagingModeOptions(
     value: ReaderSettings, defaults: ReaderSettings?, readingWidth: Dp, onChange: (ReaderSettings) -> Unit,
 ) {
@@ -333,51 +469,67 @@ import kotlin.math.roundToInt
             Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if(value.staticPagination) {
             val hint = if(value.rightToLeftPageTurn) "向右滑动下一页，向左滑动上一页" else "向左滑动下一页，向右滑动上一页"
-            TogglePreference("左右翻页", hint, value.horizontalPageTurn, defaultValue = defaults?.horizontalPageTurn) { onChange(value.copy(horizontalPageTurn = it)) }
+            PreferenceTarget("horizontal") {
+                TogglePreference("左右翻页", hint, value.horizontalPageTurn, defaultValue = defaults?.horizontalPageTurn) { onChange(value.copy(horizontalPageTurn = it)) }
+            }
         }
         if(value.staticPagination) {
-            ChoiceRow("翻页方向", ReaderSettings.PAGE_DIRECTION_LABELS, if(value.rightToLeftPageTurn) 1 else 0,
-                defaultSelected = defaults?.let {
-                    val rightToLeft = if(value.rowPagination) it.rowRightToLeft else it.horizontalRightToLeft
-                    if(rightToLeft) 1 else 0
-                }) { index ->
-                val rightToLeft = index == 1
-                onChange(if(value.rowPagination) value.copy(rowRightToLeft = rightToLeft)
-                    else value.copy(horizontalRightToLeft = rightToLeft))
+            PreferenceTarget("direction") {
+                ChoiceRow("翻页方向", ReaderSettings.PAGE_DIRECTION_LABELS, if(value.rightToLeftPageTurn) 1 else 0,
+                    defaultSelected = defaults?.let {
+                        val rightToLeft = if(value.rowPagination) it.rowRightToLeft else it.horizontalRightToLeft
+                        if(rightToLeft) 1 else 0
+                    }) { index ->
+                    val rightToLeft = index == 1
+                    onChange(if(value.rowPagination) value.copy(rowRightToLeft = rightToLeft)
+                        else value.copy(horizontalRightToLeft = rightToLeft))
+                }
             }
         }
         if(value.paginationMode == "auto") {
-            Box(Modifier.testTag("reader-dual-page-toggle")) {
-                TogglePreference("宽屏双页", "当前阅读区宽度 ${readingWidth.value.toInt()} dp。达到最小宽度时并排显示两页，每次翻过两页。",
-                    value.horizontalDualPage, defaultValue = defaults?.horizontalDualPage) { onChange(value.copy(horizontalDualPage = it)) }
+            PreferenceTarget("dual") {
+                Box(Modifier.testTag("reader-dual-page-toggle")) {
+                    TogglePreference("宽屏双页", "当前阅读区宽度 ${readingWidth.value.toInt()} dp。达到最小宽度时并排显示两页，每次翻过两页。",
+                        value.horizontalDualPage, defaultValue = defaults?.horizontalDualPage) { onChange(value.copy(horizontalDualPage = it)) }
+                }
             }
             if(value.horizontalDualPage) {
-                val range = ReaderSettings.DUAL_PAGE_MIN_WIDTH_RANGE
-                val minWidth = value.resolvedDualPageMinWidthDp
-                var draftWidth by remember(minWidth) { mutableIntStateOf(minWidth) }
-                ReaderSlider("双页最小宽度 $draftWidth dp", minWidth.toFloat(),
-                    range.first.toFloat()..range.last.toFloat(), modifier = Modifier.testTag("reader-dual-page-min-width"),
-                    defaultValue = (defaults?.resolvedDualPageMinWidthDp ?: ReaderSettings.DEFAULT_DUAL_PAGE_MIN_WIDTH_DP).toFloat(),
-                    onPreview = { draftWidth = it.roundToInt() }, eInkStep = 1f, eInkCoarseStep = 50f) {
-                    draftWidth = it.roundToInt()
-                    onChange(value.copy(dualPageMinWidthDp = draftWidth))
+                PreferenceTarget("dual-width") {
+                    val range = ReaderSettings.DUAL_PAGE_MIN_WIDTH_RANGE
+                    val minWidth = value.resolvedDualPageMinWidthDp
+                    var draftWidth by remember(minWidth) { mutableIntStateOf(minWidth) }
+                    ReaderSlider("双页最小宽度 $draftWidth dp", minWidth.toFloat(),
+                        range.first.toFloat()..range.last.toFloat(), modifier = Modifier.testTag("reader-dual-page-min-width"),
+                        defaultValue = (defaults?.resolvedDualPageMinWidthDp ?: ReaderSettings.DEFAULT_DUAL_PAGE_MIN_WIDTH_DP).toFloat(),
+                        onPreview = { draftWidth = it.roundToInt() }, eInkStep = 1f, eInkCoarseStep = 50f) {
+                        draftWidth = it.roundToInt()
+                        onChange(value.copy(dualPageMinWidthDp = draftWidth))
+                    }
                 }
             }
         }
         if(value.rowPagination) {
-            TogglePreference("显示底部不完整行", "开启时保持连续滚动的观感；关闭后静止与横向翻页只显示底部完整行，可能留有空白。上下滚动中始终显示局部行。",
-                value.rowShowPartialLines, defaultValue = defaults?.rowShowPartialLines) { onChange(value.copy(rowShowPartialLines = it)) }
+            PreferenceTarget("partial") {
+                TogglePreference("显示底部不完整行", "开启时保持连续滚动的观感；关闭后静止与横向翻页只显示底部完整行，可能留有空白。上下滚动中始终显示局部行。",
+                    value.rowShowPartialLines, defaultValue = defaults?.rowShowPartialLines) { onChange(value.copy(rowShowPartialLines = it)) }
+            }
         }
-        if(!value.staticPagination) TogglePreference("跨章连续阅读", "接近章末时自动加载下一章，向下滚动即可接着读",
-            value.continuousChapters, defaultValue = defaults?.continuousChapters) { onChange(value.copy(continuousChapters = it)) }
+        PreferenceTarget("continuous") {
+            if(!value.staticPagination) TogglePreference("跨章连续阅读", "接近章末时自动加载下一章，向下滚动即可接着读",
+                value.continuousChapters, defaultValue = defaults?.continuousChapters) { onChange(value.copy(continuousChapters = it)) }
+        }
         if((!value.staticPagination && !value.continuousChapters) || value.rowPagination) {
-            TogglePreference("上拉加载下一章", "读到章末后继续上拉，松手进入下一章；关闭后可使用章末按钮或工具栏切章",
-                value.pullToNextChapter, defaultValue = defaults?.pullToNextChapter) { onChange(value.copy(pullToNextChapter = it)) }
+            PreferenceTarget("pull") {
+                TogglePreference("上拉加载下一章", "读到章末后继续上拉，松手进入下一章；关闭后可使用章末按钮或工具栏切章",
+                    value.pullToNextChapter, defaultValue = defaults?.pullToNextChapter) { onChange(value.copy(pullToNextChapter = it)) }
+            }
         }
         if(!value.staticPagination || value.rowPagination) {
             val hint = if(!value.staticPagination && value.continuousChapters) "在末章显示下一分卷或返回目录的按钮"
                 else "在章末显示下一章、下一分卷或返回目录的按钮"
-            TogglePreference("章节末尾按钮", hint, value.showScrollPageButtons, defaultValue = defaults?.showScrollPageButtons) { onChange(value.copy(showScrollPageButtons = it)) }
+            PreferenceTarget("buttons") {
+                TogglePreference("章节末尾按钮", hint, value.showScrollPageButtons, defaultValue = defaults?.showScrollPageButtons) { onChange(value.copy(showScrollPageButtons = it)) }
+            }
         }
     }
 }
@@ -404,7 +556,7 @@ import kotlin.math.roundToInt
 
 @Composable private fun ReaderPreferenceGroup(title: String, summary: String, expanded: Boolean, onToggle: () -> Unit,
     modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val reduced = appReducedMotion()
+    val reduced = appReducedMotion() || LocalPreferenceSearch.current?.target != null
     Surface(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), shape = appRoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))) {

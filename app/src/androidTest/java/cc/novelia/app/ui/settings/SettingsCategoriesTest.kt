@@ -27,6 +27,38 @@ import org.junit.Assert.*
 class SettingsCategoriesTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun searchLocatesAnApplicationSettingWithoutTogglingIt() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
+        runBlocking { app.initialization.await() }
+        val before = app.store.state.value.reducedMotion
+        compose.setContent { NoveliaTheme("light") {
+            SettingsScreen(AppController(app, rememberNavController(), rememberCoroutineScope(), remember { SnackbarHostState() }))
+        } }
+        compose.onNodeWithContentDescription("搜索设置").performClick()
+        compose.onNodeWithTag("settings-query").performTextInput("动画")
+        compose.onNodeWithTag("setting-result-motion").performClick()
+        compose.onNodeWithTag("settings-page-APPEARANCE").assertIsDisplayed()
+        compose.onNodeWithText("减少动态效果").assertIsDisplayed()
+        assertEquals(before, app.store.state.value.reducedMotion)
+    }
+
+    @Test fun searchOpensTheExpandedSpeechControlAndCanFindAnotherPreference() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
+        runBlocking { app.initialization.await() }
+        compose.setContent { NoveliaTheme("light") {
+            SettingsScreen(AppController(app, rememberNavController(), rememberCoroutineScope(), remember { SnackbarHostState() }))
+        } }
+        compose.onNodeWithContentDescription("搜索设置").performClick()
+        compose.onNodeWithTag("settings-query").performTextInput("语速")
+        compose.onNodeWithTag("setting-result-speed").performClick()
+        compose.onNodeWithText("正在修改默认设置").assertIsDisplayed()
+        compose.onNodeWithText("朗读速度", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("搜索阅读偏好").performClick()
+        compose.onNodeWithTag("settings-query").performTextInput("音量")
+        compose.onNodeWithTag("setting-result-volume").performClick()
+        compose.onNodeWithText("音量键翻页").assertIsDisplayed()
+    }
+
     @Test fun cancelledKeywordImportCanShowAllFilesOrDismissTheHint() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
         runBlocking { app.initialization.await() }

@@ -26,7 +26,7 @@ import cc.novelia.app.ui.components.base.syncTime
 import cc.novelia.app.ui.navigation.AppController
 
 /** “我的”、设置分类和旧的网络深链共用同一页面。 */
-@Composable fun NetworkSyncScreen(c: AppController, onBack: () -> Unit = c::back) {
+@Composable fun NetworkSyncScreen(c: AppController, searchTarget: String? = null, onBack: () -> Unit = c::back) {
     val state by c.store.state.collectAsStateWithLifecycle()
     val profile by c.session.profile.collectAsStateWithLifecycle()
     val account = profile?.username
@@ -41,7 +41,7 @@ import cc.novelia.app.ui.navigation.AppController
     val webDavConfig by c.app.webDavConfig.config.collectAsStateWithLifecycle()
     val webDavStatus by c.app.webDav.status.collectAsStateWithLifecycle()
     ProfileDetailScreen("网络与同步", onBack) { padding ->
-        ProfileDetailList(Modifier.padding(padding).testTag("network-sync-list")) {
+        SearchableSettingsList(Modifier.padding(padding).testTag("network-sync-list"), searchTarget) {
             item(key = "account-status") {
                 ProfileDetailCard(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -102,18 +102,20 @@ import cc.novelia.app.ui.navigation.AppController
             item(key = "app-updates") { ProfileToggle("启动时检查应用更新", "关闭后仍可在帮助与关于中手动检查", state.autoCheckAppUpdates) { value -> c.store.update { it.copy(autoCheckAppUpdates = value) } } }
             if(account != null && pending.isNotEmpty()) {
                 item { ProfileSectionTitle("待同步操作 · ${pending.size}") }
-                items(pending, key = { "pending-${it.id}" }) { action ->
-                    val book = state.books.firstOrNull { it.book.ref.key == pendingBookKey(action) }
-                    val operation = when { action.path.startsWith("user/read-history/") -> if(action.method == "DELETE") "删除阅读历史" else "阅读进度"; action.method == "DELETE" -> "移除云端收藏"; else -> "保存云端收藏" }
-                    ProfileDetailCard(Modifier.testTag("pending-sync-${action.id}")) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(book?.book?.title ?: "作品操作", style = MaterialTheme.typography.titleMedium)
-                            Text(operation, style = MaterialTheme.typography.labelLarge)
-                            Text(if (action.id in inFlight) "正在同步…" else status.failures[action.id] ?: if(state.autoSync) "等待联网自动同步" else "等待手动同步", style = MaterialTheme.typography.bodyMedium)
-                            AppTextButton(onClick = {
-                                val binding = c.session.capture()
-                                if(binding.account == account) removing = action to binding
-                            }, enabled = !busy && !running) { Text("移除此操作") }
+                tail = {
+                    items(pending, key = { "pending-${it.id}" }) { action ->
+                        val book = state.books.firstOrNull { it.book.ref.key == pendingBookKey(action) }
+                        val operation = when { action.path.startsWith("user/read-history/") -> if(action.method == "DELETE") "删除阅读历史" else "阅读进度"; action.method == "DELETE" -> "移除云端收藏"; else -> "保存云端收藏" }
+                        ProfileDetailCard(Modifier.testTag("pending-sync-${action.id}")) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(book?.book?.title ?: "作品操作", style = MaterialTheme.typography.titleMedium)
+                                Text(operation, style = MaterialTheme.typography.labelLarge)
+                                Text(if (action.id in inFlight) "正在同步…" else status.failures[action.id] ?: if(state.autoSync) "等待联网自动同步" else "等待手动同步", style = MaterialTheme.typography.bodyMedium)
+                                AppTextButton(onClick = {
+                                    val binding = c.session.capture()
+                                    if(binding.account == account) removing = action to binding
+                                }, enabled = !busy && !running) { Text("移除此操作") }
+                            }
                         }
                     }
                 }
