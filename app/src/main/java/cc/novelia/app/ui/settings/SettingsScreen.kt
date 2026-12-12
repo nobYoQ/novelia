@@ -50,6 +50,7 @@ import cc.novelia.app.ui.components.base.ConfirmDialog
 import cc.novelia.app.ui.account.ProfileMenuRow
 import cc.novelia.app.ui.account.ProfileSummary
 import cc.novelia.app.ui.account.ProfileDetailScreen
+import cc.novelia.app.ui.account.ProfileDetailList
 import cc.novelia.app.ui.account.ProfileSectionTitle
 import cc.novelia.app.ui.account.ProfileToggle
 import cc.novelia.app.ui.components.documents.readDocument
@@ -131,27 +132,31 @@ internal enum class SettingsSection(val title: String, val summary: String) {
     Box(Modifier.fillMaxSize().testTag("settings-page-${section?.name ?: "index"}")
         .then(if(section == selectedSection) Modifier else Modifier.clearAndSetSemantics { })) {
     if(section == SettingsSection.NETWORK) NetworkSyncScreen(c, searchTarget = targetKey, onBack = { sectionName = null })
-    else ProfileDetailScreen(section?.title ?: "设置", { if(section != null) sectionName = null else c.back() }, actions = {
-        if(section == null) SettingsSearchButton(state.reader) { result ->
-            searchTarget = result
-            sectionName = result.section.name
-            reader = result.tab != null
-        }
-    }) { padding -> key(section) { SearchableSettingsList(Modifier.padding(padding), targetKey) {
-        if(section == null) {
-            SettingsSection.entries.forEach { group -> item {
-                val icon = when(group) {
-                    SettingsSection.READING -> Icons.Outlined.TextFields
-                    SettingsSection.APPEARANCE -> Icons.Outlined.Palette
-                    SettingsSection.LIBRARY -> Icons.Outlined.LibraryBooks
-                    SettingsSection.NETWORK -> Icons.Outlined.Sync
-                    SettingsSection.CONTENT -> Icons.Outlined.FilterAlt
-                    SettingsSection.KEYWORDS -> Icons.Outlined.Label
-                    SettingsSection.STORAGE -> Icons.Outlined.Backup
+    else ProfileDetailScreen(section?.title ?: "设置", { if(section != null) sectionName = null else c.back() }) { padding ->
+    if(section == null) {
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            SettingsSearch(state.reader, onSelect = { result ->
+                searchTarget = result
+                sectionName = result.section.name
+                reader = result.tab != null
+            }) {
+                ProfileDetailList {
+                    SettingsSection.entries.forEach { group -> item {
+                        val icon = when(group) {
+                            SettingsSection.READING -> Icons.Outlined.TextFields
+                            SettingsSection.APPEARANCE -> Icons.Outlined.Palette
+                            SettingsSection.LIBRARY -> Icons.Outlined.LibraryBooks
+                            SettingsSection.NETWORK -> Icons.Outlined.Sync
+                            SettingsSection.CONTENT -> Icons.Outlined.FilterAlt
+                            SettingsSection.KEYWORDS -> Icons.Outlined.Label
+                            SettingsSection.STORAGE -> Icons.Outlined.Backup
+                        }
+                        ProfileMenuRow(group.title, group.summary, icon, { searchTarget = null; sectionName = group.name }, trailing = { Icon(Icons.Outlined.ChevronRight, null) })
+                    } }
                 }
-                ProfileMenuRow(group.title, group.summary, icon, { searchTarget = null; sectionName = group.name }, trailing = { Icon(Icons.Outlined.ChevronRight, null) })
-            } }
+            }
         }
+    } else key(section) { SearchableSettingsList(Modifier.padding(padding), targetKey) {
         if(section == SettingsSection.READING) {
         item { ProfileSectionTitle("排版与显示") }
         item(key = "preferences") { ProfileMenuRow("默认阅读偏好", "字号、排版、自定义配色、翻译与朗读", Icons.Outlined.TextFields, { reader = true }) }

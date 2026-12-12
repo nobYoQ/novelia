@@ -34,7 +34,13 @@ class SettingsCategoriesTest {
         compose.setContent { NoveliaTheme("light") {
             SettingsScreen(AppController(app, rememberNavController(), rememberCoroutineScope(), remember { SnackbarHostState() }))
         } }
-        compose.onNodeWithContentDescription("搜索设置").performClick()
+        compose.onNodeWithText("搜索设置").assertIsDisplayed()
+        compose.onNodeWithTag("settings-query").assertIsDisplayed()
+        compose.onNodeWithTag("settings-query").performTextInput("不存在的设置")
+        compose.onNodeWithText("未找到相关设置", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("外观与操作").assertDoesNotExist()
+        compose.onNodeWithContentDescription("清空设置搜索").performClick()
+        compose.onNodeWithText("外观与操作").assertIsDisplayed()
         compose.onNodeWithTag("settings-query").performTextInput("动画")
         compose.onNodeWithTag("setting-result-motion").performClick()
         compose.onNodeWithTag("settings-page-APPEARANCE").assertIsDisplayed()
@@ -48,12 +54,13 @@ class SettingsCategoriesTest {
         compose.setContent { NoveliaTheme("light") {
             SettingsScreen(AppController(app, rememberNavController(), rememberCoroutineScope(), remember { SnackbarHostState() }))
         } }
-        compose.onNodeWithContentDescription("搜索设置").performClick()
+        compose.onNodeWithText("搜索设置").assertIsDisplayed()
+        compose.onNodeWithTag("settings-query").assertIsDisplayed()
         compose.onNodeWithTag("settings-query").performTextInput("语速")
         compose.onNodeWithTag("setting-result-speed").performClick()
         compose.onNodeWithText("正在修改默认设置").assertIsDisplayed()
         compose.onNodeWithText("朗读速度", substring = true).assertIsDisplayed()
-        compose.onNodeWithContentDescription("搜索阅读偏好").performClick()
+        compose.onNodeWithText("搜索阅读偏好").assertIsDisplayed()
         compose.onNodeWithTag("settings-query").performTextInput("音量")
         compose.onNodeWithTag("setting-result-volume").performClick()
         compose.onNodeWithText("音量键翻页").assertIsDisplayed()
