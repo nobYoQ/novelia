@@ -28,7 +28,7 @@ internal fun BookTextMatch.matchesText(display: ReadingParagraph?, term: String)
     return text.hashCode() == textHash && end - start == term.length && text.regionMatches(start, term, 0, term.length, true)
 }
 
-private fun ReadingParagraph.searchable(options: BookSearchOptions, cutoff: Int?, settings: ReaderSettings): ReadingParagraph {
+internal fun ReadingParagraph.searchable(options: BookSearchOptions, cutoff: Int?, settings: ReaderSettings): ReadingParagraph {
     if(cutoff == null && options.language == BookSearchLanguage.Display) return this
     val starts = cutoff?.let { paragraphPartStarts(this, settings) }
     return copy(parts = parts.mapIndexed { index, part ->
