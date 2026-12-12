@@ -71,6 +71,7 @@ import cc.novelia.app.data.library.nextMountedVolume
 import cc.novelia.app.data.library.glossaryOwner
 import cc.novelia.app.data.library.glossaryTitle
 import cc.novelia.app.data.model.BookRef
+import cc.novelia.app.data.model.ReferenceQuote
 import cc.novelia.app.data.model.EpubLinkTarget
 import cc.novelia.app.data.model.Note
 import cc.novelia.app.data.model.NoteColor
@@ -520,6 +521,7 @@ import kotlinx.serialization.encodeToString
             termTarget = if (!original && pick.quote.lineSequence().count() == 1) pick.quote else ""
             termIndex = pick.paragraph.index
         }
+        var references by remember(selectionDocument, tocState, bookCacheGeneration) { mutableStateOf<ReferenceWindow?>(null) }
         var bookNotesOpen by rememberSaveable { mutableStateOf(false) }
         // 连续阅读换章会重建选区状态，手势、浮层和返回键必须使用当前章的关闭回调。
         val finishSelection: () -> Unit = remember(selectionDocument) {
@@ -817,7 +819,7 @@ import kotlinx.serialization.encodeToString
         }
         val contentPanelsClosed = preferenceState == null && !editingTapZones && !search && (!toc || wideDirectory) &&
             !autoReadSheet && !replacementsSheet && (!bookSearch || sideSearch) && !nextVolumePrompt && !chapterTitleOpen &&
-            !bookNotesOpen && bodySelection == null && selected == null && multiQuote == null && sharedQuote == null && note == null && illustration == null
+            references == null && !bookNotesOpen && bodySelection == null && selected == null && multiQuote == null && sharedQuote == null && note == null && illustration == null
         val panelsClosed = contentPanelsClosed && !speechSheet && epubNote == null
         val showTapTutorial = settings.tapPageTurn && !local.readerTapTutorialSeen && panelsClosed && !leaving &&
             !chapterLoad.loading && chapterLoad.error == null && positionState.initialAnchorRestored && !positionState.restoringAnchor && seekTarget == null &&
@@ -1030,6 +1032,28 @@ import kotlinx.serialization.encodeToString
                 savePosition()
             }
         }
+        fun openReferences(span: BodySpan? = null) {
+            if(span != null && span.length > 4000) { c.message("请选取不超过 4000 字的摘录"); return }
+            val pick = span?.first
+            val part = if(pick == null) currentPart else coordinates.at(pick.paragraph.index)
+            val start = coordinates.displayStart(part.id)
+            val place = currentReadingPlace()?.position
+            val row = if(pick == null) (place?.index ?: 0) - 1 else {
+                val index = paragraphs.binarySearchBy(pick.paragraph.index) { it.index }
+                if(index < 0) -index - 1 else index
+            }
+            val boundary = BookSearchBoundary(part.id, row - start, place?.textOffset ?: 0)
+            val title = tocState.toc?.firstOrNull { it.chapterId == part.id }?.title?.ifBlank { null } ?: chapter.title
+            val excerpt = if(span == null) null else ReferenceQuote(part.id, title, span.first.paragraph.index - part.start, span.quote.trim())
+            pauseReadingAutomation()
+            focusManager.clearFocus()
+            search = false
+            menu = false
+            endTermSelection()
+            references = ReferenceWindow(part.id, title, paragraphs.subList(start, start + coordinates.count(part.id)),
+                boundary, excerpt, pick?.let { TextPart(it.text.take(it.start), it.paragraph.parts[it.part].source) })
+        }
+
         fun openBookSearch(returning: Boolean = false) {
             pauseReadingAutomation()
             focusManager.clearFocus()
@@ -1453,7 +1477,7 @@ import kotlinx.serialization.encodeToString
                 onSpeech = { autoReading = false; speechSheet = true },
                 onAutoRead = { autoReading = false; autoReadSheet = true }, onReturnToReading = { returnToReadingPlace(returnPoint) },
                 onQueryChange = { searchGeneration++; searchJob?.cancel(); finding = false; query = it; activeMatch = null; chapterMatches = emptyList(); matchedQuery = "" },
-                onFind = { findNext(it) }, onBookSearch = { openBookSearch() },
+                onFind = { findNext(it) }, onBookSearch = { openBookSearch() }, onReferences = { openReferences() },
             )
             }
             ReaderBottomToolbar(
@@ -1477,6 +1501,7 @@ import kotlinx.serialization.encodeToString
                 onSeekFocusChanged = { seekFocused = it }, onPreviousChapter = { chapter.prevId?.let { openChapter(it) } },
                 onNextChapter = { if(chapter.nextId != null) openChapter(chapter.nextId) else promptNextVolume() },
                 onToc = { if(wideDirectory) { setWideToc(!settings.showWideToc); if(!settings.showWideToc) tocLocateRequest++ } else toc = true },
+                onReferences = { openReferences() },
                 onBookmark = { pauseReadingAutomation(); bookNotesOpen = true }, onPreferences = { preferenceState = ReaderPreferencesState() },
                 onSpeechHeightChanged = { speechControlsHeight = it },
                 onPageButtonsHeightChanged = { pageButtonsHeight = it },
@@ -1501,7 +1526,7 @@ import kotlinx.serialization.encodeToString
                             onSaveText = { saveAnnotation(candidate, it) },
                             onDelete = { existing?.let(::deleteNote); finishSelection() },
                             onCompare = { spanPanel = true }, onClose = finishSelection,
-                            onGlossary = { collectTerm(span) },
+                            onGlossary = { collectTerm(span) }, onReferences = { openReferences(span) },
                             modifier = Modifier.matchParentSize().windowInsetsPadding(bodyInsets).imePadding()
                                 .padding(bottom = persistentBottomHeight).padding(horizontal = 4.dp, vertical = 8.dp))
                     }
@@ -1662,6 +1687,9 @@ import kotlinx.serialization.encodeToString
                     }
                 }, onEdit = { note = it }, onDelete = { bookNotesOpen = false; deleteNote(it) }, onDismiss = { bookNotesOpen = false })
         }
+        references?.let { at ->
+            ReaderReferenceSheet(c, ref, at, settings, tocState.toc.orEmpty()) { references = null }
+        }
         panelParagraph?.let { paragraph ->
             val panelNotes = remember(versions, notesBySource, paragraph) {
                 (versions ?: listOf(paragraph)).flatMap { notesBySource[it.index].orEmpty() }.distinctBy(Note::id)
@@ -1672,7 +1700,7 @@ import kotlinx.serialization.encodeToString
             }
             ReaderParagraphSheet(paragraph, versions, panelNotes, onDismiss = ::closePanel,
                 onCopy = ::copyExcerpt, onShare = c::share, onLookup = { lookupReaderText(context, it, c::message) },
-                onGlossary = ::collectTerm, noteEditorOpen = note != null,
+                onGlossary = ::collectTerm, onReferences = ::openReferences, noteEditorOpen = note != null,
                 onShareCard = { span ->
                     val text = versions?.let { scope -> paragraphCardText(scope) { span.inParagraph(it.index)?.quote } }
                     previewExcerpt(text ?: span.quote, span)

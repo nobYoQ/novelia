@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FormatUnderlined
 import androidx.compose.material.icons.outlined.LibraryAdd
+import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,7 +52,7 @@ private val ActionSize = 48.dp
 @Composable internal fun ReaderAnnotationCallout(selection: BodySpan, fragments: List<SelectionFragment>, note: Note?, color: NoteColor,
     onColor: (NoteColor) -> Unit, onUnderline: () -> Unit, onSaveText: (String) -> Unit,
     onDelete: () -> Unit, onCompare: () -> Unit, onClose: () -> Unit,
-    modifier: Modifier = Modifier, onGlossary: (() -> Unit)? = null) {
+    modifier: Modifier = Modifier, onGlossary: (() -> Unit)? = null, onReferences: (() -> Unit)? = null) {
     var draft by rememberSaveable(selection.first.paragraph.index, selection.first.start, selection.last.paragraph.index, selection.last.end) { mutableStateOf<String?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
     fun finishEditing() { draft = null; keyboard?.hide() }
@@ -61,7 +62,7 @@ private val ActionSize = 48.dp
         if (draft != null) Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { keyboard?.hide() } })
         var origin by remember { mutableStateOf(Offset.Zero) }
         Layout(modifier = Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }, content = {
-            Surface(Modifier.widthIn(max = 296.dp).testTag("reader-annotation-callout"),
+            Surface(Modifier.widthIn(max = if(onReferences == null) 296.dp else 344.dp).testTag("reader-annotation-callout"),
                 shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shadowElevation = if (cc.novelia.app.ui.theme.LocalEInkMode.current) 0.dp else 3.dp) {
@@ -89,8 +90,8 @@ private val ActionSize = 48.dp
                         }
                         val addTerm = onGlossary?.takeIf { selection.pieces.size == 1 }
                         BoxWithConstraints {
-                            val count = if (addTerm == null) 5 else 6
-                            FlowRow(maxItemsInEachRow = if (maxWidth >= ActionSize * count) count else 3,
+                            val count = 5 + (if(addTerm == null) 0 else 1) + (if(onReferences == null) 0 else 1)
+                            FlowRow(maxItemsInEachRow = if (maxWidth >= ActionSize * count) count else if(count == 7) 4 else 3,
                                 horizontalArrangement = Arrangement.Center) {
                                 CalloutHint("划线颜色，${color.label}") {
                                     NoteColorMenu(color, { it?.let(onColor) })
@@ -103,6 +104,7 @@ private val ActionSize = 48.dp
                                 CalloutIcon(if (note?.text.isNullOrBlank()) "写批注" else "编辑批注",
                                     Icons.Outlined.EditNote, { draft = note?.text.orEmpty() }, selection.length <= 100_000)
                                 CalloutIcon("对照", Icons.AutoMirrored.Outlined.CompareArrows, onCompare)
+                                if (onReferences != null) CalloutIcon("角色与术语速查", Icons.Outlined.Badge, onReferences)
                                 if (addTerm != null) CalloutIcon("加入本地术语表", Icons.Outlined.LibraryAdd, addTerm)
                                 CalloutIcon("取消选文", Icons.Outlined.Close, onClose)
                             }

@@ -1,0 +1,219 @@
+package cc.novelia.app.ui.reader
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cc.novelia.app.data.model.*
+import cc.novelia.app.reader.*
+import cc.novelia.app.ui.components.base.*
+import cc.novelia.app.ui.components.base.AppText as Text
+import cc.novelia.app.ui.navigation.AppController
+import cc.novelia.app.ui.theme.appReducedMotion
+import cc.novelia.app.ui.theme.appRoundedCornerShape
+import kotlinx.coroutines.*
+
+internal data class ReferenceEdit(val previous: ReaderReference?, val draft: ReaderReference)
+
+@Composable internal fun ReaderReferenceSheet(c: AppController, ref: BookRef, at: ReferenceWindow,
+    settings: ReaderSettings, toc: List<TocItem>, dismiss: () -> Unit) {
+    val state by c.store.state.collectAsStateWithLifecycle()
+    val entries by produceState<List<ReaderReference>?>(null, ref, state.readerReferences[ref.key], state.localGlossaries,
+        state.glossaryDrafts, state.personalGlossaries, state.downloadLinks) {
+        val snapshot = state
+        value = withContext(Dispatchers.Default) { snapshot.referenceDirectory(ref) }
+    }
+    ReaderSheet(dismiss) {
+        val directory = entries
+        if(directory == null) AppLinearProgressIndicator(Modifier.fillMaxWidth())
+        else ReferenceContent(c, ref, at, settings, toc, directory, dismiss)
+    }
+}
+
+@Composable private fun ColumnScope.ReferenceContent(c: AppController, ref: BookRef, at: ReferenceWindow, settings: ReaderSettings,
+    toc: List<TocItem>, entries: List<ReaderReference>, dismiss: () -> Unit) {
+    val quote = at.selection
+    val initial = remember(at) { if(at.query.isBlank()) emptyList() else entries.filter { it.matches(at.query) } }
+    var focus by remember(at) { mutableStateOf(when {
+        at.query.isEmpty() || initial.size > 1 -> null
+        else -> initial.singleOrNull() ?: ReaderReference(name = at.query)
+    }) }
+    var query by remember(at) { mutableStateOf(if(initial.size > 1) at.query else "") }
+    var category by remember(at) { mutableIntStateOf(if(initial.size > 1) 1 else 0) }
+    var attaching by remember(at) { mutableStateOf(quote != null && at.query.isBlank()) }
+    var asAlias by remember(at) { mutableStateOf(at.query.isNotBlank()) }
+    var edit by remember(at) { mutableStateOf<ReferenceEdit?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val item = focus
+    val looking = !attaching && item != null
+    fun save(previous: ReaderReference?, next: ReaderReference?) {
+        if(busy) return
+        busy = true
+        failure = null
+        scope.launch {
+            try {
+                require(c.store.recoveryIssue.value == null) { "请先恢复本地资料" }
+                var result: ReaderReference? = null
+                c.store.updateAndFlush { library ->
+                    val updated = library.updateReference(ref, previous, next)
+                    if(next != null) {
+                        val saved = updated.readerReferences.getValue(ref.key)
+                        result = if(previous?.id.isNullOrBlank()) saved.first() else saved.first { it.id == previous?.id }
+                    }
+                    updated
+                }
+                edit = null
+                attaching = false
+                focus = result
+                if(result == null) { category = 1; query = "" }
+            } catch(e: CancellationException) { throw e }
+            catch(e: Exception) { failure = e.friendlyMessage() }
+            finally { busy = false }
+        }
+    }
+    fun openEditor(previous: ReaderReference?, draft: ReaderReference) {
+        failure = null
+        edit = ReferenceEdit(previous, draft)
+    }
+    fun newEntry() {
+        val name = if(attaching) "" else item?.name ?: query.trim()
+        openEditor(null, ReaderReference(name = name, quotes = if(attaching) listOfNotNull(quote) else emptyList()))
+    }
+    fun pick(entry: ReaderReference) {
+        if(!attaching || quote == null) { focus = entry; return }
+        if(asAlias) {
+            if(entry.matches(at.query)) { failure = "这已是该词条的名称"; return }
+            openEditor(entry, entry.copy(aliases = entry.aliases + at.query))
+        } else {
+            if(quote in entry.quotes) { failure = "这段文字已收录"; return }
+            openEditor(entry, entry.copy(quotes = listOf(quote) + entry.quotes))
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if(looking || attaching) AppIconButton({
+            failure = null
+            if(attaching && item != null) attaching = false
+            else { attaching = false; focus = null; category = 1 }
+        }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if(attaching && item != null) "返回速查" else "词条列表") }
+        else Spacer(Modifier.width(10.dp))
+        Text(when {
+            attaching -> "关联词条"
+            looking -> "速查"
+            else -> "角色与术语"
+        }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if(looking && item != null && !item.isNew) {
+            AppIconButton({ openEditor(item, item) }) { Icon(Icons.Outlined.Edit, "编辑词条") }
+            if(item.id.isNotEmpty()) AppIconButton({ deleting = true }) { Icon(Icons.Outlined.DeleteOutline, "删除速查资料") }
+        } else if(!looking) AppIconButton(::newEntry) { Icon(Icons.Outlined.Add, if(attaching) "新建并摘录" else "新建词条") }
+        if(!appReducedMotion()) AppIconButton(dismiss) { Icon(Icons.Outlined.Close, "关闭速查") }
+    }
+    if(failure != null && edit == null) Text(failure.orEmpty(), Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error)
+    if(looking && item != null) {
+        key(item, at) {
+            ReferenceDetails(c, ref, at, settings, toc, item, onCreate = ::newEntry,
+                onAttach = if(quote != null && item.isNew && item.name == at.query) ({
+                    query = ""; failure = null; attaching = true
+                }) else null)
+        }
+    } else {
+        if(attaching && quote != null) {
+            Text(quote.text, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if(at.query.isNotBlank()) Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilterChip(selected = asAlias, onClick = { asAlias = true; failure = null }, label = { Text("设为别名") })
+                FilterChip(selected = !asAlias, onClick = { asAlias = false; failure = null }, label = { Text("保存为摘录") })
+            }
+        }
+        ReferenceList(entries, at, settings, query, { query = it; failure = null }, category, { category = it }, attaching,
+            onPick = ::pick, onSearch = { focus = ReaderReference(name = query.trim()) }, onNew = ::newEntry)
+    }
+    edit?.let { request ->
+        ReferenceEditor(request, busy, failure, { edit = null; failure = null }, { failure = null }) { save(request.previous, it) }
+    }
+    if(deleting && item != null) ConfirmDialog("删除速查资料？",
+        "删除「${item.name}」的简介、别名和摘录。本地术语表中的原词和译名会保留。", { deleting = false }, "删除") {
+        deleting = false
+        save(item, null)
+    }
+}
+
+internal val ReaderReference.isNew get() = id.isBlank() && original.isBlank()
+
+@Composable private fun ColumnScope.ReferenceList(entries: List<ReaderReference>, at: ReferenceWindow, settings: ReaderSettings,
+    query: String, search: (String) -> Unit, category: Int, select: (Int) -> Unit, attaching: Boolean,
+    onPick: (ReaderReference) -> Unit, onSearch: () -> Unit, onNew: () -> Unit) {
+    val filter = query.trim()
+    val matches = if(filter.isBlank() && (attaching || category == 1)) entries else key(entries, at, settings, filter, category) {
+        produceState<List<ReaderReference>?>(null) {
+            value = withContext(Dispatchers.Default) {
+                when {
+                    filter.isNotEmpty() -> entries.filter { row ->
+                        ensureActive()
+                        row.names.any { it.contains(filter, ignoreCase = true) }
+                    }
+                    category == 0 -> chapterReferences(entries, at.before(settings))
+                    category == 2 -> entries.filter { it.kind == ReferenceKind.Person }
+                    else -> entries.filter { it.kind != ReferenceKind.Person }
+                }
+            }
+        }.value
+    }
+    Column(Modifier.fillMaxWidth().weight(1f, fill = false).imePadding()) {
+        AppTextField(query, { search(it.take(100)) }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+            .testTag("reference-search"), singleLine = true, placeholder = { Text("搜索名称、原文或别名") },
+            leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            trailingIcon = if(query.isNotEmpty()) ({ AppIconButton({ search("") }) { Icon(Icons.Outlined.Close, "清空关键词") } }) else null)
+        AppLazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), fillHeight = false, listModifier = Modifier.testTag("reference-list"),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if(!attaching && filter.isBlank()) item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("本章", "全部", "角色", "其他").forEachIndexed { index, label ->
+                        FilterChip(selected = index == category, onClick = { select(index) }, label = { Text(label) })
+                    }
+                }
+            }
+            if(!attaching && filter.isNotEmpty()) item {
+                AppTextButton(onSearch) { Text("查找「$filter」的前文", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            if(matches == null) {
+                item { AppLinearProgressIndicator(Modifier.fillMaxWidth()) }
+            } else if(matches.isEmpty()) item {
+                Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(when {
+                        entries.isEmpty() -> "还没有词条"
+                        !attaching && category == 0 && filter.isBlank() -> "本章当前位置前没有匹配的词条"
+                        else -> "没有匹配的词条"
+                    }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AppTextButton(onNew) { Text(if(attaching) "新建词条并收录摘录" else "新建词条") }
+                }
+            }
+            items(matches.orEmpty()) { row ->
+                Surface(onClick = { onPick(row) }, shape = appRoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(row.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val hint = row.description.ifBlank { row.names.drop(1).joinToString(" · ") }
+                            if(hint.isNotBlank()) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(if(row.id.isEmpty()) "术语表" else row.kind.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
+}

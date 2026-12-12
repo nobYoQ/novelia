@@ -22,6 +22,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import cc.novelia.app.NoveliaApplication
 import cc.novelia.app.data.library.localGlossary
 import cc.novelia.app.data.model.BookRef
+import cc.novelia.app.data.model.ReaderReference
+import cc.novelia.app.data.model.ReferenceKind
+import cc.novelia.app.data.model.updateReference
+import cc.novelia.app.data.library.GlossaryDraft
+import cc.novelia.app.data.library.saveLocalGlossary
 import cc.novelia.app.data.model.EpubLinkTarget
 import cc.novelia.app.data.model.EpubNavigationEntry
 import cc.novelia.app.data.model.LocalChapter
@@ -815,20 +820,134 @@ class ReaderAdaptiveUiTest {
         compose.runOnIdle { assertTrue(app.store.state.value.notes.none { it.id == note.id }) }
     }
 
+    private fun referenceBook() = LocalDocument("reference-book", "冬夜来信", "txt", listOf(
+        LocalChapter("first", "第一章 · 初遇", listOf("钟声响起。", "露娜是学院的书记员，住在镇上。", "那时刚刚入冬。")),
+        LocalChapter("second", "第二章 · 送信", listOf("屋檐下堆着积雪。", "小露把一封蓝色的信交给了旅人。", "列车开往北方。")),
+        LocalChapter("third", "第三章 · 重逢", listOf("新年的第一天。", "远处传来钟声。", "街角的灯亮起来了。",
+            "Luna 推开了书店的门。", "露娜从未对人说过之后的事。")),
+        LocalChapter("future", "不应出现", listOf("Luna 的未来秘密。"))))
+
+    private fun pressReferenceWord() {
+        compose.onNodeWithText("Luna 推开", substring = true).performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
+        compose.onNodeWithContentDescription("角色与术语速查").assertIsDisplayed().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("reference-title").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun referenceShowsRecentAliasesAndContextWithoutLeavingTheReader() = withReader(390.dp, initialChapter = "third",
+        initialSettings = ReaderSettings(paginationMode = "scroll", indentSize = 0, prefetchChapters = 0, tapPageTurn = false),
+        document = referenceBook(), reducedMotion = false) { app, ref, _ ->
+        app.store.update { it.updateReference(ref, null, ReaderReference(name = "露娜", original = "Luna",
+            aliases = listOf("小露"), description = "学院的书记员，替旅人保管着来信。")) }
+        val position = app.store.state.value.positions[ref.key]
+        pressReferenceWord()
+        compose.onNodeWithTag("reference-title").assertTextEquals("露娜")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("第一章 · 初遇").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("小露把一封蓝色的信", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("不应出现").assertDoesNotExist()
+        saveTestScreenshot("reference-lookup.png")
+        compose.onNodeWithText("第二章 · 送信").performClick()
+        compose.onNodeWithText("列车开往北方", substring = true).assertIsDisplayed()
+        saveTestScreenshot("reference-context.png")
+        compose.onNodeWithContentDescription("关闭速查").performClick()
+        compose.waitForIdle()
+        assertEquals(position?.chapterId, app.store.state.value.positions[ref.key]?.chapterId)
+        assertEquals(position?.index, app.store.state.value.positions[ref.key]?.index)
+    }
+
+    @Test fun referenceCreatesEditsSearchesAndDeletesWithoutPublishingTerms() = withReader(390.dp, initialChapter = "third",
+        initialSettings = ReaderSettings(paginationMode = "scroll", indentSize = 0, prefetchChapters = 0, tapPageTurn = false),
+        document = referenceBook()) { app, ref, _ ->
+        pressReferenceWord()
+        compose.onNodeWithText("新建词条").performClick()
+        compose.onNodeWithTag("reference-name").performTextReplacement("露娜")
+        compose.onNodeWithTag("reference-original").performTextReplacement("Luna")
+        compose.onNodeWithTag("reference-aliases").performScrollTo().performTextReplacement("小露、月亮")
+        compose.onNodeWithTag("reference-description").performScrollTo().performTextReplacement("学院的书记员")
+        compose.onNodeWithTag("reference-save").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("编辑词条").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("编辑词条").performClick()
+        compose.onNodeWithText("组织").performScrollTo().performClick()
+        compose.onNodeWithTag("reference-save").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("reference-save").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithContentDescription("词条列表").performClick()
+        compose.onNodeWithTag("reference-search").performTextInput("月亮")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("露娜").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("露娜").performClick()
+        val saved = app.store.state.value.readerReferences.getValue(ref.key).single()
+        assertEquals(ReferenceKind.Group, saved.kind)
+        assertEquals(listOf("小露","月亮"), saved.aliases)
+        assertTrue(app.store.state.value.localGlossary(ref).isEmpty())
+        compose.onNodeWithContentDescription("删除速查资料").performClick()
+        compose.onNodeWithText("删除").performClick()
+        compose.waitUntil(10_000) { ref.key !in app.store.state.value.readerReferences }
+    }
+
+    @Test fun referenceDirectoryAndAliasPickerShareSavedProfiles() = withReader(390.dp, initialChapter = "third",
+        initialSettings = ReaderSettings(paginationMode = "scroll", indentSize = 0, prefetchChapters = 0, tapPageTurn = false),
+        document = referenceBook(), reducedMotion = false) { app, ref, _ ->
+        app.store.update { state ->
+            state.saveLocalGlossary(ref, mapOf("Blue Letter" to GlossaryDraft("蓝色的信", false, null)))
+                .updateReference(ref, null, ReaderReference(name = "北方学院", kind = ReferenceKind.Group, description = "镇上最古老的学校"))
+                .updateReference(ref, null, ReaderReference(name = "街角书店", kind = ReferenceKind.Place, description = "钟楼对面，旅人落脚的地方"))
+                .updateReference(ref, null, ReaderReference(name = "露娜", aliases = listOf("小露"), description = "学院的书记员"))
+        }
+        pressReferenceWord()
+        compose.onNodeWithText("关联已有词条").performClick()
+        compose.onNodeWithText("设为别名").assertIsSelected()
+        compose.onNodeWithText("露娜").performClick()
+        compose.onNodeWithTag("reference-save").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("小露 · Luna").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("关闭速查").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("reader-scroll").performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("角色与术语速查").performClick()
+        compose.onNodeWithText("本章").assertIsSelected()
+        compose.onNodeWithText("全部").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("蓝色的信").fetchSemanticsNodes().isNotEmpty() }
+        saveTestScreenshot("reference-directory.png")
+        compose.onNode(hasText("角色") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("露娜").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("北方学院").assertDoesNotExist()
+        compose.onNodeWithText("露娜").performClick()
+        compose.onNodeWithTag("reference-title").assertTextEquals("露娜")
+    }
+
+    @Test fun referenceAppendsSelectedQuoteToAPrivateGlossaryEntry() = withReader(390.dp, initialChapter = "third",
+        document = referenceBook()) { app, ref, _ ->
+        val glossary = mapOf("Luna" to GlossaryDraft("露娜", false, null))
+        app.store.update { it.saveLocalGlossary(ref, glossary) }
+        compose.onNodeWithText("Luna 推开", substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
+        val quote = "Luna 推开了书店的门。"
+        compose.onNodeWithTag("reader-selection-text").performTextInputSelection(androidx.compose.ui.text.TextRange(0, quote.length))
+        chooseParagraphTool("角色与术语速查")
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("reference-list").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("露娜").performClick()
+        compose.onNodeWithTag("reference-save").performClick()
+        compose.waitUntil(10_000) { app.store.state.value.readerReferences[ref.key]?.size == 1 }
+        val entry = app.store.state.value.readerReferences.getValue(ref.key).single()
+        assertEquals(quote, entry.quotes.single().text)
+        assertEquals("third", entry.quotes.single().chapterId)
+        assertEquals(3, entry.quotes.single().paragraph)
+        assertEquals(glossary, app.store.state.value.localGlossary(ref))
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("我的摘录").fetchSemanticsNodes().isNotEmpty() }
+        saveTestScreenshot("reference-quote.png")
+    }
+
     @Test fun narrowEInkCalloutAddsOriginalDirectlyToTheBookTable() = withReader(300.dp, eInk = true, reducedMotion = false,
         initialSettings = ReaderSettings(paginationMode = "scroll", indentSize = 0, eInkMode = true, tapPageTurn = false),
         document = LocalDocument("eink-term", "批注测试", "txt", listOf(LocalChapter("first", "第一章",
             listOf("第一段", "第二段", "第三段", "alpha beta gamma", "第五段"))))) { app, ref, resize ->
         val body = compose.onNodeWithText("alpha beta gamma", substring = true)
         body.performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
-        val labels = listOf("划线颜色", "划线", "写批注", "对照", "加入本地术语表", "取消选文")
+        val labels = listOf("划线颜色", "划线", "写批注", "对照", "角色与术语速查", "加入本地术语表", "取消选文")
         val buttons = labels.map { label ->
             val button = compose.onNodeWithContentDescription(label, substring = label == "划线颜色")
             button.assertIsDisplayed().assertHasClickAction().assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
             button.getUnclippedBoundsInRoot()
         }
         saveTestScreenshot("reader-eink-glossary-callout.png")
-        assertTrue("300 dp 宽时六个图标应排成一行：$buttons", buttons.zipWithNext().all { (left, right) -> left.right <= right.left && left.top == right.top })
+        assertEquals(2, buttons.map { it.top }.distinct().size)
+        assertTrue(buttons.groupBy { it.top }.values.all { row -> row.zipWithNext().all { (left, right) -> left.right <= right.left } })
         compose.onNodeWithText("加入本地术语表").assertDoesNotExist()
         compose.onNodeWithText("延伸到上一段").assertDoesNotExist()
         compose.onNodeWithText("延伸到下一段").assertDoesNotExist()

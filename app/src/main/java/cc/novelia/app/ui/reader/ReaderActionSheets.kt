@@ -65,6 +65,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
     markColor: NoteColor = NoteColor.Amber,
     onColor: ((NoteColor, Note?) -> Unit)? = null,
     onGlossary: ((BodySpan) -> Unit)? = null,
+    onReferences: ((BodySpan) -> Unit)? = null,
     noteEditorOpen: Boolean = false,
 ) {
     val paragraphs = versions.orEmpty()
@@ -255,6 +256,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
                         if (onReplace != null) add(ParagraphAction("替换选文", Icons.Outlined.FindReplace) {
                             if (selection.pieces.size == 1) onReplace(quote) else choosingReplacement = true
                         })
+                        if (onReferences != null) add(ParagraphAction("角色与术语速查", Icons.Outlined.Badge) { onReferences(selection) })
                         if (onGlossary != null && selection.pieces.size == 1)
                             add(ParagraphAction("加入本地术语表", Icons.Outlined.LibraryAdd) { onGlossary(selection) })
                         if (onResume != null) add(ParagraphAction("返回正文", Icons.AutoMirrored.Outlined.MenuBook) { onResume(selection) })

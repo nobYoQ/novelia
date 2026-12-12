@@ -151,6 +151,7 @@ internal data class ReaderChapterSearchState(
     onBack: () -> Unit, onRefresh: () -> Unit, onToggleSearch: () -> Unit,
     onSpeech: () -> Unit, onAutoRead: () -> Unit, onReturnToReading: () -> Unit,
     onQueryChange: (String) -> Unit, onFind: (Int) -> Unit, onBookSearch: () -> Unit,
+    onReferences: (() -> Unit)? = null,
 ) {
     val monochrome = isMonochromeTheme()
     ReaderTopOverlay(menu, reducedMotion, modifier, toolbarBackground, foreground, "reader-top-toolbar") {
@@ -197,7 +198,10 @@ internal data class ReaderChapterSearchState(
                     AppTextButton(onClick = { onFind(-1) }, enabled = !search.finding, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Text("上一处") }
                     AppTextButton(onClick = { onFind(1) }, enabled = !search.finding, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Text("下一处") }
                 }
-                AppTextButton(onClick = onBookSearch, Modifier.padding(horizontal = 12.dp), colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Text("整本搜索（本地 / 已缓存章节）") }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppTextButton(onClick = onBookSearch, Modifier.weight(1f, fill = false), colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Text("整本搜索（本地 / 已缓存章节）") }
+                    if(onReferences != null) AppIconButton(onReferences) { Icon(Icons.Outlined.Badge, "角色与术语速查") }
+                }
                 }
             }
         }
@@ -227,6 +231,7 @@ internal data class ReaderBottomToolbarState(
     speechControls: (@Composable () -> Unit)? = null, onSpeechHeightChanged: (Int) -> Unit = {},
     onChapterTitle: () -> Unit = {},
     onPageButtonsHeightChanged: (Int) -> Unit = {}, onUndoSeek: (() -> Unit)? = null,
+    onReferences: (() -> Unit)? = null,
 ) {
     Column(modifier.testTag("reader-bottom-toolbar").onSizeChanged { onHeightChanged(it.height) }) {
         val persistentControls = speechControls != null || settings.showPageButtons || settings.visibleReadingStatusItems.isNotEmpty()
@@ -254,14 +259,18 @@ internal data class ReaderBottomToolbarState(
                         foreground = foreground, onSeek = onSeek, onUndoSeek = onUndoSeek,
                         originFraction = state.seekOrigin, trackBackground = toolbarBackground,
                         modifier = Modifier.padding(top = 8.dp).onFocusChanged { onSeekFocusChanged(it.hasFocus) })
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        AppIconButton(onClick = onPreviousChapter, enabled = state.previousChapterEnabled) { Icon(Icons.Outlined.SkipPrevious, "上一章") }
-                        AppTextButton(onClick = onToc, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, null, Modifier.size(18.dp)); Text(if(state.wide && settings.showWideToc) " 收起目录" else " 目录") }
-                        AppIconButton(onClick = onBookmark, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                            Icon(Icons.Outlined.Bookmarks, "本书书签与批注")
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val showReferences = maxWidth >= (280 + 78 * LocalDensity.current.fontScale).dp
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            AppIconButton(onClick = onPreviousChapter, enabled = state.previousChapterEnabled) { Icon(Icons.Outlined.SkipPrevious, "上一章") }
+                            AppTextButton(onClick = onToc, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, null, Modifier.size(18.dp)); Text(if(state.wide && settings.showWideToc) " 收起目录" else " 目录") }
+                            AppIconButton(onClick = onBookmark, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                                Icon(Icons.Outlined.Bookmarks, "本书书签与批注")
+                            }
+                            if(showReferences && onReferences != null) AppIconButton(onReferences) { Icon(Icons.Outlined.Badge, "角色与术语速查") }
+                            AppIconButton(onClick = onPreferences) { Icon(Icons.Outlined.TextFields, "阅读设置") }
+                            AppIconButton(onClick = onNextChapter, enabled = state.nextChapterEnabled) { Icon(Icons.Outlined.SkipNext, if(state.nextIsVolume) "下一分卷" else "下一章") }
                         }
-                        AppIconButton(onClick = onPreferences) { Icon(Icons.Outlined.TextFields, "阅读设置") }
-                        AppIconButton(onClick = onNextChapter, enabled = state.nextChapterEnabled) { Icon(Icons.Outlined.SkipNext, if(state.nextIsVolume) "下一分卷" else "下一章") }
                     }
                     val toolbarHint = if(settings.tapPageTurn) "点击中间区域收起工具栏" else "点击正文收起工具栏"
                     Text(if(settings.staticPagination) "${if(settings.eInkMode) "电子纸" else "分页阅读"} · $toolbarHint" else "${if(state.cached) "本地内容 · " else ""}$toolbarHint", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp), style = MaterialTheme.typography.labelSmall, color = foreground)
