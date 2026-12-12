@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.reader.*
 import cc.novelia.app.ui.feedback.Sticker
@@ -151,7 +152,6 @@ internal data class ReaderChapterSearchState(
     onBack: () -> Unit, onRefresh: () -> Unit, onToggleSearch: () -> Unit,
     onSpeech: () -> Unit, onAutoRead: () -> Unit, onReturnToReading: () -> Unit,
     onQueryChange: (String) -> Unit, onFind: (Int) -> Unit, onBookSearch: () -> Unit,
-    onReferences: (() -> Unit)? = null,
 ) {
     val monochrome = isMonochromeTheme()
     ReaderTopOverlay(menu, reducedMotion, modifier, toolbarBackground, foreground, "reader-top-toolbar") {
@@ -198,10 +198,8 @@ internal data class ReaderChapterSearchState(
                     AppTextButton(onClick = { onFind(-1) }, enabled = !search.finding, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Text("上一处") }
                     AppTextButton(onClick = { onFind(1) }, enabled = !search.finding, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Text("下一处") }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppTextButton(onClick = onBookSearch, Modifier.weight(1f, fill = false), colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Text("整本搜索（本地 / 已缓存章节）") }
-                    if(onReferences != null) AppIconButton(onReferences) { Icon(Icons.Outlined.Badge, "角色与术语速查") }
-                }
+                AppTextButton(onClick = onBookSearch, modifier = Modifier.padding(horizontal = 12.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Text("整本搜索（本地 / 已缓存章节）") }
                 }
             }
         }
@@ -227,11 +225,10 @@ internal data class ReaderBottomToolbarState(
     modifier: Modifier, onHeightChanged: (Int) -> Unit,
     onPage: (Int) -> Unit, onSeek: (Float) -> Unit, onSeekFocusChanged: (Boolean) -> Unit,
     onPreviousChapter: () -> Unit, onNextChapter: () -> Unit, onToc: () -> Unit,
-    onBookmark: () -> Unit, onPreferences: () -> Unit,
+    onBookmark: () -> Unit, onReferences: () -> Unit, onPreferences: () -> Unit,
     speechControls: (@Composable () -> Unit)? = null, onSpeechHeightChanged: (Int) -> Unit = {},
     onChapterTitle: () -> Unit = {},
     onPageButtonsHeightChanged: (Int) -> Unit = {}, onUndoSeek: (() -> Unit)? = null,
-    onReferences: (() -> Unit)? = null,
 ) {
     Column(modifier.testTag("reader-bottom-toolbar").onSizeChanged { onHeightChanged(it.height) }) {
         val persistentControls = speechControls != null || settings.showPageButtons || settings.visibleReadingStatusItems.isNotEmpty()
@@ -260,16 +257,26 @@ internal data class ReaderBottomToolbarState(
                         originFraction = state.seekOrigin, trackBackground = toolbarBackground,
                         modifier = Modifier.padding(top = 8.dp).onFocusChanged { onSeekFocusChanged(it.hasFocus) })
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val showReferences = maxWidth >= (280 + 78 * LocalDensity.current.fontScale).dp
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            AppIconButton(onClick = onPreviousChapter, enabled = state.previousChapterEnabled) { Icon(Icons.Outlined.SkipPrevious, "上一章") }
-                            AppTextButton(onClick = onToc, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, null, Modifier.size(18.dp)); Text(if(state.wide && settings.showWideToc) " 收起目录" else " 目录") }
-                            AppIconButton(onClick = onBookmark, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                                Icon(Icons.Outlined.Bookmarks, "本书书签与批注")
-                            }
-                            if(showReferences && onReferences != null) AppIconButton(onReferences) { Icon(Icons.Outlined.Badge, "角色与术语速查") }
-                            AppIconButton(onClick = onPreferences) { Icon(Icons.Outlined.TextFields, "阅读设置") }
-                            AppIconButton(onClick = onNextChapter, enabled = state.nextChapterEnabled) { Icon(Icons.Outlined.SkipNext, if(state.nextIsVolume) "下一分卷" else "下一章") }
+                        // 优先保留六个操作的触控区域，窄屏仅收紧间距和省略目录文字。
+                        val closeToc = state.wide && settings.showWideToc
+                        val tocLabel = if(closeToc) "收起目录" else "目录"
+                        val labelWidth = with(LocalDensity.current) { (if(closeToc) 60.sp else 30.sp).toDp() }
+                        val buttonWidth = 48.dp
+                        val button = Modifier.size(buttonWidth)
+                        val minimumWidth = buttonWidth * 6
+                        val inset = ((maxWidth - minimumWidth) / 2).coerceIn(0.dp, 12.dp)
+                        val showTocLabel = maxWidth - inset * 2 >= buttonWidth * 5 + 44.dp + labelWidth
+                        FlowRow(Modifier.fillMaxWidth().padding(horizontal = inset), maxItemsInEachRow = if(maxWidth < minimumWidth) 3 else 6,
+                            horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                            AppIconButton(onClick = onPreviousChapter, modifier = button, enabled = state.previousChapterEnabled) { Icon(Icons.Outlined.SkipPrevious, "上一章") }
+                            if(showTocLabel) AppTextButton(onClick = onToc, contentPadding = PaddingValues(horizontal = 8.dp), colors = ButtonDefaults.textButtonColors(contentColor = foreground)) {
+                                Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, null, Modifier.size(18.dp))
+                                Text(" $tocLabel", maxLines = 1)
+                            } else AppIconButton(onClick = onToc, modifier = button) { Icon(Icons.AutoMirrored.Outlined.FormatListBulleted, tocLabel) }
+                            AppIconButton(onClick = onBookmark, modifier = button) { Icon(Icons.Outlined.Bookmarks, "本书书签与批注") }
+                            AppIconButton(onClick = onReferences, modifier = button) { Icon(Icons.Outlined.Badge, "角色与术语速查") }
+                            AppIconButton(onClick = onPreferences, modifier = button) { Icon(Icons.Outlined.TextFields, "阅读设置") }
+                            AppIconButton(onClick = onNextChapter, modifier = button, enabled = state.nextChapterEnabled) { Icon(Icons.Outlined.SkipNext, if(state.nextIsVolume) "下一分卷" else "下一章") }
                         }
                     }
                     val toolbarHint = if(settings.tapPageTurn) "点击中间区域收起工具栏" else "点击正文收起工具栏"

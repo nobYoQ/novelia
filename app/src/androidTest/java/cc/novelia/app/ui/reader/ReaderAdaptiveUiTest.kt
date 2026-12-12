@@ -961,6 +961,40 @@ class ReaderAdaptiveUiTest {
         assertEquals(position?.index, app.store.state.value.positions[ref.key]?.index)
     }
 
+    @Test fun referenceShortcutStaysInBottomToolbarAndOutOfChapterSearch() = withReader(320.dp, appTheme = "dark",
+        initialChapter = "second", document = markedBook(),
+        initialSettings = ReaderSettings(prefetchChapters = 0, toolbarTransparency = 0f)) { _, _, resize ->
+        val shortcut = compose.onNodeWithContentDescription("角色与术语速查")
+        for(width in listOf(320.dp, 288.dp, 270.dp, 390.dp)) {
+            compose.runOnIdle { resize(width) }
+            shortcut.assertIsDisplayed().assertHasClickAction().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+                .assert(hasAnyAncestor(hasTestTag("reader-bottom-toolbar")))
+            compose.onNodeWithContentDescription("下一章").assertIsDisplayed()
+            if(width >= 288.dp) {
+                val bookmark = compose.onNodeWithContentDescription("本书书签与批注").getUnclippedBoundsInRoot()
+                val badge = shortcut.getUnclippedBoundsInRoot()
+                val preferences = compose.onNodeWithContentDescription("阅读设置").getUnclippedBoundsInRoot()
+                assertTrue(bookmark.right <= badge.left && badge.right <= preferences.left)
+                assertEquals(bookmark.top, badge.top)
+                assertEquals(badge.top, preferences.top)
+            }
+            if(width == 320.dp) {
+                compose.onNodeWithContentDescription("目录").assertIsDisplayed()
+                saveTestScreenshot("reference-toolbar-compact.png")
+            }
+        }
+        saveTestScreenshot("reference-toolbar.png")
+        shortcut.performClick()
+        compose.onNodeWithText("本章").assertIsSelected()
+        compose.onNodeWithText("关闭面板").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("reader-scroll").performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("搜索本章").performClick()
+        compose.onNodeWithText("整本搜索", substring = true).assertIsDisplayed()
+        shortcut.assertDoesNotExist()
+        saveTestScreenshot("reference-search.png")
+    }
+
     @Test fun referenceCreatesEditsSearchesAndDeletesWithoutPublishingTerms() = withReader(390.dp, initialChapter = "third",
         initialSettings = ReaderSettings(paginationMode = "scroll", indentSize = 0, prefetchChapters = 0, tapPageTurn = false),
         document = referenceBook()) { app, ref, _ ->

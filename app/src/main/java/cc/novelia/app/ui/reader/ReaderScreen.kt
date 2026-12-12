@@ -1502,7 +1502,7 @@ import kotlinx.serialization.encodeToString
                 onSpeech = { autoReading = false; speechSheet = true },
                 onAutoRead = { autoReading = false; autoReadSheet = true }, onReturnToReading = { returnToReadingPlace(returnPoint) },
                 onQueryChange = { searchGeneration++; searchJob?.cancel(); finding = false; query = it; activeMatch = null; chapterMatches = emptyList(); matchedQuery = "" },
-                onFind = { findNext(it) }, onBookSearch = { openBookSearch() }, onReferences = { openReferences() },
+                onFind = { findNext(it) }, onBookSearch = { openBookSearch() },
             )
             }
             ReaderBottomToolbar(
