@@ -268,7 +268,7 @@ internal object WebDavValidation {
             }
             "width" -> number(value, 300.0, 900.0)
             "secondaryAlpha" -> number(value, 0.0, 1.0)
-            "speechRate" -> number(value, 0.5, 2.0)
+            "speechRate" -> number(value, ReaderSettings.SPEECH_RATE_RANGE.start.toDouble(), ReaderSettings.SPEECH_RATE_RANGE.endInclusive.toDouble())
             "speechMinutes" -> nonnegativeInt(value, ReaderSettings.MAX_SPEECH_MINUTES)
             "indentSize" -> nonnegativeInt(value, ReaderSettings.INDENT_SIZE_RANGE.last)
             "speechLanguage" -> enumText(value, setOf("auto", "zh", "jp"))

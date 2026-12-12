@@ -8,6 +8,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderPreferencesTest {
+    @Test fun speechRatesKeepBothEndpointsAndTwoDecimalLabels() {
+        assertEquals(.25f, ReaderSettings.resolveSpeechRate(.1f), 0f)
+        assertEquals(4f, ReaderSettings.resolveSpeechRate(5f), 0f)
+        assertEquals(1f, ReaderSettings.resolveSpeechRate(Float.NaN), 0f)
+        assertEquals(1f, ReaderSettings().resolvedSpeechRate, 0f)
+        val options = ReaderSettings.SPEECH_RATE_OPTIONS
+        assertEquals(.25f, options.first(), 0f)
+        assertEquals(4f, options.last(), 0f)
+        assertTrue(options.zipWithNext().all { (a, b) -> a < b })
+        for((rate, label) in listOf(.25f to "0.25×", .9f to "0.9×", 1.25f to "1.25×", 4f to "4×")) {
+            assertEquals(rate, ReaderSettings.resolveSpeechRate(rate), 0f)
+            assertEquals(label, ReaderSettings.speechRateLabel(rate))
+        }
+    }
+
     @Test fun pageDirectionsAreIndependentAcrossPaginationModesAndReadingProfiles() {
         val legacy = appJson.decodeFromString<ReaderSettings>("""{"paginationMode":"auto"}""")
         assertFalse(legacy.rightToLeftPageTurn)

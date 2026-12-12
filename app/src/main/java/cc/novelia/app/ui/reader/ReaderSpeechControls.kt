@@ -33,7 +33,6 @@ import cc.novelia.app.ui.components.base.*
 import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.appRoundedCornerShape
 import cc.novelia.app.ui.theme.monochromeBorder
-import java.util.Locale
 
 @Composable internal fun ReaderSpeechSheet(
     settings: ReaderSettings, speechStatus: String, onDismiss: () -> Unit,
@@ -130,8 +129,8 @@ import java.util.Locale
         val minTileWidth = with(LocalDensity.current) { 96.sp.toDp() } + 40.dp
         FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (maxWidth >= minTileWidth * 2 + 8.dp) 2 else 1,
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SpeechOptionMenu("语速", settings.speechRate, listOf(.75f, 1f, 1.25f, 1.5f, 2f),
-                label = { "%.2f".format(Locale.ROOT, it).trimEnd('0').trimEnd('.') + "×" },
+            SpeechOptionMenu("语速", settings.resolvedSpeechRate, ReaderSettings.SPEECH_RATE_OPTIONS,
+                label = ReaderSettings::speechRateLabel,
                 onSelect = onRate, modifier = Modifier.weight(1f))
             SpeechOptionMenu("定时停止", settings.resolvedSpeechMinutes, ReaderSettings.SPEECH_TIMER_OPTIONS,
                 label = ReaderSettings::speechTimerLabel, onSelect = onTimer, modifier = Modifier.weight(1f))

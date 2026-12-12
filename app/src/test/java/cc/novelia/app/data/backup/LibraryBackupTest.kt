@@ -252,11 +252,13 @@ class LibraryBackupTest {
     @Test fun modeSnapshotsRestoreAndRejectInvalidDormantPreferences() {
         val root = temp()
         try {
-            val normal = ReaderSettings(fontSize = 22f, toolbarTransparency = .7f)
-            val ink = normal.withEInkMode(true).copy(fontSize = 28f, toolbarTransparency = 0f)
+            val normal = ReaderSettings(fontSize = 22f, toolbarTransparency = .7f, speechRate = .25f)
+            val ink = normal.withEInkMode(true).copy(fontSize = 28f, toolbarTransparency = 0f, speechRate = 4f)
             val valid = LibraryState(reader = ink, bookSettings = mapOf("syosetu/n1" to ink.withEInkMode(false)))
             val invalid = valid.copy(reader = ink.copy(beforeEInk = ink.beforeEInk?.copy(fontSize = 100f)))
-            listOf(valid, invalid).forEachIndexed { index, state ->
+            val tooSlow = valid.copy(reader = ink.copy(beforeEInk = ink.beforeEInk?.copy(speechRate = .24f)))
+            val tooFast = valid.copy(reader = ink.copy(speechRate = 4.01f))
+            listOf(valid, invalid, tooSlow, tooFast).forEachIndexed { index, state ->
                 val bytes = archive(mapOf("manifest.json" to appJson.encodeToString(manifest(state)).toByteArray(Charsets.UTF_8)))
                 val stage = File(root, "modes-$index").apply { mkdirs() }
                 if(index == 0) {

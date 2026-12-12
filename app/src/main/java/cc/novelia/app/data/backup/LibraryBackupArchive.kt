@@ -175,7 +175,7 @@ internal object LibraryBackupArchive {
             require(settings.validReadingStatusItems) { "备份阅读信息栏配置无效" }
             require(settings.validToolbarTransparency) { "备份工具栏透明度无效" }
             require(settings.fontSize in 10f..ReaderSettings.MAX_FONT_SIZE && settings.lineHeight in ReaderSettings.MIN_LINE_HEIGHT..4f && settings.width in 200f..2000f &&
-                settings.engines.size == 3 && settings.engines.toSet() == setOf("sakura", "gpt", "youdao") && settings.speechRate in .1f..5f &&
+                settings.engines.size == 3 && settings.engines.toSet() == setOf("sakura", "gpt", "youdao") && settings.speechRate in ReaderSettings.SPEECH_RATE_RANGE &&
                 settings.secondaryAlpha in 0f..1f && (settings.brightness == -1f || settings.brightness in 0f..1f)) { "备份阅读设置无效" }
         }
         require(state.positions.values.all { it.index >= 0 && it.offset >= 0 && it.textOffset >= 0 }) { "备份阅读进度无效" }

@@ -445,7 +445,11 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
                                 if(value.speechContinueChapters) TogglePreference("允许联网续章", "优先读取本地和缓存；关闭后遇到未缓存章节暂停", value.speechNetworkContinuation, defaultValue = defaults?.speechNetworkContinuation) { onChange(value.copy(speechNetworkContinuation = it)) }
                             }
                             PreferenceTarget("speed") {
-                                ReaderSlider("朗读速度 ${"%.1f".format(value.speechRate)}×", value.speechRate, .5f..2f, defaultValue = defaults?.speechRate) { onChange(value.copy(speechRate = it)) }
+                                ReaderSlider("朗读速度 ${ReaderSettings.speechRateLabel(value.resolvedSpeechRate)}", value.resolvedSpeechRate,
+                                    ReaderSettings.SPEECH_RATE_RANGE, defaultValue = defaults?.resolvedSpeechRate,
+                                    valueFormatter = ReaderSettings::speechRateLabel) {
+                                    onChange(value.copy(speechRate = (it * 100).roundToInt() / 100f))
+                                }
                             }
                             PreferenceTarget("sleep") {
                                 ChoiceRow("朗读定时停止", ReaderSettings.SPEECH_TIMER_OPTIONS.map { ReaderSettings.speechTimerLabel(it) }, ReaderSettings.SPEECH_TIMER_OPTIONS.indexOf(value.resolvedSpeechMinutes),

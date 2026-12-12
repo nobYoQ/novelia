@@ -2,6 +2,7 @@ package cc.novelia.app.data.model
 
 import cc.novelia.app.reader.ReaderTapZoneMap
 import kotlinx.serialization.Serializable
+import java.util.Locale
 
 /** 不透明 RGB 配色作为一组保存和同步，避免混用不同设备的文字与背景颜色。 */
 @Serializable data class ReaderCustomColors(
@@ -168,6 +169,11 @@ import kotlinx.serialization.Serializable
         val THEMES = listOf("system", "paper", "light", "dark", "monochrome", "custom")
         val ORIENTATIONS = listOf("system", "portrait", "landscape")
         val INDENT_SIZE_RANGE = 0..20
+        val SPEECH_RATE_RANGE = .25f..4f
+        val SPEECH_RATE_OPTIONS = listOf(SPEECH_RATE_RANGE.start, .5f, .75f, 1f, 1.25f, 1.5f, 1.75f, 2f,
+            2.5f, 3f, 3.5f, SPEECH_RATE_RANGE.endInclusive)
+        fun resolveSpeechRate(rate: Float) = if(rate.isFinite()) rate.coerceIn(SPEECH_RATE_RANGE) else 1f
+        fun speechRateLabel(rate: Float) = "%.2f".format(Locale.ROOT, rate).trimEnd('0').trimEnd('.') + "×"
         val SPEECH_TIMER_OPTIONS = listOf(0, 15, 30, 60)
         val PAGINATION_MODES = listOf("scroll", "auto", "row")
         val PAGINATION_LABELS = listOf("连续滚动", "横向分页", "行带分页")
@@ -180,6 +186,7 @@ import kotlinx.serialization.Serializable
     val resolvedIndentSize get() = if(indent) indentSize.coerceIn(INDENT_SIZE_RANGE) else 0
     val indentText get() = "　".repeat(resolvedIndentSize)
     val validIndentSize get() = indentSize in INDENT_SIZE_RANGE
+    val resolvedSpeechRate get() = resolveSpeechRate(speechRate)
     // 0 是明确的不限时选择；损坏的负数配置仍回退到默认定时。
     val resolvedSpeechMinutes get() = if(speechMinutes < 0) 30 else speechMinutes.coerceAtMost(MAX_SPEECH_MINUTES)
     val validSpeechTimer get() = speechMinutes in 0..MAX_SPEECH_MINUTES

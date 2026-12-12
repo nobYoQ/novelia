@@ -8,6 +8,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import cc.novelia.app.data.model.ReaderSettings
@@ -47,10 +50,19 @@ class ReaderSpeechControlsTest {
         compose.runOnIdle { assertEquals(0, playback.index) }
         compose.onNodeWithText("语速").performScrollTo().performClick()
         compose.onNode(hasText("1×") and hasAnyAncestor(isPopup())).assertIsSelected()
-        compose.onNodeWithText("1.25×").performClick()
+        compose.onNodeWithText("1.25×").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1.25f, settings.speechRate) }
+        for((rate, label) in listOf(.25f to "0.25×", 4f to "4×")) {
+            compose.onNodeWithText("语速").performScrollTo().performClick()
+            val option = compose.onNode(hasText(label) and hasAnyAncestor(isPopup())).performScrollTo().assertIsDisplayed()
+            if(rate == 4f) saveTestScreenshot("speech-rate-options.png")
+            option.performClick()
+            compose.runOnIdle { assertEquals(rate, settings.speechRate) }
+            compose.onNodeWithText("语速").assertTextContains(label)
+        }
         compose.onNodeWithText("定时停止").performScrollTo().performClick()
         compose.onNodeWithText("15 分钟").performClick()
-        compose.runOnIdle { assertEquals(1.25f, settings.speechRate); assertEquals(15, settings.speechMinutes) }
+        compose.runOnIdle { assertEquals(4f, settings.speechRate); assertEquals(15, settings.speechMinutes) }
         compose.onNodeWithText("定时停止").performScrollTo().performClick()
         compose.onNodeWithText("不限时").performClick()
         compose.runOnIdle { assertEquals(0, settings.speechMinutes) }
@@ -60,6 +72,22 @@ class ReaderSpeechControlsTest {
         compose.onNodeWithContentDescription("从当前段重读").performScrollTo().performClick()
         compose.onNodeWithContentDescription("停止朗读").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, restarts); assertEquals(1, stops) }
+    }
+
+    @Test fun speechPreferencesReachBothLimitsAndShowExactRates() {
+        var settings by mutableStateOf(ReaderSettings())
+        compose.setContent { NoveliaTheme("light") { AppInteractionMode(false, true) {
+            ReaderPreferences(settings, modifier = Modifier.safeDrawingPadding()) { settings = it }
+        } } }
+        compose.onNodeWithText("更多").performClick()
+        compose.onNodeWithText("朗读").performScrollTo().performClick()
+        for((rate, label) in listOf(.25f to "0.25×", 1.25f to "1.25×", 4f to "4×")) {
+            compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(settings.speechRate, .25f..4f)))
+                .performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(rate) }
+            compose.runOnIdle { assertEquals(rate, settings.speechRate) }
+            compose.onNodeWithText("朗读速度 $label").performScrollTo().assertIsDisplayed()
+            if(rate == .25f) saveTestScreenshot("speech-speed-min.png")
+        }
     }
 
     @Test fun idlePanelShowsTheExcerptAndKeepsPreparationFeedback() {

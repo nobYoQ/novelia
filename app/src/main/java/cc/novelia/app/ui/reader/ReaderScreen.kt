@@ -268,6 +268,10 @@ import kotlinx.serialization.encodeToString
             if(state.bookSettings.containsKey(ref.key)) state.copy(bookSettings = state.bookSettings + (ref.key to value))
             else state.copy(reader = value)
         }
+        if(bookSpeech != null && value.resolvedSpeechRate != storedSettings.resolvedSpeechRate) {
+            context.startService(Intent(context, ReadAloudService::class.java).setAction("rate")
+                .putExtra("rate", value.resolvedSpeechRate))
+        }
     }
     val colors = readerColors(settings, MaterialTheme.colorScheme, LocalThemePreset.current != null)
     val reducedMotion = appReducedMotion()
@@ -1664,10 +1668,7 @@ import kotlinx.serialization.encodeToString
             playback = bookSpeech, sample = paragraphs.getOrNull(firstParagraph)?.parts?.firstOrNull()?.text.orEmpty(),
             onPrevious = { stepSpeech("previous") }, onNext = { stepSpeech("next") },
             onFollow = ReadAloudService::follow,
-            onRate = { rate ->
-                updateSpeechSettings(storedSettings.copy(speechRate = rate))
-                if(bookSpeech != null) context.startService(Intent(context, ReadAloudService::class.java).setAction("rate").putExtra("rate", rate))
-            },
+            onRate = { rate -> updateSpeechSettings(storedSettings.copy(speechRate = rate)) },
             onTimer = { minutes ->
                 updateSpeechSettings(storedSettings.copy(speechMinutes = minutes))
                 if(bookSpeech != null) context.startService(Intent(context, ReadAloudService::class.java).setAction("timer").putExtra("minutes", minutes))

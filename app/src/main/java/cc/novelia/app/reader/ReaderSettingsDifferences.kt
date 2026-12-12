@@ -49,7 +49,7 @@ internal fun readerSettingsDifferences(book: ReaderSettings, defaults: ReaderSet
             else -> "跟随系统"
         } },
         "工具栏透明度" to "${(resolvedToolbarTransparency * 100).toInt()}%", "繁体显示" to traditional.label(),
-        "朗读速度" to "$speechRate×", "朗读定时停止" to ReaderSettings.speechTimerLabel(resolvedSpeechMinutes),
+        "朗读速度" to ReaderSettings.speechRateLabel(resolvedSpeechRate), "朗读定时停止" to ReaderSettings.speechTimerLabel(resolvedSpeechMinutes),
         "朗读语言" to when(speechLanguage) { "jp" -> "日文"; "zh" -> "中文"; else -> "随显示模式" },
         "连续听书" to speechContinueChapters.label(), "联网续章" to speechNetworkContinuation.label(),
         "自动预读后续章节" to "$prefetchChapters 章", "仅 Wi-Fi 自动预读" to prefetchWifiOnly.label()

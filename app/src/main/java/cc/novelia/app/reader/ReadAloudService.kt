@@ -96,7 +96,7 @@ class ReadAloudService : Service() {
             "previous" -> step(-1)
             "next" -> step(1)
             "rate" -> {
-                rate = intent.getFloatExtra("rate", rate).coerceIn(.5f, 2f)
+                rate = ReaderSettings.resolveSpeechRate(intent.getFloatExtra("rate", rate))
                 engine?.setSpeechRate(rate)
             }
             "timer" -> {
@@ -114,7 +114,11 @@ class ReadAloudService : Service() {
             "start" -> {
                 loadJob?.cancel(); continuation = null; binding = null; currentUtterance = null; engine?.stop(); paragraphs = emptyList(); segments = emptyList(); playback.value = null; loading = true
                 ensureSpeechEngine()
-                index = 0; title = intent.getStringExtra("title") ?: "小说朗读"; rate = intent.getFloatExtra("rate", 1f); language = if(intent.getBooleanExtra("japanese", false)) Locale.JAPAN else Locale.SIMPLIFIED_CHINESE; paused = false
+                index = 0
+                title = intent.getStringExtra("title") ?: "小说朗读"
+                rate = ReaderSettings.resolveSpeechRate(intent.getFloatExtra("rate", 1f))
+                language = if(intent.getBooleanExtra("japanese", false)) Locale.JAPAN else Locale.SIMPLIFIED_CHINESE
+                paused = false
                 // 按 Android 要求立即进入前台服务，再把全部 IO 放到主线程之外。
                 startForeground(100, notification())
                 setSleepTimer(intent.getIntExtra("minutes", 30))

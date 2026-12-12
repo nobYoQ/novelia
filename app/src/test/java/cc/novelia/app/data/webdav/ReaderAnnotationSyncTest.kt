@@ -69,6 +69,19 @@ class ReaderAnnotationSyncTest {
         assertTrue(legacyRestored.withEInkMode(false).rowShowPartialLines)
     }
 
+    @Test fun speechRateSyncPreservesBothLimitsAndRejectsOutOfRangeValues() {
+        val slow = ReaderSettings(speechRate = .25f)
+        val fast = ReaderSettings(speechRate = 4f)
+        val docs = documents(LibraryState(reader = slow, bookSettings = mapOf(key to fast)))
+        docs.values.forEach { WebDavProjection.validateRecords(it) }
+        val restored = WebDavProjection.applyLibrary(LibraryState(), docs, setOf(SyncDomain.SETTINGS))
+        assertEquals(slow, restored.reader)
+        assertEquals(fast, restored.bookSettings.getValue(key))
+        for(rate in listOf(.24f, 4.01f)) assertThrows(IllegalArgumentException::class.java) {
+            WebDavProjection.validateField(SyncDomain.SETTINGS, "@reader", "speechRate", JsonPrimitive(rate))
+        }
+    }
+
     @Test fun unlimitedTimerSyncsInDefaultAndBookPreferences() {
         val custom = ReaderSettings(speechMinutes = 0)
         val docs = documents(LibraryState(reader = custom, bookSettings = mapOf(key to custom)))
