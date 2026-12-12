@@ -985,7 +985,7 @@ class ReaderAdaptiveUiTest {
         }
         saveTestScreenshot("reference-toolbar.png")
         shortcut.performClick()
-        compose.onNodeWithText("本章").assertIsSelected()
+        compose.onNodeWithText("全部").assertIsSelected()
         compose.onNodeWithText("关闭面板").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("reader-scroll").performTouchInput { click(center) }
@@ -1042,9 +1042,9 @@ class ReaderAdaptiveUiTest {
         compose.waitForIdle()
         compose.onNodeWithTag("reader-scroll").performTouchInput { click(center) }
         compose.onNodeWithContentDescription("角色与术语速查").performClick()
-        compose.onNodeWithText("本章").assertIsSelected()
-        compose.onNodeWithText("全部").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("蓝色的信").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("全部").assertIsSelected()
+        compose.onNodeWithText("本章").assertIsNotSelected()
         saveTestScreenshot("reference-directory.png")
         compose.onNode(hasText("角色") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("露娜").fetchSemanticsNodes().isNotEmpty() }
@@ -1056,6 +1056,54 @@ class ReaderAdaptiveUiTest {
     private fun referenceReader(block: (NoveliaApplication, BookRef) -> Unit) = withReader(390.dp, initialChapter = "third",
         initialSettings = ReaderSettings(paginationMode = "scroll", indentSize = 0, prefetchChapters = 0, tapPageTurn = false),
         document = referenceBook(), reducedMotion = false) { app, ref, _ -> block(app, ref) }
+
+    @Test fun referenceCategoriesKeepThePanelStableAndReturnToTheSelectedRow() = referenceReader { app, ref ->
+        app.store.update { state ->
+            (1..14).fold(state.updateReference(ref, null, ReaderReference(name = "北方学院", kind = ReferenceKind.Group))) { saved, index ->
+                saved.updateReference(ref, null, ReaderReference(name = "旅人$index", description = "第 ${index} 位来客"))
+            }
+        }
+        compose.onNodeWithContentDescription("角色与术语速查").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("reference-categories").fetchSemanticsNodes().isNotEmpty() }
+        fun chip(label: String) = hasText(label) and hasAnyAncestor(hasTestTag("reference-categories"))
+        fun layout() = listOf("reference-panel", "reference-search", "reference-categories", "reference-list").map {
+            compose.onNodeWithTag(it).getUnclippedBoundsInRoot()
+        }
+        compose.onNode(chip("全部")).assertIsSelected()
+        val bounds = layout()
+        fun select(label: String) {
+            compose.onNode(chip(label)).assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodes(chip(label) and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(bounds, layout())
+        }
+        val list = compose.onNodeWithTag("reference-list")
+        list.performScrollToNode(hasText("旅人1"))
+        select("其他")
+        compose.onNodeWithText("北方学院").assertIsDisplayed()
+        compose.onNodeWithText("旅人1").assertDoesNotExist()
+        saveTestScreenshot("reference-category-other.png")
+        select("本章")
+        compose.onNodeWithText("本章当前位置前没有匹配的词条").assertIsDisplayed()
+        select("全部")
+        compose.onNodeWithText("旅人14").assertIsDisplayed()
+        select("角色")
+        list.performScrollToNode(hasText("旅人1"))
+        val last = compose.onNodeWithText("旅人1")
+        val place = last.getUnclippedBoundsInRoot()
+        last.performClick()
+        compose.onNodeWithContentDescription("词条列表").performClick()
+        compose.onNode(chip("角色")).assertIsSelected()
+        assertEquals(place, last.getUnclippedBoundsInRoot())
+        select("其他")
+        select("角色")
+        select("本章")
+        compose.onNodeWithContentDescription("关闭速查").performClick()
+        compose.onNodeWithTag("reader-scroll").performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("角色与术语速查").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(chip("全部") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("旅人14").assertIsDisplayed()
+        saveTestScreenshot("reference-category-all.png")
+    }
 
     @Test fun referenceDraftCanBeEditedSavedAndRolledBackForThisChapter() = referenceReader { app, ref ->
         val person = ReaderReference(name = "露娜", original = "Luna", aliases = listOf("小露"), description = "旅人")

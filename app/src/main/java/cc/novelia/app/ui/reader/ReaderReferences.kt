@@ -1,6 +1,7 @@
 package cc.novelia.app.ui.reader
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -33,9 +34,12 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
         value = c.referenceCatalog(state, ref, toc, at.chapterId, at.sourceParagraph, at.selection)
     }
     ReaderSheet(dismiss) {
-        val catalog = result
-        if(catalog == null) AppLinearProgressIndicator(Modifier.fillMaxWidth())
-        else ReferenceContent(c, ref, at, settings, catalog, dismiss)
+        // 弹层锚点只取决于可用视口，不随分类、搜索结果或空列表改变。
+        Column(Modifier.fillMaxWidth().fillMaxHeight(if(appReducedMotion()) 1f else .8f).testTag("reference-panel")) {
+            val catalog = result
+            if(catalog == null) AppLinearProgressIndicator(Modifier.fillMaxWidth())
+            else ReferenceContent(c, ref, at, settings, catalog, dismiss)
+        }
     }
 }
 
@@ -55,7 +59,7 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
         else -> initial.singleOrNull() ?: ReaderReference(name = at.query)
     }) }
     var query by remember(at) { mutableStateOf(if(initial.size > 1) at.query else "") }
-    var category by remember(at) { mutableIntStateOf(if(initial.size > 1) 1 else 0) }
+    var category by remember(at) { mutableStateOf(ReferenceCategory.All) }
     var attaching by remember(at) { mutableStateOf(direct == null && quote != null && at.query.isBlank()) }
     var asAlias by remember(at) { mutableStateOf(at.query.isNotBlank()) }
     var edit by remember(at) { mutableStateOf<ReferenceEdit?>(null) }
@@ -68,6 +72,9 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
         if(selected.id.isBlank()) selected else entries.firstOrNull { it.id == selected.id } ?: selected
     }
     val looking = !attaching && item != null
+    val filter = query.trim()
+    val rows = rememberReferenceRows(entries, at, settings, if(attaching) ReferenceCategory.All else category, filter)
+    val list = remember(rows.category, filter) { LazyListState() }
     fun save(previous: ReaderReference?, next: ReaderReference?) {
         if(busy) return
         busy = true
@@ -87,7 +94,7 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
                 edit = null
                 attaching = false
                 focus = result?.let(timeline::project)
-                if(result == null) { category = 1; query = ""; trail.clear() }
+                if(result == null) { query = ""; trail.clear() }
                 undoVersion = false
             } catch(e: CancellationException) { throw e }
             catch(e: Exception) { failure = e.friendlyMessage() }
@@ -121,7 +128,7 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
             else if(trail.isNotEmpty()) {
                 val id = trail.removeAt(trail.lastIndex)
                 focus = entries.firstOrNull { it.id == id }
-            } else { attaching = false; focus = null; category = 1 }
+            } else { attaching = false; focus = null }
         }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if(attaching && item != null || trail.isNotEmpty()) "返回速查" else "词条列表") }
         else Spacer(Modifier.width(10.dp))
         Text(when {
@@ -159,7 +166,7 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
                 FilterChip(selected = !asAlias, onClick = { asAlias = false; failure = null }, label = { Text("保存为摘录") })
             }
         }
-        ReferenceList(entries, at, settings, query, { query = it; failure = null }, category, { category = it }, attaching,
+        ReferenceList(rows, list, entries.isEmpty(), query, { query = it; failure = null }, { category = it }, attaching,
             onPick = ::pick, onSearch = { focus = ReaderReference(name = query.trim()) }, onNew = ::newEntry)
     }
     edit?.let { request ->
@@ -183,55 +190,70 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
 
 internal val ReaderReference.isNew get() = id.isBlank() && original.isBlank() && inheritedFrom == null
 
-@Composable private fun ColumnScope.ReferenceList(entries: List<ReaderReference>, at: ReferenceWindow, settings: ReaderSettings,
-    query: String, search: (String) -> Unit, category: Int, select: (Int) -> Unit, attaching: Boolean,
+private enum class ReferenceCategory(val label: String) {
+    All("全部"), Chapter("本章"), People("角色"), Other("其他"),
+}
+
+private data class ReferenceRows(val category: ReferenceCategory, val items: List<ReaderReference>)
+
+/** 切换时保留上一次完整结果，分类选中态与新列表在同一帧更新。本章只在首次选中时扫描。 */
+@Composable private fun rememberReferenceRows(entries: List<ReaderReference>, at: ReferenceWindow, settings: ReaderSettings,
+    category: ReferenceCategory, filter: String): ReferenceRows {
+    val cached = remember(entries, at, settings) { mutableMapOf<ReferenceCategory, List<ReaderReference>>() }
+    var rows by remember(entries, at, settings) { mutableStateOf(ReferenceRows(ReferenceCategory.All, entries)) }
+    LaunchedEffect(entries, at, settings, category, filter) {
+        val matches = if(filter.isNotEmpty()) withContext(Dispatchers.Default) {
+            entries.filter { row ->
+                ensureActive()
+                row.names.any { it.contains(filter, ignoreCase = true) }
+            }
+        } else cached.getOrPut(category) {
+            when(category) {
+                ReferenceCategory.All -> entries
+                ReferenceCategory.Chapter -> withContext(Dispatchers.Default) { chapterReferences(entries, at.before(settings)) }
+                ReferenceCategory.People -> withContext(Dispatchers.Default) { entries.filter { it.kind == ReferenceKind.Person } }
+                ReferenceCategory.Other -> withContext(Dispatchers.Default) { entries.filterNot { it.kind == ReferenceKind.Person } }
+            }
+        }
+        rows = ReferenceRows(category, matches)
+    }
+    return rows
+}
+
+@Composable private fun ColumnScope.ReferenceList(rows: ReferenceRows, list: LazyListState, noEntries: Boolean,
+    query: String, search: (String) -> Unit, select: (ReferenceCategory) -> Unit, attaching: Boolean,
     onPick: (ReaderReference) -> Unit, onSearch: () -> Unit, onNew: () -> Unit) {
     val filter = query.trim()
-    val matches = if(filter.isBlank() && (attaching || category == 1)) entries else key(entries, at, settings, filter, category) {
-        produceState<List<ReaderReference>?>(null) {
-            value = withContext(Dispatchers.Default) {
-                when {
-                    filter.isNotEmpty() -> entries.filter { row ->
-                        ensureActive()
-                        row.names.any { it.contains(filter, ignoreCase = true) }
-                    }
-                    category == 0 -> chapterReferences(entries, at.before(settings))
-                    category == 2 -> entries.filter { it.kind == ReferenceKind.Person }
-                    else -> entries.filter { it.kind != ReferenceKind.Person }
-                }
-            }
-        }.value
-    }
-    Column(Modifier.fillMaxWidth().weight(1f, fill = false).imePadding()) {
+    Column(Modifier.fillMaxWidth().weight(1f).imePadding()) {
         AppTextField(query, { search(it.take(100)) }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
             .testTag("reference-search"), singleLine = true, placeholder = { Text("搜索名称、原文或别名") },
             leadingIcon = { Icon(Icons.Outlined.Search, null) },
             trailingIcon = if(query.isNotEmpty()) ({ AppIconButton({ search("") }) { Icon(Icons.Outlined.Close, "清空关键词") } }) else null)
-        AppLazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), fillHeight = false, listModifier = Modifier.testTag("reference-list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if(!attaching && filter.isBlank()) item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("本章", "全部", "角色", "其他").forEachIndexed { index, label ->
-                        FilterChip(selected = index == category, onClick = { select(index) }, label = { Text(label) })
-                    }
+        if(!attaching && filter.isBlank()) {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("reference-categories"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for(option in ReferenceCategory.entries) {
+                    FilterChip(selected = option == rows.category, onClick = { select(option) }, label = { Text(option.label) })
                 }
             }
+        }
+        AppLazyColumn(Modifier.fillMaxWidth().weight(1f), state = list, listModifier = Modifier.testTag("reference-list"),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if(!attaching && filter.isNotEmpty()) item {
                 AppTextButton(onSearch) { Text("查找「$filter」的前文", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            if(matches == null) {
-                item { AppLinearProgressIndicator(Modifier.fillMaxWidth()) }
-            } else if(matches.isEmpty()) item {
+            if(rows.items.isEmpty()) item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(when {
-                        entries.isEmpty() -> "还没有词条"
-                        !attaching && category == 0 && filter.isBlank() -> "本章当前位置前没有匹配的词条"
+                        noEntries -> "还没有词条"
+                        !attaching && rows.category == ReferenceCategory.Chapter && filter.isBlank() -> "本章当前位置前没有匹配的词条"
                         else -> "没有匹配的词条"
                     }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     AppTextButton(onNew) { Text(if(attaching) "新建词条并收录摘录" else "新建词条") }
                 }
             }
-            items(matches.orEmpty()) { row ->
+            items(rows.items) { row ->
                 Surface(onClick = { onPick(row) }, shape = appRoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
