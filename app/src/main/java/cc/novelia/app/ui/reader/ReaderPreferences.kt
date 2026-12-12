@@ -348,6 +348,12 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
                     }
                     else -> {
                         var expanded by state.expandedGroup
+                        PreferenceTarget("reference-marks") {
+                            TogglePreference("正文词条速查", "用稍淡的字色标记已收录的名称和别名，轻点查看简介",
+                                value.showReferenceMarks, defaultValue = defaults?.showReferenceMarks) {
+                                onChange(value.copy(showReferenceMarks = it))
+                            }
+                        }
                         ReaderPreferenceGroup("EPUB 附加显示", "假名注音、脚注弹窗与原书强调样式", expanded == "epub", { expanded = if (expanded == "epub") "" else "epub" }) {
                             PreferenceTarget("ruby") {
                                 TogglePreference("显示假名注音", "在汉字上方显示原书提供的读音", value.showEpubRuby, defaultValue = defaults?.showEpubRuby) { onChange(value.copy(showEpubRuby = it)) }

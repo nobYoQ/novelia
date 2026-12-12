@@ -121,15 +121,15 @@ class ReaderAnnotationSyncTest {
         assertEquals(1, restored.withEInkMode(false).indentSize)
     }
 
-    @Test fun epubDisplaySwitchesSyncAndLegacyRecordsPreserveLocalChoices() {
-        val custom = ReaderSettings(showEpubRuby = false, epubFootnotePopup = false, showEpubStyles = false)
+    @Test fun textDisplaySwitchesSyncAndLegacyRecordsPreserveLocalChoices() {
+        val custom = ReaderSettings(showEpubRuby = false, epubFootnotePopup = false, showEpubStyles = false, showReferenceMarks = false)
         val remote = LibraryState(reader = custom, bookSettings = mapOf(key to custom.copy(showEpubRuby = true)))
         val docs = documents(remote)
         docs.values.forEach { WebDavProjection.validateRecords(it) }
         val restored = WebDavProjection.applyLibrary(LibraryState(), docs, setOf(SyncDomain.SETTINGS))
         assertEquals(custom, restored.reader)
         assertEquals(remote.bookSettings, restored.bookSettings)
-        val fields = setOf("showEpubRuby", "epubFootnotePopup", "showEpubStyles")
+        val fields = setOf("showEpubRuby", "epubFootnotePopup", "showEpubStyles", "showReferenceMarks")
         val legacy = docs.getValue(SyncDomain.SETTINGS).let { doc -> doc.copy(records = doc.records.mapValues { (_, record) -> record.copy(fields = record.fields - fields) }) }
         WebDavProjection.validateRecords(legacy)
         assertEquals(custom, WebDavProjection.applyLibrary(LibraryState(reader = custom), mapOf(SyncDomain.SETTINGS to legacy), setOf(SyncDomain.SETTINGS)).reader)

@@ -67,6 +67,7 @@ import kotlinx.serialization.Serializable
     val showEpubRuby: Boolean? = null,
     val epubFootnotePopup: Boolean? = null,
     val showEpubStyles: Boolean? = null,
+    val showReferenceMarks: Boolean? = null,
     val rowShowPartialLines: Boolean? = null,
     val letterSpacing: Float? = null,
     val nightReading: Boolean? = null,
@@ -136,6 +137,7 @@ import kotlinx.serialization.Serializable
     val showEpubRuby: Boolean = true,
     val epubFootnotePopup: Boolean = true,
     val showEpubStyles: Boolean = true,
+    val showReferenceMarks: Boolean = true,
     // 保留旧开关，缺失格数的历史设置仍为两格；0 表示不缩进。
     val indentSize: Int = 2,
     // 行带分页默认保留底部局部行，与连续滚动保持一致；关闭后静止时隐藏底部不完整行。
@@ -285,6 +287,7 @@ import kotlinx.serialization.Serializable
         showEpubRuby = showEpubRuby,
         epubFootnotePopup = epubFootnotePopup,
         showEpubStyles = showEpubStyles,
+        showReferenceMarks = showReferenceMarks,
         rowShowPartialLines = rowShowPartialLines,
         letterSpacing = letterSpacing, nightReading = nightReading, nightPreset = nightPreset,
         brightnessPreferences = brightnessPreferences, nightBrightness = nightBrightness,
@@ -353,6 +356,7 @@ import kotlinx.serialization.Serializable
         showEpubRuby = state.showEpubRuby ?: showEpubRuby,
         epubFootnotePopup = state.epubFootnotePopup ?: epubFootnotePopup,
         showEpubStyles = state.showEpubStyles ?: showEpubStyles,
+        showReferenceMarks = state.showReferenceMarks ?: showReferenceMarks,
         rowShowPartialLines = state.rowShowPartialLines ?: rowShowPartialLines,
         letterSpacing = state.letterSpacing ?: letterSpacing,
         nightReading = state.nightReading ?: nightReading,

@@ -102,6 +102,18 @@ class ReaderPreferencesTest {
         assertEquals("27.0 sp", differences.single().book)
     }
 
+    @Test fun referenceMarksDefaultOnAndPreserveExplicitChoicesWithoutChangingTextAnchors() {
+        val defaults = appJson.decodeFromString<ReaderSettings>("{}")
+        assertTrue(defaults.showReferenceMarks)
+        val custom = defaults.copy(showReferenceMarks = false)
+        val state = LibraryState(reader = defaults, bookSettings = mapOf("local/book" to custom))
+        assertEquals(state, appJson.decodeFromString<LibraryState>(appJson.encodeToString(state)))
+        assertFalse(custom.withEInkMode(true).withEInkMode(false).showReferenceMarks)
+        assertEquals("正文词条速查", cc.novelia.app.reader.readerSettingsDifferences(custom, defaults).single().label)
+        assertEquals(cc.novelia.app.data.webdav.WebDavProjection.anchorSource(defaults),
+            cc.novelia.app.data.webdav.WebDavProjection.anchorSource(custom))
+    }
+
     @Test fun epubDisplaySwitchesPersistIndependentlyInDefaultsBookOverridesAndBackups() {
         val defaults = appJson.decodeFromString<ReaderSettings>("{}")
         assertTrue(defaults.showEpubRuby && defaults.epubFootnotePopup && defaults.showEpubStyles)

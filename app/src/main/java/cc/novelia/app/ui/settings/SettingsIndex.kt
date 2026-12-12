@@ -136,6 +136,7 @@ internal val settingsIndex = listOf(
     SettingTarget("ruby", "显示假名注音", "日语读音ruby", tab = 3, group = "epub"),
     SettingTarget("note", "点击脚注弹窗", "注释", tab = 3, group = "epub"),
     SettingTarget("styles", "显示原书强调样式", "加粗斜体下划线", tab = 3, group = "epub"),
+    SettingTarget("reference-marks", "正文词条速查", "人名 角色 术语 别名 标记 点击 简介", tab = 3),
     SettingTarget("replace", "本书文字替换", "词句替换", tab = 3),
     SettingTarget("prefetch", "自动预读后续章节", "离线缓存预下载", tab = 3, group = "offline"),
     SettingTarget("prefetch-wifi", "仅 Wi-Fi 自动预读", "离线流量", tab = 3, group = "offline"),
