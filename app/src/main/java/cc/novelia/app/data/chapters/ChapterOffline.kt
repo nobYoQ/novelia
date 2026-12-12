@@ -4,9 +4,11 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import cc.novelia.app.data.auth.AuthenticationSession
+import cc.novelia.app.data.auth.SessionChangedException
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.network.NoveliaApi
 import cc.novelia.app.data.storage.LocalStore
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,31 +30,85 @@ fun chapterNetworkAllowed(context: Context, wifiOnly: Boolean): Boolean {
  * 每章检查取消与账号状态，新增网络读取前检查网络策略；清理缓存后不能继续用旧代次写入。
  * 手动缓存检查实际落盘结果，自动预读则尽力改善体验，失败由阅读页面处理而不替换当前正文。
  */
-class ChapterOffline(private val store: LocalStore, private val api: NoveliaApi, private val session: AuthenticationSession) {
+class ChapterOffline(
+    private val store: LocalStore, private val api: NoveliaApi, private val session: AuthenticationSession,
+    private val networkAllowed: (Boolean) -> Boolean = { chapterNetworkAllowed(store.context, it) },
+) {
     private val slots = Semaphore(MAX_CONCURRENT_CHAPTERS)
-    internal suspend fun cache(request: ChapterCacheRequest, progress: suspend (Int, Int) -> Unit) = withContext(Dispatchers.IO) {
-        val (key, generation, _, ids, wifiOnly) = request
+    internal suspend fun cache(request: ChapterCacheRequest, progress: ChapterReport) = withContext(Dispatchers.IO) {
+        val (key, generation, plan) = request
         val (ref, binding) = key
-        require(!ref.isLocal && !ref.isWenku)
-        require(ids.size <= 200)
         val saveDirectory = AtomicBoolean(true)
-        cacheChapterBatch(ids, slots, load = { id ->
-            currentCoroutineContext().ensureActive()
-            session.ensureCurrent(binding)
-            if(store.chapterGeneration(ref) != generation) throw CancellationException("缓存已清理")
-            if(store.cachedChapter(ref, id) == null) {
-                check(chapterNetworkAllowed(store.context, wifiOnly)) { if(wifiOnly) "已暂停：当前不是 Wi-Fi 网络" else "已暂停：网络不可用" }
-                store.chapterRequests.load(api, session, binding, generation, ref, id)
-                currentCoroutineContext().ensureActive()
+        val done = request.cached.toMutableSet()
+        val failures = plan.failures.toMutableMap()
+
+        fun checkCurrent() {
+            try {
                 session.ensureCurrent(binding)
-                // 网络策略改变后，本批次不得继续发出下一项请求。
-                check(store.cachedChapter(ref, id) != null) { "章节缓存未保存，请检查可用存储空间" }
+            } catch(_: SessionChangedException) {
+                throw CachePaused(CacheStop.Session)
+            }
+            if(store.chapterGeneration(ref) != generation) throw CancellationException("缓存已清理")
+        }
+        fun checkNetwork() {
+            if(!networkAllowed(plan.wifiOnly)) {
+                throw CachePaused(if(plan.wifiOnly && networkAllowed(false)) CacheStop.Wifi else CacheStop.Network)
+            }
+        }
+        fun persist(snapshot: ChapterCheckpoint?) {
+            checkCurrent()
+            try {
+                store.savePendingChapters(key, generation, snapshot)
+            } catch(_: IOException) {
+                throw CachePaused(CacheStop.Storage)
+            }
+        }
+
+        // 首次请求前保存范围。已完成的正文就是检查点，无需每下载一章就重写任务文件。
+        persist(plan)
+        cacheChapterBatch(request.ids, slots, load = { id ->
+            checkCurrent()
+            if(store.cachedChapter(ref, id) == null) {
+                checkNetwork()
+                try {
+                    store.chapterRequests.load(api, session, binding, generation, ref, id, recoverNetwork = false)
+                } catch(e: IOException) {
+                    checkCurrent()
+                    checkNetwork()
+                    throw e
+                }
+                currentCoroutineContext().ensureActive()
+                checkCurrent()
+                if(store.cachedChapter(ref, id) == null) throw CachePaused(CacheStop.Storage)
             }
             if(saveDirectory.compareAndSet(true, false)) {
-                store.withChapterCacheGeneration(ref, generation) { store.retainBookDetail(ref, binding.cacheAccount, request.detail) }
-                    ?: throw CancellationException("缓存已清理")
+                try {
+                    store.withChapterCacheGeneration(ref, generation) {
+                        store.retainBookDetail(ref, binding.cacheAccount, request.detail)
+                    } ?: throw CancellationException("缓存已清理")
+                } catch(_: IOException) {
+                    throw CachePaused(CacheStop.Storage)
+                }
             }
-        }, progress = progress)
+        }) { id, failure ->
+            if(failure == null) {
+                done += id
+                failures.remove(id)
+            } else {
+                failures[id] = failure
+                persist(plan.copy(failures = failures.toMap()))
+            }
+            progress(id, failure)
+        }
+        // 预算淘汰可能发生在同一批的后续写入中，不能把刚被淘汰的章节算作可离线阅读。
+        currentCoroutineContext().ensureActive()
+        checkCurrent()
+        val present = store.cachedIds(done.associateBy { store.chapterFile(ref, it).name })
+        for(id in done - present) {
+            failures[id] = ChapterFailure.Evicted
+            progress(id, ChapterFailure.Evicted)
+        }
+        persist(if(present.size == plan.ids.size) null else plan.copy(failures = failures.toMap()))
     }
 
     /** 沿 nextId 最多预读五章，使用 visited 防止服务端章节链接形成环；已有缓存可直接复用。 */
@@ -67,7 +123,7 @@ class ChapterOffline(private val store: LocalStore, private val api: NoveliaApi,
             val id = next ?: return@withContext
             if(!visited.add(id)) return@withContext
             session.ensureCurrent(binding)
-            if(generation != store.chapterGeneration(ref) || !chapterNetworkAllowed(store.context, wifiOnly)) return@withContext
+            if(generation != store.chapterGeneration(ref) || !networkAllowed(wifiOnly)) return@withContext
             val cached = store.cachedChapter(ref, id)
             val chapter = cached ?: store.chapterRequests.load(api, session, binding, generation, ref, id)
             currentCoroutineContext().ensureActive()

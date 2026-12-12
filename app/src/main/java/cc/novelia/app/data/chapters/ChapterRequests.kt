@@ -27,13 +27,14 @@ class ChapterRequests(private val store: LocalStore) {
     fun invalidateBook(ref: BookRef) { requests.cancelWhere { it.book == ref } }
 
     suspend fun load(api: NoveliaApi, session: AuthenticationSession, binding: SessionBinding,
-        generation: ChapterCacheGeneration, ref: BookRef, id: String): Chapter {
+        generation: ChapterCacheGeneration, ref: BookRef, id: String, recoverNetwork: Boolean = true): Chapter {
         session.ensureCurrent(binding)
         if (generation != store.chapterGeneration(ref)) throw CancellationException("缓存已清理")
         val chapter = requests.await(Key(api, binding, generation, ref, id)) {
             session.ensureCurrent(binding)
             if (generation != store.chapterGeneration(ref)) throw CancellationException("缓存已清理")
-            val fetched = appJson.decodeFromString<Chapter>(api.request("GET", "novel/${ref.key}/chapter/${encodeSegment(id)}", binding = binding))
+            val fetched = appJson.decodeFromString<Chapter>(api.request("GET", "novel/${ref.key}/chapter/${encodeSegment(id)}",
+                binding = binding, recoverNetwork = recoverNetwork))
             currentCoroutineContext().ensureActive()
             session.ensureCurrent(binding)
             // 缓存写入失败不妨碍前台阅读已成功返回的正文。

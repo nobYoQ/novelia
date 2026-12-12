@@ -1,5 +1,7 @@
 package cc.novelia.app.data.library
 
+import cc.novelia.app.data.chapters.MAX_CACHE_BATCH
+import cc.novelia.app.data.chapters.chapterIds
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.data.model.LibraryState
@@ -48,14 +50,15 @@ fun LibraryState.nextMountedVolume(ref: BookRef): SavedBook? {
 
 /** 单次手动操作限制处理范围，用户可另选下一批继续。 */
 fun chapterCacheRange(toc: List<TocItem>, first: Int, last: Int): List<String> {
-    val chapters = toc.mapNotNull { it.chapterId }.distinct()
+    val chapters = toc.chapterIds()
     require(first in 1..chapters.size && last in first..chapters.size) { "请输入目录范围内的起止章节" }
-    require(last - first < 200) { "每次最多缓存 200 章，请分批选择" }
-    return chapters.subList(first - 1, last)
+    require(last - first < MAX_CACHE_BATCH) { "每次最多缓存 $MAX_CACHE_BATCH 章，请分批选择" }
+    return chapters.subList(first - 1, last).toList()
 }
 
 fun offlineRangeLabel(toc: List<TocItem>, cachedIds: Set<String>): String {
-    val numbers = toc.mapNotNull { it.chapterId }.mapIndexedNotNull { index, id -> (index + 1).takeIf { id in cachedIds } }
+    val ids = toc.chapterIds()
+    val numbers = ids.mapIndexedNotNull { index, id -> (index + 1).takeIf { id in cachedIds } }
     if(numbers.isEmpty()) return "暂无离线章节"
     val groups = mutableListOf<String>()
     var start = numbers.first()
@@ -63,5 +66,5 @@ fun offlineRangeLabel(toc: List<TocItem>, cachedIds: Set<String>): String {
     fun append() { groups += if(start == last) "$start" else "$start–$last" }
     for(number in numbers.drop(1)) { if(number == last + 1) last = number else { append(); start = number; last = number } }
     append()
-    return "已缓存 ${numbers.size}/${toc.count { it.chapterId != null }} 章 · 第 ${groups.take(6).joinToString("、")}${if(groups.size > 6) "…" else ""} 章"
+    return "已缓存 ${numbers.size}/${ids.size} 章 · 第 ${groups.take(6).joinToString("、")}${if(groups.size > 6) "…" else ""} 章"
 }

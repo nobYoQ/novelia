@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import cc.novelia.app.NoveliaApplication
 import cc.novelia.app.data.chapters.ChapterCacheKey
 import cc.novelia.app.data.chapters.ChapterCacheRequest
+import cc.novelia.app.data.chapters.ChapterCheckpoint
 import cc.novelia.app.data.chapters.ChapterOffline
 import cc.novelia.app.data.chapters.chapterNetworkAllowed
 import cc.novelia.app.data.model.*
@@ -96,7 +97,7 @@ class ChapterCacheManagementTest {
             app.metadataCache.write(key, appJson.encodeToString(detail))
             runBlocking {
                 ChapterOffline(app.store, app.api, app.session).cache(ChapterCacheRequest(ChapterCacheKey(ref, binding),
-                    app.store.chapterGeneration(ref), 1, listOf("one"), false, detail)) { _, _ -> }
+                    app.store.chapterGeneration(ref), ChapterCheckpoint(listOf("one"), false), detail)) { _, _ -> }
             }
             app.store.invalidateBookDetail(ref, binding.cacheAccount)
             assertNull(app.metadataCache.read(key))
@@ -117,7 +118,7 @@ class ChapterCacheManagementTest {
             compose.onNodeWithText(detail.title).performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithText("目录 2").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("目录 2").performClick()
-            compose.onNodeWithText("离线第一章").performClick()
+            compose.onNode(hasText("离线第一章") and hasAnyAncestor(hasTestTag("book-toc-list"))).performClick()
             compose.waitUntil(10_000) { compose.onAllNodesWithText("飞行模式缓存正文", substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.waitUntil(10_000) { controller.readerToc(ref).toc == chapters }
         } finally {

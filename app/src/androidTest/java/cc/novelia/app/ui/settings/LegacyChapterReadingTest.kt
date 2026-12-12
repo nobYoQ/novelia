@@ -68,7 +68,9 @@ class LegacyChapterReadingTest {
             waitFor("本机已缓存 · 2 章")
             compose.onNodeWithText("旧第一章").performClick()
             waitFor("第一份旧正文")
-            compose.onNodeWithText("目录", substring = true).performClick()
+            if(compose.onAllNodesWithTag("reader-hide-wide-toc").fetchSemanticsNodes().isEmpty()) {
+                compose.onNodeWithText("目录", substring = true).performClick()
+            }
             waitFor("本机已缓存 · 2 章")
             compose.onNodeWithText("旧第二章").performClick()
             waitFor("第二份旧正文")

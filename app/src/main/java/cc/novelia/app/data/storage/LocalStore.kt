@@ -11,6 +11,8 @@ import cc.novelia.app.data.cache.MetadataCache
 import cc.novelia.app.data.cache.OfflineBookDetails
 import cc.novelia.app.data.cache.WeightedMemoryCache
 import cc.novelia.app.data.chapters.ChapterRequests
+import cc.novelia.app.data.chapters.ChapterCacheKey
+import cc.novelia.app.data.chapters.ChapterCheckpoint
 import cc.novelia.app.data.chapters.clearChapterFreshness
 import cc.novelia.app.data.documents.DocumentHashIndex
 import cc.novelia.app.data.documents.DocumentStorage
@@ -137,6 +139,36 @@ class LocalStore(val context: Context, private val syncDevicePreferences: () -> 
     private val mutableChapterCacheRevision = MutableStateFlow(0L)
     val chapterCacheRevision = mutableChapterCacheRevision.asStateFlow()
     val chapterRequests = ChapterRequests(this)
+    private val chapterTasks by lazy { File(context.noBackupFilesDir, "chapter-tasks") }
+
+    // 账号和书源只参与文件名摘要。重启后用当前登录绑定重新发起请求，绝不复用旧会话。
+    private fun taskFile(key: ChapterCacheKey): File {
+        val identity = key.binding.source + ":" + (key.binding.account?.let { "account:$it" } ?: "guest")
+        return File(chapterTasks, hashName(key.book.key) + "-" + hashName(identity) + ".json")
+    }
+
+    internal fun pendingChapters(key: ChapterCacheKey, generation: ChapterCacheGeneration): ChapterCheckpoint? =
+        withChapterCacheGeneration(key.book, generation) {
+            runCatching {
+                val text = AtomicFile(taskFile(key)).openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
+                appJson.decodeFromString<ChapterCheckpoint>(text)
+            }.getOrNull()
+        }
+
+    internal fun savePendingChapters(key: ChapterCacheKey, generation: ChapterCacheGeneration, plan: ChapterCheckpoint?) {
+        withChapterCacheGeneration(key.book, generation) {
+            val file = taskFile(key)
+            if(plan == null) AtomicFile(file).delete()
+            else atomicText(file, appJson.encodeToString(plan))
+        } ?: throw kotlinx.coroutines.CancellationException("缓存已清理")
+    }
+
+    private fun clearChapterTasks(ref: BookRef?) {
+        val prefix = ref?.let { hashName(it.key) + "-" }
+        chapterTasks.listFiles().orEmpty().filter { prefix == null || it.name.startsWith(prefix) }.forEach {
+            check(it.delete() || !it.exists()) { "未能清理离线任务，请重试" }
+        }
+    }
 
     /**
      * 在同一把锁内读取、变换并发布状态，防止并发操作基于旧快照覆盖彼此。
@@ -445,6 +477,7 @@ class LocalStore(val context: Context, private val syncDevicePreferences: () -> 
             mutableCacheGeneration.value += 1
             chapterRequests.invalidateBefore(mutableCacheGeneration.value)
         }
+        if(ref != null) clearChapterTasks(ref)
         val files = chapterCatalog.files(ref) + if(ref != null) offlineDetails.files(ref) else emptyList()
         try {
             for(file in files) {
@@ -657,6 +690,7 @@ class LocalStore(val context: Context, private val syncDevicePreferences: () -> 
         legacyChapterCacheChecked = false
         mutableCacheGeneration.value += 1
         chapterRequests.invalidateBefore(mutableCacheGeneration.value)
+        clearChapterTasks(null)
         chapterMemory.clear()
         chapterIllustrations.clear()
         cacheDir.listFiles()?.toList().orEmpty()

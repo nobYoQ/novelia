@@ -48,7 +48,8 @@ class NoveliaApi(val session: AuthenticationSession?, val baseUrl: String = "htt
     private val detailMutations = mutableMapOf<String, Long>()
     @Synchronized fun detailMutationAt(path: String): Long = maxOf(allDetailsMutationAt, detailMutations[path] ?: 0L)
     fun url(path: String, params: List<Pair<String, String>> = emptyList()): String = baseUrl.toHttpUrl().newBuilder().addEncodedPathSegments(path.trimStart('/')).apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }.build().toString()
-    suspend fun request(method: String, path: String, body: String? = null, params: Map<String, String> = emptyMap(), contentType: String = "application/json", binding: SessionBinding? = session?.capture(), errorMessage: ((Response) -> String?)? = null): String = withContext(Dispatchers.IO) {
+    suspend fun request(method: String, path: String, body: String? = null, params: Map<String, String> = emptyMap(), contentType: String = "application/json", binding: SessionBinding? = session?.capture(),
+        recoverNetwork: Boolean = true, errorMessage: ((Response) -> String?)? = null): String = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(url(path, params.toList())).header("Accept", "application/json")
             .method(method, if (method in listOf("GET", "HEAD")) null else (body ?: "").toRequestBody(contentType.toMediaType()))
             .apply { if (method in listOf("GET", "HEAD")) {
@@ -60,7 +61,8 @@ class NoveliaApi(val session: AuthenticationSession?, val baseUrl: String = "htt
             response.body?.string().orEmpty()
         }
         val text = withRequestBudget(transport.foregroundBudget()) {
-            if (method in listOf("GET", "HEAD")) recoverRead(transport.networkConnections(), ::read) else read()
+            // 手动缓存由队列统一重试，以便在下一次请求前重新检查网络限制。
+            if (recoverNetwork && method in listOf("GET", "HEAD")) recoverRead(transport.networkConnections(), ::read) else read()
         }
         if (method !in listOf("GET", "HEAD")) recordMutation(method, path, binding)
         text

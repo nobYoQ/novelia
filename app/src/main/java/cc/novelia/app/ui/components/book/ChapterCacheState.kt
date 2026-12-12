@@ -14,6 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cc.novelia.app.data.cache.ChapterCacheGeneration
+import cc.novelia.app.data.chapters.ChapterCacheKey
+import cc.novelia.app.data.chapters.ChapterCacheProgress
+import cc.novelia.app.data.chapters.ChapterCacheQueue
+import cc.novelia.app.data.chapters.ChapterCheckpoint
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.TocItem
 import cc.novelia.app.data.storage.LocalStore
@@ -21,6 +26,37 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+internal data class OfflineTaskState(
+    val generation: ChapterCacheGeneration, val task: ChapterCacheProgress?, val checked: Boolean,
+)
+
+/** 详情和缓存弹窗共用同一恢复逻辑。只读取计划，用户确认后才交给队列。 */
+@Composable internal fun rememberOfflineTask(
+    store: LocalStore, key: ChapterCacheKey, queue: ChapterCacheQueue, directory: List<String>, cached: Set<String>?,
+): OfflineTaskState {
+    val global by store.cacheGeneration.collectAsStateWithLifecycle()
+    val books by store.bookCacheGenerations.collectAsStateWithLifecycle()
+    val generation = ChapterCacheGeneration(global, books[key.book.key] ?: 0L)
+    val tasks by queue.progress.collectAsStateWithLifecycle()
+    val live = tasks[key]?.takeIf { it.generation == generation }
+    if(live != null) return OfflineTaskState(generation, live, true)
+
+    var restored by remember(key, generation) { mutableStateOf<ChapterCheckpoint?>(null) }
+    var checked by remember(key, generation) { mutableStateOf(false) }
+    LaunchedEffect(key, generation) {
+        restored = withContext(Dispatchers.IO) { store.pendingChapters(key, generation) }
+        checked = true
+    }
+    val saved = remember(restored, cached, directory, generation) {
+        if(cached == null) return@remember null
+        val plan = restored?.reconcile(directory, cached) ?: return@remember null
+        val done = plan.ids.filterTo(hashSetOf()) { it in cached }
+        if(done.size == plan.ids.size) null else ChapterCacheProgress(generation, plan, done,
+            result = "上次任务尚未完成，已按本机缓存核对进度。")
+    }
+    return OfflineTaskState(generation, saved, checked)
+}
 
 /** 两处目录共用同一缓存判断，读取、预取、批量缓存及清理后同步更新。 */
 @Composable internal fun rememberCachedChapterIds(store: LocalStore, ref: BookRef, toc: List<TocItem>): Set<String> {
