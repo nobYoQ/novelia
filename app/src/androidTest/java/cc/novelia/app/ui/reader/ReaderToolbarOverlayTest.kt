@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -1106,20 +1107,26 @@ class ReaderToolbarOverlayTest {
                 assertEquals(before, snapshot(bodyTag))
                 if(counter != null) assertEquals(counter, pageCounter())
             }
-            compose.runOnIdle { app.store.update { it.copy(reader = it.reader.copy(showPageButtons = false)) } }
-            assertEquals(before, snapshot(bodyTag))
-            compose.onNodeWithText(next).assertDoesNotExist()
             compose.onNodeWithContentDescription("搜索本章").performClick()
             compose.onNodeWithText("搜索本章段落").assertIsDisplayed()
             assertEquals("展开搜索栏不得压缩正文", before, snapshot(bodyTag))
-            compose.onNodeWithText("搜索本章段落").performClick().performTextInput("测试")
+            // 单独验证文本变化。点击并唤起系统输入法还会改变导航栏高度，使两次测量的可用视口不同。
+            val field = compose.onNodeWithText("搜索本章段落")
+            field.performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("测试$page")) }
+            field.assertTextContains("测试$page")
             assertEquals("搜索输入不得改变正文布局", before, snapshot(bodyTag))
             compose.onNodeWithContentDescription("搜索本章").performClick()
-            compose.runOnIdle { app.store.update { it.copy(reader = it.reader.copy(showPageButtons = true, toolbarTransparency = .25f)) } }
+            compose.runOnIdle { app.store.update { it.copy(reader = it.reader.copy(toolbarTransparency = .25f)) } }
             assertEquals(before, snapshot(bodyTag))
             assertAnchorEquals(anchor, app.store.state.value.positions.getValue(ref.key))
         }
         screenshot("toolbar-overlay-$mode")
+        // 常驻翻页按钮会预留正文高度。单独验证关闭按钮释放空间，避免将重新分页误判为搜索浮层挤压正文。
+        val previousBottom = snapshot(bodyTag).maxOf { it.second.bottom }
+        compose.runOnIdle { app.store.update { it.copy(reader = it.reader.copy(showPageButtons = false)) } }
+        compose.onNodeWithText(next).assertDoesNotExist()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("正在分页…").fetchSemanticsNodes().isEmpty() &&
+            snapshot(bodyTag).maxOf { it.second.bottom } > previousBottom }
     }
 
     @Test fun transparencySliderPersistsPerBookWithoutChangingGlobalDefaultsOrPage() =
