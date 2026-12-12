@@ -36,6 +36,7 @@ import cc.novelia.app.data.model.ReadingReport
 import cc.novelia.app.data.model.formatReadingTime
 import cc.novelia.app.ui.account.ProfileDetailCard
 import cc.novelia.app.ui.components.base.AppIconButton
+import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.MotionContent
 import cc.novelia.app.ui.theme.appReducedMotion
@@ -116,7 +117,7 @@ import java.time.YearMonth
     var monthly by rememberSaveable { mutableStateOf(false) }
     var chart by rememberSaveable { mutableIntStateOf(0) }
     val thisMonth = YearMonth.from(today)
-    val earliest = YearMonth.from(report.daily.keys.minOrNull() ?: today).coerceAtMost(thisMonth)
+    val earliest = YearMonth.from(report.earliest ?: today).coerceAtMost(thisMonth)
     var monthStart by rememberSaveable { mutableStateOf<Long?>(null) }
     val month = monthStart?.let { YearMonth.from(LocalDate.ofEpochDay(it)).coerceIn(earliest, thisMonth) } ?: thisMonth
     val first = if(monthly) month.atDay(1) else today.minusDays(6)
@@ -126,6 +127,8 @@ import java.time.YearMonth
     val selected = (selectedDate.coerceIn(first.toEpochDay(), last.toEpochDay()) - first.toEpochDay()).toInt()
     fun select(index: Int) { selectedDate = days[index].first.toEpochDay() }
     val (date, millis) = days[selected]
+    var details by rememberSaveable(scopeKey) { mutableStateOf(false) }
+    if(details) ReadingDayDialog(report, date) { details = false }
     ProfileDetailCard(Modifier.testTag("reading-statistics-week")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(
@@ -136,7 +139,10 @@ import java.time.YearMonth
                 Text("阅读趋势", Modifier.padding(end = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                 ReadingChoicePill(listOf("近七天", "按月"), if(monthly) 1 else 0) { monthly = it == 1 }
             }
-            ReadingTrendTabs(chart) { chart = it }
+            ReadingTrendTabs(chart) {
+                if(it == 2 && chart != 2 && !monthly) monthly = true
+                chart = it
+            }
             if(monthly) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 AppIconButton(onClick = { monthStart = month.minusMonths(1).atDay(1).toEpochDay() }, enabled = month > earliest) { Icon(Icons.Outlined.ChevronLeft, "上个月") }
                 Text("${month.year} 年 ${month.monthValue} 月", Modifier.weight(1f, fill = false),
@@ -144,7 +150,7 @@ import java.time.YearMonth
                 AppIconButton(onClick = { monthStart = month.plusMonths(1).takeIf { it < thisMonth }?.atDay(1)?.toEpochDay() }, enabled = month < thisMonth) { Icon(Icons.Outlined.ChevronRight, "下个月") }
             }
             key(chart, monthly, first, last, scopeKey) {
-                if(chart == 2) MotionContent(Unit) { ReadingCalendar(days, selected, ::select) }
+                if(chart == 2) MotionContent(Unit) { ReadingCalendar(days, selected, report, today, monthly, ::select) }
                 else ReadingTimePlot(days, selected, line = chart == 1, onSelect = ::select)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -153,8 +159,21 @@ import java.time.YearMonth
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
                 AppIconButton(onClick = { select(selected + 1) }, enabled = selected < days.lastIndex) { Icon(Icons.Outlined.ChevronRight, "后一天") }
             }
-            Text("本段累计 ${formatReadingTime(days.sumOf { it.second })} · 阅读 ${days.count { it.second > 0 }} 天",
+            val goals = if(report.goalMinutes == 0) "" else " · 达标 ${days.count { report.metGoal(it.second) }} 天"
+            Text("本段累计 ${formatReadingTime(days.sumOf { it.second })} · 阅读 ${days.count { it.second > 0 }} 天$goals",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically) {
+                AppTextButton(onClick = { details = true }, modifier = Modifier.testTag("reading-day-open")) { Text("查看当天明细") }
+                if(monthly) {
+                    val completed = remember(report, month) { report.completed(month) }
+                    if(completed.isNotEmpty()) FinishedBooksButton(completed, "${month.monthValue} 月读完")
+                }
+                if(date != today) AppTextButton(onClick = {
+                    monthStart = null
+                    selectedDate = today.toEpochDay()
+                }) { Text("回到今天") }
+            }
         }
     }
 }
@@ -202,29 +221,46 @@ import java.time.YearMonth
     }
 }
 
-@Composable private fun ReadingCalendar(days: List<Pair<LocalDate, Long>>, selected: Int, onSelect: (Int) -> Unit) {
+@Composable private fun ReadingCalendar(days: List<Pair<LocalDate, Long>>, selected: Int, report: ReadingReport,
+    today: LocalDate, monthly: Boolean, onSelect: (Int) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val peak = days.maxOf { it.second }.coerceAtLeast(1L)
     val leading = days.first().first.dayOfWeek.value - 1
+    val cells = if(monthly) days.first().first.lengthOfMonth() else days.size
     val shape = MaterialTheme.shapes.extraSmall
     Column(Modifier.testTag("reading-trend-calendar"), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row { "一二三四五六日".forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(it.toString(), style = MaterialTheme.typography.labelMedium) } } }
-        repeat((leading + days.size + 6) / 7) { week -> Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        repeat((leading + cells + 6) / 7) { week -> Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             repeat(7) { weekday ->
                 val index = week * 7 + weekday - leading
-                if(index !in days.indices) Spacer(Modifier.weight(1f)) else {
+                if(index !in 0 until cells) Spacer(Modifier.weight(1f))
+                else if(index !in days.indices) Box(Modifier.weight(1f).heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
+                    Text((index + 1).toString(), color = scheme.onSurface.copy(alpha = .38f), style = MaterialTheme.typography.labelMedium)
+                } else {
                     val (date, millis) = days[index]
                     val fill = if(millis == 0L) scheme.surfaceContainerHighest else lerp(scheme.primaryContainer, scheme.primary, millis.toFloat() / peak * .55f)
                     val ink = inkOn(fill)
                     Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(shape).background(fill)
                         .then(if(index == selected) Modifier.border(2.dp, ink, shape) else Modifier)
                         .selectable(index == selected, role = Role.RadioButton, onClick = { onSelect(index) })
-                        .semantics { contentDescription = "${date.monthValue} 月 ${date.dayOfMonth} 日，${formatReadingTime(millis)}" },
-                        contentAlignment = Alignment.Center) { Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.labelMedium, color = ink) }
+                        .semantics {
+                            contentDescription = "${date.monthValue} 月 ${date.dayOfMonth} 日，${formatReadingTime(millis)}"
+                            stateDescription = listOfNotNull("今天".takeIf { date == today }, "已达标".takeIf { report.metGoal(millis) },
+                                "有读完记录".takeIf { date in report.finishedDays }).joinToString("，")
+                        }, contentAlignment = Alignment.Center) {
+                        Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.labelMedium, color = ink,
+                            fontWeight = if(date == today) androidx.compose.ui.text.font.FontWeight.Bold else null)
+                        if(date == today) Spacer(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                            .size(12.dp, 2.dp).background(ink, CircleShape))
+                        if(report.metGoal(millis)) Spacer(Modifier.align(Alignment.TopEnd).padding(4.dp)
+                            .size(5.dp).background(ink, CircleShape))
+                    }
                 }
             }
         } }
-        Row(Modifier.align(Alignment.End).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if(report.goalMinutes > 0) Text("● 达标", style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.weight(1f))
             Text("少", style = MaterialTheme.typography.labelSmall)
             for(level in 0..3) Spacer(Modifier.size(10.dp).background(if(level == 0) scheme.surfaceContainerHighest
                 else lerp(scheme.primaryContainer, scheme.primary, .55f * level / 3), shape))
