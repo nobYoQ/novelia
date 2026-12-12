@@ -270,6 +270,9 @@ import kotlinx.coroutines.withContext
                                 onRead = continueReading,
                                 onDownload = { download = book }) }
                             item { BookUpdateSummary(detail) { id -> read(id) } }
+                            if(ref.isWebNovel && chapterCount > 0) item {
+                                BookOfflineCard(c, ref, detail, start.takeIf { continuing })
+                            }
                             if(!continuing && (state.positions.containsKey(ref.key) || detail.lastReadChapterId != null)) item { Text("原进度章节已不在目录中，将从第一章开始。", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             item { FlowRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
