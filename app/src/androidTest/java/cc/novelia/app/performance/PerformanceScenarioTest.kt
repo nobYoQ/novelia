@@ -21,7 +21,7 @@ import cc.novelia.app.data.model.TocItem
 import cc.novelia.app.data.storage.LocalStore
 import cc.novelia.app.reader.prepareReadingParagraphs
 import cc.novelia.app.ui.markdown.format
-import cc.novelia.app.ui.reader.measureEInkChapter
+import cc.novelia.app.ui.reader.measurePagedChapter
 import java.io.File
 import java.util.Locale
 import java.util.UUID
@@ -118,7 +118,7 @@ class PerformanceScenarioTest {
                             val dimensions = JSONObject().put("characters", characters).put("iteration", iteration).put("viewport", viewport.name)
                                 .put("widthPx", viewport.width).put("heightPx", viewport.height).put("fontScale", viewport.fontScale)
                             report.stage("reader.measureAndPaginate", dimensions) {
-                                val measured = measureEInkChapter(prepared, settings, viewport.width, viewport.height, Density(1f, viewport.fontScale)) { cancellation.ensureActive() }
+                                val measured = measurePagedChapter(prepared, settings, viewport.width, viewport.height, Density(1f, viewport.fontScale)) { cancellation.ensureActive() }
                                 dimensions.put("pages", measured.pages.size).put("lines", measured.pages.sumOf { it.lines.size })
                                 assertTrue(measured.pages.isNotEmpty())
                                 assertEquals(prepared.size, measured.layouts.size)

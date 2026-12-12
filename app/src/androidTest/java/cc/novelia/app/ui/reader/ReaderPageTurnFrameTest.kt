@@ -278,7 +278,9 @@ class ReaderPageTurnFrameTest {
                     node.performTouchInput { up() }
                 }
                 repeat(35) { compose.mainClock.advanceTimeByFrame(); Thread.sleep(16) }
-                assertEquals(before + if (forward) 1 else -1, state.pageIndex)
+                // 传统分页仅响应点击和横滑。保留竖滑录像，并校验旧设置不会触发翻页。
+                val step = when { kind == "vertical" -> 0; forward -> 1; else -> -1 }
+                assertEquals("$kind forward=$forward", before + step, state.pageIndex)
                 screenshot("paced-page-${state.pageIndex}")
             }
             compose.mainClock.autoAdvance = true
