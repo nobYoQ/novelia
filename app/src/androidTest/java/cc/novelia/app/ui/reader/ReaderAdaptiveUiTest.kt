@@ -22,6 +22,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import cc.novelia.app.NoveliaApplication
 import cc.novelia.app.data.library.localGlossary
 import cc.novelia.app.data.model.BookRef
+import cc.novelia.app.data.model.BookCard
+import cc.novelia.app.data.model.SavedBook
+import cc.novelia.app.data.model.ReferenceQuote
 import cc.novelia.app.data.model.ReaderReference
 import cc.novelia.app.data.model.ReferenceKind
 import cc.novelia.app.data.model.updateReference
@@ -910,6 +913,116 @@ class ReaderAdaptiveUiTest {
         compose.onNodeWithText("北方学院").assertDoesNotExist()
         compose.onNodeWithText("露娜").performClick()
         compose.onNodeWithTag("reference-title").assertTextEquals("露娜")
+    }
+
+    private fun referenceReader(block: (NoveliaApplication, BookRef) -> Unit) = withReader(390.dp, initialChapter = "third",
+        initialSettings = ReaderSettings(paginationMode = "scroll", indentSize = 0, prefetchChapters = 0, tapPageTurn = false),
+        document = referenceBook(), reducedMotion = false) { app, ref, _ -> block(app, ref) }
+
+    @Test fun referenceDraftCanBeEditedSavedAndRolledBackForThisChapter() = referenceReader { app, ref ->
+        val person = ReaderReference(name = "露娜", original = "Luna", aliases = listOf("小露"), description = "旅人")
+        app.store.update { it.updateReference(ref, null, person) }
+        pressReferenceWord()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("reference-suggest").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("reference-suggest").performClick()
+        compose.onNodeWithTag("reference-description").assertTextContains("露娜是学院的书记员，住在镇上。")
+        compose.onNodeWithText("选自第一章 · 初遇").assertIsDisplayed()
+        saveTestScreenshot("reference-draft.png")
+        compose.onNodeWithText("换一句").performClick()
+        compose.onNodeWithTag("reference-description").assertTextContains("小露把一封蓝色的信交给了旅人。")
+        compose.onNodeWithTag("reference-description").performTextReplacement("书记员")
+        compose.onNodeWithText("从本章起").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("reference-save").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("书记员").fetchSemanticsNodes().isNotEmpty() }
+        val saved = app.store.state.value.readerReferences.getValue(ref.key).single()
+        assertEquals("旅人", saved.description)
+        assertEquals("书记员", saved.revisions.getValue("third").description)
+        compose.onNodeWithContentDescription("编辑词条").performClick()
+        compose.onNodeWithText("撤回本章更新").performScrollTo().performClick()
+        compose.onNodeWithText("撤回").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("旅人").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(app.store.state.value.readerReferences.getValue(ref.key).single().revisions.isEmpty())
+    }
+
+    @Test fun referenceRelationLinksBothProfilesAndKeepsTheCurrentChapter() = referenceReader { app, ref ->
+        app.store.update { it.updateReference(ref, null, ReaderReference(name = "艾文", description = "北方学院院长"))
+            .updateReference(ref, null, ReaderReference(name = "露娜", original = "Luna", aliases = listOf("小露"),
+                description = "负责来信的书记员。")) }
+        pressReferenceWord()
+        compose.onNodeWithContentDescription("编辑词条").performClick()
+        compose.onNodeWithTag("add-reference-relation").performScrollTo().performClick()
+        compose.onNodeWithText("艾文").performClick()
+        compose.onNodeWithTag("reference-relation-label").performTextReplacement("导师")
+        compose.onNodeWithText("添加").performClick()
+        compose.onNodeWithTag("reference-save").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("导师 · 艾文").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("第一章 · 初遇").fetchSemanticsNodes().isNotEmpty() }
+        saveTestScreenshot("reference-relationship.png")
+        compose.onNodeWithText("导师 · 艾文").performClick()
+        compose.onNodeWithTag("reference-title").assertTextEquals("艾文")
+        compose.onNodeWithText("露娜的导师").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回速查").performClick()
+        compose.onNodeWithTag("reference-title").assertTextEquals("露娜")
+        compose.onNodeWithContentDescription("关闭速查").performClick()
+        assertEquals("third", app.store.state.value.positions[ref.key]?.chapterId)
+    }
+
+    @Test fun referenceReadsOnlyEarlierMountedVolumesAndCopiesTheirProfiles() = referenceReader { app, ref ->
+        val previous = BookRef("local", "earlier-volume")
+        val next = BookRef("local", "later-volume")
+        val parent = BookRef("local-series", "letters")
+        app.store.saveDocument(LocalDocument(previous.id, "第一卷", "txt", listOf(
+            LocalChapter("first", "序章", listOf("Luna 住在钟楼附近。")))))
+        app.store.saveDocument(LocalDocument(next.id, "第三卷", "txt", listOf(
+            LocalChapter("first", "秘密", listOf("Luna 的未来。")))))
+        val volumes = listOf(previous, ref, next)
+        val books = listOf(SavedBook(BookCard(parent, "冬夜来信"), volumeOrder = volumes.map { it.key })) +
+            volumes.mapIndexed { i, v -> SavedBook(BookCard(v, "第${i + 1}卷"), parentWenkuKey = parent.key) }
+        app.store.update { it.copy(books = books).updateReference(previous, null, ReaderReference(name = "露娜", original = "Luna",
+            description = "与旅人同行的少女", sinceChapter = "first")) }
+        pressReferenceWord()
+        compose.onNodeWithText("来自《第1卷》").assertIsDisplayed()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("第1卷 · 序章").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("第3卷 · 秘密").assertDoesNotExist()
+        saveTestScreenshot("reference-earlier.png")
+        compose.onNodeWithContentDescription("编辑词条").performClick()
+        compose.onNodeWithTag("reference-description").performScrollTo().performTextReplacement("本卷的新身份")
+        compose.onNodeWithTag("reference-save").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("本卷的新身份").fetchSemanticsNodes().isNotEmpty() }
+        val data = app.store.state.value.readerReferences
+        assertEquals("与旅人同行的少女", data.getValue(previous.key).single().description)
+        assertEquals("third", data.getValue(ref.key).single().sinceChapter)
+    }
+
+    @Test fun referenceLookupCannotExposeLaterIdentityOrQuotes() = referenceReader { app, ref ->
+        val later = ReaderReference(name = "隐藏的身份", aliases = listOf("新别名"), description = "不可见")
+        val row = ReaderReference(name = "露娜", original = "Luna", description = "书记员", revisions = mapOf("future" to later.profile()),
+            quotes = listOf(ReferenceQuote("future", "未来", 0, "未读章节摘录"), ReferenceQuote("third", "重逢", 4, "本章后文摘录")))
+        app.store.update { it.updateReference(ref, null, row) }
+        pressReferenceWord()
+        compose.onNodeWithTag("reference-title").assertTextEquals("露娜")
+        compose.onNodeWithText("我的摘录").assertDoesNotExist()
+        compose.onNodeWithContentDescription("词条列表").performClick()
+        compose.onNodeWithTag("reference-search").performTextInput("新别名")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("没有匹配的词条").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("隐藏的身份").assertDoesNotExist()
+        compose.onNodeWithText("露娜").assertDoesNotExist()
+    }
+
+    @Test fun referenceMultiParagraphExcerptRemembersItsEndBeforeSaving() = referenceReader { app, ref ->
+        app.store.update { it.updateReference(ref, null, ReaderReference(name = "旅人")) }
+        compose.onNodeWithText("新年的第一天", substring = true).performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithTag("reader-selection-text").performTextInputSelection(androidx.compose.ui.text.TextRange(0, 3))
+        repeat(2) { chooseParagraphTool("延伸到下一段") }
+        chooseParagraphTool("角色与术语速查")
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("reference-list").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("旅人").performClick()
+        compose.onNodeWithTag("reference-save").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("我的摘录").fetchSemanticsNodes().isNotEmpty() }
+        val quote = app.store.state.value.readerReferences.getValue(ref.key).single().quotes.single()
+        assertEquals(0, quote.paragraph)
+        assertEquals(2, quote.endParagraph)
+        assertEquals("新年的第一天。\n\n远处传来钟声。\n\n街角的灯亮起来了。", quote.text)
     }
 
     @Test fun referenceAppendsSelectedQuoteToAPrivateGlossaryEntry() = withReader(390.dp, initialChapter = "third",

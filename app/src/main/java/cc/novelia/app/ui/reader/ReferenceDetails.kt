@@ -25,28 +25,34 @@ import kotlinx.coroutines.*
 private data class HistoryState(val result: ReferenceHistory? = null, val first: ReferenceHit? = null, val error: String? = null)
 
 @Composable private fun rememberHistory(c: AppController, ref: BookRef, at: ReferenceWindow,
-    settings: ReaderSettings, toc: List<TocItem>, item: ReaderReference): HistoryState {
-    val state by produceState(HistoryState(), at, item, toc, settings) {
+    settings: ReaderSettings, catalog: ReferenceCatalog, item: ReaderReference): HistoryState {
+    val state by produceState(HistoryState(), at, item, catalog.toc, catalog.earlier, settings) {
         value = HistoryState()
         val binding = c.session.capture()
         val generation = c.store.chapterGeneration(ref)
         try {
             val result = withContext(Dispatchers.Default) {
-                val directory = if(toc.any { it.chapterId == at.chapterId }) toc else withContext(Dispatchers.IO) {
-                    if(ref.isLocal) c.store.documentIndex(ref.id).readingOrderToc()
-                    else c.offlineBookDetail(ref, binding, c.store.cacheGeneration.value)?.toc.orEmpty()
-                }
-                referenceHistory(at, directory, item.names, settings, load = { id ->
-                    withContext(Dispatchers.IO) {
-                        ensureActive()
-                        c.session.ensureCurrent(binding)
-                        check(c.store.chapterGeneration(ref) == generation)
-                        if(ref.isLocal) c.store.documentChapter(ref.id, id).toReaderChapter()
-                        else c.store.cachedChapter(ref, id)
-                    }
-                }, onFirst = { first ->
-                    withContext(Dispatchers.Main.immediate) { value = HistoryState(first = first) }
-                })
+                referenceHistory(at, catalog.toc, item.names, settings, earlier = catalog.earlier,
+                    volumeToc = { book -> withContext(Dispatchers.IO) { c.referenceToc(book) } },
+                    loadEarlier = { book, chapter ->
+                        withContext(Dispatchers.IO) {
+                            ensureActive()
+                            c.session.ensureCurrent(binding)
+                            try { c.store.documentChapter(book.id, chapter).toReaderChapter() }
+                            catch(e: CancellationException) { throw e }
+                            catch(_: Exception) { null }
+                        }
+                    }, load = { id ->
+                        withContext(Dispatchers.IO) {
+                            ensureActive()
+                            c.session.ensureCurrent(binding)
+                            check(c.store.chapterGeneration(ref) == generation)
+                            if(ref.isLocal) c.store.documentChapter(ref.id, id).toReaderChapter()
+                            else c.store.cachedChapter(ref, id)
+                        }
+                    }, onFirst = { first ->
+                        withContext(Dispatchers.Main.immediate) { value = HistoryState(first = first) }
+                    })
             }
             c.session.ensureCurrent(binding)
             check(c.store.chapterGeneration(ref) == generation)
@@ -58,8 +64,12 @@ private data class HistoryState(val result: ReferenceHistory? = null, val first:
 }
 
 @Composable internal fun ColumnScope.ReferenceDetails(c: AppController, ref: BookRef, at: ReferenceWindow, settings: ReaderSettings,
-    toc: List<TocItem>, item: ReaderReference, onCreate: () -> Unit, onAttach: (() -> Unit)?) {
-    val history = rememberHistory(c, ref, at, settings, toc, item)
+    catalog: ReferenceCatalog, item: ReaderReference, onCreate: () -> Unit, onAttach: (() -> Unit)?,
+    onRelated: (ReaderReference) -> Unit, onSuggest: (List<ReferenceSuggestion>) -> Unit) {
+    val history = rememberHistory(c, ref, at, settings, catalog, item)
+    val links = remember(item, catalog.entries) { item.connections(catalog.entries) }
+    var allLinks by remember { mutableStateOf(false) }
+    val suggestions = remember(history.result) { history.result?.suggestions().orEmpty() }
     val result = history.result
     val hits = result?.hits ?: listOfNotNull(history.first)
     var more by remember { mutableStateOf(false) }
@@ -74,9 +84,13 @@ private data class HistoryState(val result: ReferenceHistory? = null, val first:
                     Text(item.name, Modifier.weight(1f, fill = false).testTag("reference-title"),
                         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     if(!item.isNew) Surface(shape = appRoundedCornerShape(8.dp), color = scheme.secondaryContainer) {
-                        Text(if(item.id.isBlank()) "本地术语" else item.kind.label,
+                        Text(if(item.id.isBlank() && item.inheritedFrom == null) "本地术语" else item.kind.label,
                             Modifier.padding(horizontal = 9.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
                     }
+                }
+                item.inheritedFrom?.let { title ->
+                    Text("来自《$title》", color = scheme.primary, style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val names = item.names.drop(1)
                 if(names.isNotEmpty()) Text(names.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
@@ -88,6 +102,17 @@ private data class HistoryState(val result: ReferenceHistory? = null, val first:
                     }
                     if(onAttach != null) AppTextButton(onAttach) { Text("关联已有词条") }
                 }
+            }
+        }
+        if(links.isNotEmpty()) item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (if(allLinks) links else links.take(3)).forEach { link ->
+                    val label = if(link.incoming) "${link.other.name}的${link.label}" else "${link.label} · ${link.other.name}"
+                    AssistChip(onClick = { onRelated(link.other) }, label = {
+                        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }, trailingIcon = { Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp)) })
+                }
+                if(links.size > 3) AppTextButton({ allLinks = !allLinks }) { Text(if(allLinks) "收起" else "全部关系 (${links.size})") }
             }
         }
         if(item.quotes.isNotEmpty()) {
@@ -103,7 +128,9 @@ private data class HistoryState(val result: ReferenceHistory? = null, val first:
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Outlined.History, null, Modifier.size(18.dp), tint = scheme.primary)
                 Text("最近出现", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = scheme.primary)
-                if(!ref.isLocal) Text("仅本章和缓存", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                if(suggestions.isNotEmpty()) AppTextButton({ onSuggest(suggestions) }, Modifier.testTag("reference-suggest")) {
+                    Text("提取简介")
+                }
             }
             if(result == null && history.error == null) AppLinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
         }
@@ -118,9 +145,10 @@ private data class HistoryState(val result: ReferenceHistory? = null, val first:
         }
         val note = history.error ?: result?.let {
             buildList {
+                if(!ref.isLocal) add("仅本章和缓存")
                 if(hits.isEmpty()) add("可查的前文中没有匹配")
                 if(!it.hasDirectory) add("缺少目录，仅查看本章")
-                if(it.missing > 0) add("${it.missing} 章不可用")
+                if(it.missing > 0) add("${it.missing} 项不可用")
                 if(it.limited) add("已达检索上限，仅展示最近的结果")
             }.joinToString(" · ")
         }

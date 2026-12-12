@@ -1044,14 +1044,17 @@ import kotlinx.serialization.encodeToString
             }
             val boundary = BookSearchBoundary(part.id, row - start, place?.textOffset ?: 0)
             val title = tocState.toc?.firstOrNull { it.chapterId == part.id }?.title?.ifBlank { null } ?: chapter.title
-            val excerpt = if(span == null) null else ReferenceQuote(part.id, title, span.first.paragraph.index - part.start, span.quote.trim())
+            val excerpt = if(span == null) null else ReferenceQuote(part.id, title,
+                span.first.paragraph.index - part.start, span.quote.trim(),
+                if(span.pieces.size > 1) span.last.paragraph.index - part.start else null)
             pauseReadingAutomation()
             focusManager.clearFocus()
             search = false
             menu = false
             endTermSelection()
             references = ReferenceWindow(part.id, title, paragraphs.subList(start, start + coordinates.count(part.id)),
-                boundary, excerpt, pick?.let { TextPart(it.text.take(it.start), it.paragraph.parts[it.part].source) })
+                boundary, excerpt, pick?.let { TextPart(it.text.take(it.start), it.paragraph.parts[it.part].source) },
+                excerpt?.paragraph ?: place?.sourceParagraph?.minus(part.start) ?: -1)
         }
 
         fun openBookSearch(returning: Boolean = false) {

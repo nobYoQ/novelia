@@ -22,25 +22,28 @@ import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.appRoundedCornerShape
 import kotlinx.coroutines.*
 
-internal data class ReferenceEdit(val previous: ReaderReference?, val draft: ReaderReference)
+internal data class ReferenceEdit(val previous: ReaderReference?, val draft: ReaderReference,
+    val suggestions: List<ReferenceSuggestion> = emptyList())
 
 @Composable internal fun ReaderReferenceSheet(c: AppController, ref: BookRef, at: ReferenceWindow,
     settings: ReaderSettings, toc: List<TocItem>, dismiss: () -> Unit) {
     val state by c.store.state.collectAsStateWithLifecycle()
-    val entries by produceState<List<ReaderReference>?>(null, ref, state.readerReferences[ref.key], state.localGlossaries,
+    val result by produceState<ReferenceCatalog?>(null, ref, at, toc, state.books, state.readerReferences, state.localGlossaries,
         state.glossaryDrafts, state.personalGlossaries, state.downloadLinks) {
-        val snapshot = state
-        value = withContext(Dispatchers.Default) { snapshot.referenceDirectory(ref) }
+        value = c.referenceCatalog(state, ref, at, toc)
     }
     ReaderSheet(dismiss) {
-        val directory = entries
-        if(directory == null) AppLinearProgressIndicator(Modifier.fillMaxWidth())
-        else ReferenceContent(c, ref, at, settings, toc, directory, dismiss)
+        val catalog = result
+        if(catalog == null) AppLinearProgressIndicator(Modifier.fillMaxWidth())
+        else ReferenceContent(c, ref, at, settings, catalog, dismiss)
     }
 }
 
 @Composable private fun ColumnScope.ReferenceContent(c: AppController, ref: BookRef, at: ReferenceWindow, settings: ReaderSettings,
-    toc: List<TocItem>, entries: List<ReaderReference>, dismiss: () -> Unit) {
+    catalog: ReferenceCatalog, dismiss: () -> Unit) {
+    val entries = catalog.entries
+    val timeline = catalog.timeline
+    val trail = remember(at) { mutableStateListOf<String>() }
     val quote = at.selection
     val initial = remember(at) { if(at.query.isBlank()) emptyList() else entries.filter { it.matches(at.query) } }
     var focus by remember(at) { mutableStateOf(when {
@@ -52,11 +55,14 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
     var attaching by remember(at) { mutableStateOf(quote != null && at.query.isBlank()) }
     var asAlias by remember(at) { mutableStateOf(at.query.isNotBlank()) }
     var edit by remember(at) { mutableStateOf<ReferenceEdit?>(null) }
+    var undoVersion by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val item = focus
+    val item = focus?.let { selected ->
+        if(selected.id.isBlank()) selected else entries.firstOrNull { it.id == selected.id } ?: selected
+    }
     val looking = !attaching && item != null
     fun save(previous: ReaderReference?, next: ReaderReference?) {
         if(busy) return
@@ -76,16 +82,19 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
                 }
                 edit = null
                 attaching = false
-                focus = result
-                if(result == null) { category = 1; query = "" }
+                focus = result?.let(timeline::project)
+                if(result == null) { category = 1; query = ""; trail.clear() }
+                undoVersion = false
             } catch(e: CancellationException) { throw e }
             catch(e: Exception) { failure = e.friendlyMessage() }
             finally { busy = false }
         }
     }
-    fun openEditor(previous: ReaderReference?, draft: ReaderReference) {
+    fun openEditor(previous: ReaderReference?, draft: ReaderReference, suggestions: List<ReferenceSuggestion> = emptyList()) {
         failure = null
-        edit = ReferenceEdit(previous, draft)
+        val stored = previous?.let { catalog.stored(it) }
+        if(previous != null && previous.id.isNotBlank() && stored == null) { failure = "资料更新中，请重试"; return }
+        edit = ReferenceEdit(stored, draft, suggestions)
     }
     fun newEntry() {
         val name = if(attaching) "" else item?.name ?: query.trim()
@@ -97,7 +106,7 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
             if(entry.matches(at.query)) { failure = "这已是该词条的名称"; return }
             openEditor(entry, entry.copy(aliases = entry.aliases + at.query))
         } else {
-            if(quote in entry.quotes) { failure = "这段文字已收录"; return }
+            if(entry.quotes.any { it.sameSelection(quote) }) { failure = "这段文字已收录"; return }
             openEditor(entry, entry.copy(quotes = listOf(quote) + entry.quotes))
         }
     }
@@ -105,24 +114,34 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
         if(looking || attaching) AppIconButton({
             failure = null
             if(attaching && item != null) attaching = false
-            else { attaching = false; focus = null; category = 1 }
-        }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if(attaching && item != null) "返回速查" else "词条列表") }
+            else if(trail.isNotEmpty()) {
+                val id = trail.removeAt(trail.lastIndex)
+                focus = entries.firstOrNull { it.id == id }
+            } else { attaching = false; focus = null; category = 1 }
+        }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if(attaching && item != null || trail.isNotEmpty()) "返回速查" else "词条列表") }
         else Spacer(Modifier.width(10.dp))
         Text(when {
             attaching -> "关联词条"
             looking -> "速查"
             else -> "角色与术语"
         }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if(looking && item != null && !item.isNew) {
+        if(looking && !item.isNew) {
             AppIconButton({ openEditor(item, item) }) { Icon(Icons.Outlined.Edit, "编辑词条") }
             if(item.id.isNotEmpty()) AppIconButton({ deleting = true }) { Icon(Icons.Outlined.DeleteOutline, "删除速查资料") }
         } else if(!looking) AppIconButton(::newEntry) { Icon(Icons.Outlined.Add, if(attaching) "新建并摘录" else "新建词条") }
         if(!appReducedMotion()) AppIconButton(dismiss) { Icon(Icons.Outlined.Close, "关闭速查") }
     }
     if(failure != null && edit == null) Text(failure.orEmpty(), Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error)
-    if(looking && item != null) {
+    if(looking) {
         key(item, at) {
-            ReferenceDetails(c, ref, at, settings, toc, item, onCreate = ::newEntry,
+            ReferenceDetails(c, ref, at, settings, catalog, item, onCreate = ::newEntry,
+                onRelated = { target ->
+                    val index = trail.indexOf(target.id)
+                    if(index < 0) trail.add(item.id)
+                    else while(trail.size > index) trail.removeAt(trail.lastIndex)
+                    focus = target
+                },
+                onSuggest = { options -> openEditor(item, item, options) },
                 onAttach = if(quote != null && item.isNew && item.name == at.query) ({
                     query = ""; failure = null; attaching = true
                 }) else null)
@@ -140,16 +159,25 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
             onPick = ::pick, onSearch = { focus = ReaderReference(name = query.trim()) }, onNew = ::newEntry)
     }
     edit?.let { request ->
-        ReferenceEditor(request, busy, failure, { edit = null; failure = null }, { failure = null }) { save(request.previous, it) }
+        val previous = request.previous
+        ReferenceEditor(request, catalog, busy, failure, { edit = null; failure = null }, { failure = null },
+            onUndo = { undoVersion = true }) { draft, fromHere ->
+            save(previous, timeline.record(previous, draft, fromHere))
+        }
+        if(undoVersion && previous != null) ConfirmDialog("撤回本章更新？", "恢复上一版资料，保留摘录和其他章节的更新。",
+            { undoVersion = false }, "撤回") {
+            undoVersion = false
+            save(previous, previous.copy(revisions = previous.revisions - timeline.chapter))
+        }
     }
     if(deleting && item != null) ConfirmDialog("删除速查资料？",
-        "删除「${item.name}」的简介、别名和摘录。本地术语表中的原词和译名会保留。", { deleting = false }, "删除") {
+        "删除「${item.name}」的全部章节资料、摘录和相关关系。本地术语表会保留。", { deleting = false }, "删除") {
         deleting = false
-        save(item, null)
+        catalog.stored(item)?.let { save(it, null) }
     }
 }
 
-internal val ReaderReference.isNew get() = id.isBlank() && original.isBlank()
+internal val ReaderReference.isNew get() = id.isBlank() && original.isBlank() && inheritedFrom == null
 
 @Composable private fun ColumnScope.ReferenceList(entries: List<ReaderReference>, at: ReferenceWindow, settings: ReaderSettings,
     query: String, search: (String) -> Unit, category: Int, select: (Int) -> Unit, attaching: Boolean,
@@ -209,7 +237,7 @@ internal val ReaderReference.isNew get() = id.isBlank() && original.isBlank()
                             if(hint.isNotBlank()) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(if(row.id.isEmpty()) "术语表" else row.kind.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(when { row.inheritedFrom != null -> "前卷"; row.id.isEmpty() -> "术语表"; else -> row.kind.label }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
                     }
                 }
