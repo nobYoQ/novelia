@@ -97,6 +97,13 @@ internal class ChapterCacheIndex(private val directory: File, private val maxByt
 
     @Synchronized fun size(): Long { initialize(); return bytes }
 
+    /** 按较小的集合求交集。containsKey 不会将整本书的缓存提升到 LRU 队尾。 */
+    @Synchronized fun matchingIds(idsByFile: Map<String, String>): Set<String> {
+        initialize()
+        return if(entries.size < idsByFile.size) entries.keys.mapNotNullTo(hashSetOf()) { idsByFile[it] }
+        else buildSet { for((file, id) in idsByFile) if(entries.containsKey(file)) add(id) }
+    }
+
     @Synchronized fun reset() { entries.clear(); bytes = 0; initialized = false }
 
     private fun initialize() {

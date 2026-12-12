@@ -19,7 +19,8 @@ data class BookTextSearchResult(val matches: List<BookTextMatch>, val scannedCha
  * 达到结果数或字符预算时设置 truncated，界面应提示范围有限，不能把结果解释为全书无遗漏。
  */
 suspend fun searchBookText(toc: List<TocItem>, query: String, settings: ReaderSettings,
-    load: suspend (String) -> Chapter?, maxResults: Int = 200, maxCharacters: Long = 20_000_000): BookTextSearchResult {
+    load: suspend (String) -> Chapter?, maxResults: Int = 200, maxCharacters: Long = 20_000_000,
+    onProgress: (suspend (BookTextSearchResult) -> Unit)? = null): BookTextSearchResult {
     val chapters = toc.filter { it.chapterId != null }
     val term = query.trim()
     if(term.isEmpty()) return BookTextSearchResult(emptyList(), 0, 0, chapters.size, false)
@@ -28,6 +29,8 @@ suspend fun searchBookText(toc: List<TocItem>, query: String, settings: ReaderSe
     var available = 0
     var characters = 0L
     var truncated = false
+    var published = 0
+    var lastReport = System.nanoTime()
     chapterLoop@ for((chapterIndex, item) in chapters.withIndex()) {
         currentCoroutineContext().ensureActive()
         val id = requireNotNull(item.chapterId)
@@ -54,6 +57,12 @@ suspend fun searchBookText(toc: List<TocItem>, query: String, settings: ReaderSe
         }
         if(!truncated) scanned++
         else break@chapterLoop
+        if(onProgress != null && chapterIndex < chapters.lastIndex &&
+            ((published == 0 && matches.isNotEmpty()) || System.nanoTime() - lastReport >= 150_000_000L)) {
+            onProgress(BookTextSearchResult(matches.toList(), scanned, available, chapters.size, false))
+            published = matches.size
+            lastReport = System.nanoTime()
+        }
     }
     return BookTextSearchResult(matches, scanned, available, chapters.size, truncated)
 }

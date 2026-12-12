@@ -42,6 +42,18 @@ class ReaderExactSearchTest {
         assertEquals(720, scroll.scrollOffsetAt(offset))
     }
 
+    @Test fun firstHitIsPublishedBeforeTheNextChapterAndLaterMatchesDoNotMutateIt() = runBlocking {
+        val toc = listOf(TocItem("一", chapterId = "one"), TocItem("二", chapterId = "two"))
+        val snapshots = mutableListOf<BookTextSearchResult>()
+        val result = searchBookText(toc, "关键字", ReaderSettings(mode = "jp"), load = { id ->
+            if(id == "two") assertEquals(1, snapshots.single().scannedChapters)
+            Chapter(paragraphs = listOf("关键字"))
+        }, onProgress = { snapshots.add(it) })
+        assertEquals(listOf("one"), snapshots.single().matches.map { it.chapterId })
+        assertEquals(listOf("one", "two"), result.matches.map { it.chapterId })
+        assertEquals(2, result.scannedChapters)
+    }
+
     @Test fun bookSearchKeepsPreciseRangesAndStopsInsideSingleLargeParagraph() = runBlocking {
         val result = searchBookText(listOf(TocItem("章", chapterId = "one")), "aa", ReaderSettings(mode = "jp"),
             load = { Chapter(paragraphs = listOf("aaaaa")) }, maxResults = 2)

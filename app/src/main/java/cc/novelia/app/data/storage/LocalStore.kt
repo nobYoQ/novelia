@@ -296,6 +296,10 @@ class LocalStore(val context: Context, private val syncDevicePreferences: () -> 
         update(ref.key) { it.withReadingPosition(ref, position, bookTitle) }
     fun chapterFile(ref: BookRef, chapter: String) = File(cacheDir, hashName("${ref.key}/$chapter") + ".json")
 
+    internal fun cachedIds(idsByFile: Map<String, String>): Set<String> = synchronized(chapterLock) {
+        chapterIndex.matchingIds(idsByFile)
+    }
+
     internal fun offlineBookDetail(ref: BookRef, account: String): WebDetail? = synchronized(chapterLock) {
         offlineDetails.read(ref, account)
     }

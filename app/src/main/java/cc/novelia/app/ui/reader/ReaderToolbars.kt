@@ -87,7 +87,7 @@ internal data class ReaderChapterSearchState(
                 }
             }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent, titleContentColor = foreground, actionIconContentColor = foreground, navigationIconContentColor = foreground))
             if(state.translationUpdated) AppTextButton(onClick = onRefresh, enabled = !state.leaving, colors = ButtonDefaults.textButtonColors(contentColor = foreground)) { Text("本书有新的译文，可刷新本章") }
-            if(state.showReturnPoint) AppTextButton(onClick = onReturnToReading, enabled = state.returnEnabled,
+            if(state.showReturnPoint && !search.visible) AppTextButton(onClick = onReturnToReading, enabled = state.returnEnabled,
                 colors = ButtonDefaults.textButtonColors(contentColor = foreground), modifier = Modifier.testTag("reader-return-to-reading")) {
                 Icon(Icons.Outlined.Undo, null, Modifier.size(18.dp)); Text("回到刚才阅读处", Modifier.padding(start = 6.dp))
             }

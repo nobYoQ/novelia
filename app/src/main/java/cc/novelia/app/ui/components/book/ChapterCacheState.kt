@@ -24,17 +24,29 @@ import kotlinx.coroutines.withContext
 
 /** 两处目录共用同一缓存判断，读取、预取、批量缓存及清理后同步更新。 */
 @Composable internal fun rememberCachedChapterIds(store: LocalStore, ref: BookRef, toc: List<TocItem>): Set<String> {
+    return cachedChapterSnapshot(store, ref, toc).orEmpty()
+}
+
+/** null 表示首次索引尚未完成。预取每落盘一章都可以复用目录哈希。 */
+@Composable internal fun cachedChapterSnapshot(store: LocalStore, ref: BookRef, toc: List<TocItem>): Set<String>? {
+    if(ref.isLocal) return remember(toc) { toc.mapNotNullTo(hashSetOf()) { it.chapterId } }
+    val directory = remember(store, ref, toc) { Any() }
     val revision by store.chapterCacheRevision.collectAsStateWithLifecycle()
-    var cached by remember(store, ref, toc) { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(store, ref, toc, revision) {
-        cached = withContext(Dispatchers.IO) {
-            buildSet {
+    var files by remember(directory) { mutableStateOf<Map<String, String>?>(null) }
+    var cached by remember(directory) { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(directory) {
+        files = withContext(Dispatchers.Default) {
+            buildMap {
                 toc.forEach { item ->
                     currentCoroutineContext().ensureActive()
-                    item.chapterId?.let { id -> if(ref.isLocal || store.chapterFile(ref, id).isFile) add(id) }
+                    item.chapterId?.let { id -> put(store.chapterFile(ref, id).name, id) }
                 }
             }
         }
+    }
+    val indexed = files
+    if(indexed != null) LaunchedEffect(directory, revision) {
+        cached = withContext(Dispatchers.IO) { store.cachedIds(indexed) }
     }
     return cached
 }

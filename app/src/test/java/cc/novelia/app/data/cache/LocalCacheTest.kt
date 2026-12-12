@@ -59,6 +59,17 @@ class LocalCacheTest {
         assertEquals(8L, index.size())
     }
 
+    @Test fun cacheOverviewIntersectsBothSizesWithoutPromotingUnreadChapters() {
+        val directory = temporaryFolder.newFolder()
+        val a = chapter(directory, "a", 4, 1_000)
+        val b = chapter(directory, "b", 4, 2_000)
+        val index = ChapterCacheIndex(directory, 8)
+        assertEquals(setOf("first"), index.matchingIds(mapOf(a.name to "first")))
+        assertEquals(setOf("first", "last"), index.matchingIds(mapOf(a.name to "first", b.name to "last", "missing.json" to "other")))
+        assertEquals(listOf(a.name), index.written(chapter(directory, "c", 4, 3_000)))
+        assertTrue(index.matchingIds(mapOf(a.name to "first")).isEmpty())
+    }
+
     @Test fun replacingAChapterAccountsForItsPreviousSize() {
         val directory = temporaryFolder.newFolder()
         val a = chapter(directory, "a", 4, 1_000)

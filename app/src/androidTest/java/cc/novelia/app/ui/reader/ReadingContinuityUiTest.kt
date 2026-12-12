@@ -77,7 +77,8 @@ class ReadingContinuityUiTest {
         compose.onNodeWithContentDescription("搜索本章").performClick()
         compose.onNodeWithText("整本搜索（本地 / 已缓存章节）").performClick()
         compose.onNodeWithTag("book-search-query").performTextInput("独特检索词")
-        compose.onNodeWithText("搜索", substring = false).performClick()
+        compose.onNodeWithTag("book-search-submit").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithTag("book-search-query").performImeAction()
         compose.waitUntil(15_000) { compose.onAllNodesWithText("第 2 章 · 第二章 归途").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("第 2 章 · 第二章 归途").performClick()
         compose.waitUntil(15_000) { app.store.state.value.positions[ref.key]?.chapterId == "second" }
