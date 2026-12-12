@@ -369,19 +369,21 @@ class ReaderAdaptiveUiTest {
             readingArea.performTouchInput { swipe(Offset(width * x, height * .65f), Offset(width * x, height * .4f), 500) }
             compose.waitUntil(5_000) { scrollPosition() > before + .05f }
         }
-        compose.runOnIdle { app.store.update { it.copy(reader = it.reader.copy(paginationMode = "auto",
-            horizontalPageTurn = true, scrollPageTurn = true, tapPageTurn = true)) } }
+        compose.runOnIdle { app.store.update { it.copy(reader = it.reader.withPaginationMode("auto").copy(
+            horizontalPageTurn = true, tapPageTurn = true)) } }
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("reader-page").fetchSemanticsNodes().isNotEmpty() &&
             compose.onAllNodesWithText("正在分页…").fetchSemanticsNodes().isEmpty() }
         fun pageCounter() = compose.onNodeWithTag("reader-page-counter").fetchSemanticsNode()
             .config[SemanticsProperties.Text].single().text.substringBefore('/').trim().toInt()
-        var before = pageCounter()
+        val before = pageCounter()
+        // 横向分页只响应左右滑动。页边上滑应保持原页，左右两侧都可以开始翻页。
         readingArea.performTouchInput { swipe(Offset(width * .04f, height * .65f), Offset(width * .04f, height * .4f), 500) }
-        compose.waitUntil(5_000) { pageCounter() == before + 1 }
-        before = pageCounter()
+        compose.waitForIdle()
+        assertEquals(before, pageCounter())
         readingArea.performTouchInput { swipe(Offset(width * .96f, centerY), Offset(width * .5f, centerY), 500) }
         compose.waitUntil(5_000) { pageCounter() == before + 1 }
-        before = pageCounter()
+        readingArea.performTouchInput { swipe(Offset(width * .04f, centerY), Offset(width * .5f, centerY), 500) }
+        compose.waitUntil(5_000) { pageCounter() == before }
         readingArea.performTouchInput { click(Offset(width * .96f, centerY)) }
         compose.waitUntil(5_000) { pageCounter() == before + 1 }
         readingArea.performTouchInput { click(Offset(width * .04f, centerY)) }
