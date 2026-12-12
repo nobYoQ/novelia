@@ -34,6 +34,7 @@ import cc.novelia.app.data.model.cloudFavoriteFolderOrder
 import cc.novelia.app.data.model.cloudShelfSort
 import cc.novelia.app.data.model.CloudShelfFilter
 import cc.novelia.app.data.model.changeShelfFilter
+import cc.novelia.app.data.model.withCommonShelfFilters
 import cc.novelia.app.data.model.orderedLocalFavoriteFolders
 import cc.novelia.app.data.model.withCloudFavoriteFolderOrder
 import cc.novelia.app.data.model.withCloudShelfSort
@@ -157,7 +158,10 @@ import cc.novelia.app.ui.navigation.AppController
             val currentFilter = CloudShelfFilter(account, kind, current?.id?.takeUnless {
                 it == ALL_CLOUD_FAVORITES || choices.size == 1
             }, sort, filter).normalized()
-            val presets = ShelfPresets(local.savedShelfFilters, currentFilter, CloudShelfFilter(account, kind, sort = sort),
+            val savedFilters = remember(local.savedShelfFilters, local.cloudFiltersInitialized, account) {
+                local.withCommonShelfFilters(account).savedShelfFilters
+            }
+            val presets = ShelfPresets(savedFilters, currentFilter, CloudShelfFilter(account, kind, sort = sort),
                 folderName = { spec ->
                     val available = if((spec as CloudShelfFilter).kind == 0) folders.favoredWeb else folders.favoredWenku
                     available.firstOrNull { it.id == spec.folderId }?.title
@@ -175,7 +179,8 @@ import cc.novelia.app.ui.navigation.AppController
                     translate = spec.web.translate
                     page = 0
                 },
-                change = { before, after, first -> c.store.update { it.changeShelfFilter(before, after, first) } })
+                change = { before, after, first -> c.store.update { it.withCommonShelfFilters(account).changeShelfFilter(before, after, first) } },
+                folders = { if((it as CloudShelfFilter).kind == 0) folders.favoredWeb else folders.favoredWenku })
             // 分页器会预组合邻页，只有实际打开云端书架时才保存选择。
             LaunchedEffect(active, kind, current?.id, local.rememberLastShelfFolder) {
                 if(active && current != null) {

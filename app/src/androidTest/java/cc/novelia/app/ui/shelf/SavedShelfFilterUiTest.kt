@@ -37,7 +37,7 @@ class SavedShelfFilterUiTest {
     private fun tag(name: String) = compose.onNodeWithTag(name)
     private fun text(name: String) = compose.onNodeWithText(name)
     private fun click(name: String) = tag(name).assertIsDisplayed().performClick()
-    private fun withShelf(filters: List<SavedShelfFilter> = emptyList(), narrow: Boolean = false, motion: Boolean = false,
+    private fun withShelf(filters: List<SavedShelfFilter> = emptyList(), narrow: Boolean = false, motion: Boolean = false, defaults: Boolean = false,
         block: (NoveliaApplication, StateRestorationTester) -> Unit) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
         runBlocking { app.initialization.await() }
@@ -45,7 +45,7 @@ class SavedShelfFilterUiTest {
         val before = app.store.state.value
         try {
             app.store.update { it.copy(books = books, positions = emptyMap(), shelfSort = 0, shelfGrid = false,
-                shelfControlsExpanded = true, rememberLastShelfFolder = false, savedShelfFilters = filters) }
+                shelfControlsExpanded = true, rememberLastShelfFolder = false, savedShelfFilters = filters, localFiltersInitialized = !defaults) }
             val restore = StateRestorationTester(compose)
             restore.setContent {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, if(narrow) 2f else 1f)) {
@@ -180,6 +180,78 @@ class SavedShelfFilterUiTest {
         }
     }
 
+    @Test fun defaultsCanBeEditedInPlaceAndDeletedPermanently() {
+        withShelf(defaults = true) { app, restore ->
+            compose.runOnIdle {
+                app.store.update { it.copy(positions = mapOf("local/filter-0" to
+                    Position("12", chapterIndex = 12, chapterCount = 25))) }
+            }
+            click("shelf-presets")
+            text("快读完了").assertIsDisplayed()
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("3 本").fetchSemanticsNodes().isNotEmpty() }
+            saveTestScreenshot("filters-common.png")
+            text("快读完了").performScrollTo().performClick()
+            tag("shelf-book-local/filter-0").assertDoesNotExist()
+            click("shelf-presets")
+            tag("manage-shelf-presets").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("编辑筛选快读完了").performScrollTo().performClick()
+            tag("shelf-preset-name").assertIsDisplayed()
+            saveTestScreenshot("filters-form.png")
+            tag("shelf-preset-name").performTextReplacement("读到一半")
+            tag("preset-query").performTextReplacement("群山")
+            tag("preset-sort-书名排序").performScrollTo().performClick()
+            tag("local-reading-status-在读").performScrollTo().performClick()
+            tag("shelf-progress-自定义").performScrollTo().performClick()
+            tag("progress-max").performScrollTo().performTextReplacement("60")
+            tag("shelf-preset-confirm").assertIsNotEnabled()
+            tag("progress-min").performScrollTo().performTextReplacement("40")
+            tag("shelf-preset-confirm").assertIsEnabled()
+            saveTestScreenshot("filters-edit.png")
+            click("shelf-preset-confirm")
+            compose.onNodeWithContentDescription("关闭管理").performClick()
+            tag("shelf-presets").assertTextContains("读到一半")
+            tag("shelf-book-local/filter-0").assertIsDisplayed()
+            tag("shelf-book-local/filter-1").assertDoesNotExist()
+            val updated = LocalShelfFilter(query = "群山", sort = 2, status = "在读", reading = ShelfReadingRules(40, 60))
+            compose.runOnIdle {
+                assertEquals(updated, app.store.state.value.savedShelfFilters.single { it.name == "读到一半" }.conditions)
+            }
+            restore.emulateSavedInstanceStateRestore()
+            click("shelf-presets")
+            tag("manage-shelf-presets").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("删除筛选读到一半").performScrollTo().performClick()
+            compose.onNode(hasText("删除") and hasAnyAncestor(hasAnyDescendant(hasText("删除筛选？")))).performClick()
+            compose.onNodeWithContentDescription("关闭管理").performClick()
+            tag("shelf-book-local/filter-1").assertIsDisplayed()
+            runBlocking { app.store.flush() }
+            val saved = LocalStore(app).state.value.withCommonShelfFilters()
+            assertTrue(saved.savedShelfFilters.none { it.name == "读到一半" || it.name == "快读完了" && !(it.conditions as LocalShelfFilter).files })
+        }
+    }
+
+    @Test fun readingRulesResetCancelAndApplyIndependentlyOfSavedDefaults() {
+        withShelf(defaults = true, motion = true) { app, _ ->
+            compose.runOnIdle { app.store.update { it.copy(books = listOf(books.first().copy(pinned = true)) + books.drop(1)) } }
+            click("local-filter-toggle")
+            tag("shelf-progress-自定义").performScrollTo().performClick()
+            tag("progress-min").performScrollTo().performTextReplacement("101")
+            tag("local-filter-save").assertIsNotEnabled()
+            tag("local-filter-apply").assertIsNotEnabled()
+            click("local-filter-reset")
+            tag("progress-min").assertDoesNotExist()
+            tag("shelf-flags-已置顶").performScrollTo().performClick()
+            click("local-filter-close")
+            tag("shelf-book-local/filter-1").assertIsDisplayed()
+            click("local-filter-toggle")
+            tag("shelf-flags-已置顶").performScrollTo().performClick()
+            saveTestScreenshot("filters-rules.png")
+            click("local-filter-apply")
+            tag("shelf-book-local/filter-1").assertDoesNotExist()
+            click("local-clear-reading")
+            tag("shelf-book-local/filter-1").assertIsDisplayed()
+        }
+    }
+
     @Test fun cloudPresetsAreAccountScopedAndUseTheCurrentDraft() {
         var current by mutableStateOf(CloudShelfFilter("user", web = CloudWebFilter("星", "syosetu")))
         var state by mutableStateOf(LibraryState(savedShelfFilters = listOf(SavedShelfFilter("其他账号", CloudShelfFilter("other")))))
@@ -206,5 +278,17 @@ class SavedShelfFilterUiTest {
         text("其他账号").assertDoesNotExist()
         text("全部书籍").performClick()
         compose.runOnIdle { assertEquals(CloudWebFilter(), current.web) }
+        click("shelf-presets")
+        click("manage-shelf-presets")
+        compose.onNodeWithContentDescription("编辑筛选云端完结").performClick()
+        tag("preset-query").performTextReplacement("月")
+        tag("cloud-type-短篇").performScrollTo().performClick()
+        tag("cloud-translate-GPT").performScrollTo().performClick()
+        click("shelf-preset-confirm")
+        compose.onNodeWithContentDescription("关闭管理").performClick()
+        compose.runOnIdle { assertEquals(CloudWebFilter(), current.web) }
+        click("shelf-presets")
+        text("云端完结").performClick()
+        compose.runOnIdle { assertEquals(CloudWebFilter("月", "syosetu", 3, translate = 1), current.web) }
     }
 }

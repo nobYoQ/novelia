@@ -38,6 +38,7 @@ internal class ShelfPresets(
     val select: (ShelfFilter) -> Unit,
     val change: (previous: SavedShelfFilter?, next: SavedShelfFilter?, moveFirst: Boolean) -> Unit,
     val previewCount: ((ShelfFilter) -> Int)? = null,
+    val folders: (ShelfFilter) -> List<Folder> = { emptyList() },
 ) {
     val items = all.filter { it.conditions.sameSection(current) }
     val selected = items.firstOrNull { it.conditions == current }
@@ -52,6 +53,7 @@ internal class ShelfPresets(
                     else -> filter.bookType.label
                 })
                 if(filter.status != "全部") add(filter.status)
+                addAll(filter.reading.labels())
                 if(filter.characters.active) add(filter.characters.summary())
                 if(filter.query.isNotEmpty()) add("“${filter.query}”")
                 add(shelfSortNames[filter.sort])
@@ -84,7 +86,7 @@ internal class ShelfPresets(
     }
     val focus = LocalFocusManager.current
     var menu by remember { mutableStateOf(false) }
-    var manage by remember { mutableStateOf(false) }
+    var manage by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(active) { if(!active) { menu = false; manage = false } }
     val title = presets.selected?.name ?: "已存筛选"
     BoxWithConstraints(Modifier.weight(1f)) {
@@ -166,41 +168,27 @@ internal class ShelfPresets(
 }
 
 @Composable internal fun SaveShelfPresetDialog(presets: ShelfPresets, filter: ShelfFilter,
-    close: () -> Unit, saved: () -> Unit, editing: SavedShelfFilter? = null) {
-    var name by rememberSaveable { mutableStateOf(editing?.name.orEmpty()) }
-    var useCurrent by rememberSaveable { mutableStateOf(false) }
+    close: () -> Unit, saved: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
     var failure by remember { mutableStateOf<String?>(null) }
-    val conditions = if(editing != null && !useCurrent) editing.conditions else filter
-    val next = SavedShelfFilter(name.trim(), conditions)
-    val existing = presets.items.firstOrNull { it.name == next.name }
-    val previous = editing ?: existing
-    val duplicate = presets.items.firstOrNull { it != previous && it.conditions == conditions }
+    val next = SavedShelfFilter(name.trim(), filter)
+    val previous = presets.items.firstOrNull { it.name == next.name }
+    val duplicate = presets.items.firstOrNull { it != previous && it.conditions == filter }
     val error = when {
         name.length > 32 -> "名称最多 32 个字符"
-        editing != null && existing != null && existing != editing -> "已使用这个名称"
         duplicate != null -> "已保存为“${duplicate.name}”"
-        editing == null && next == previous -> "此筛选已保存"
+        next == previous -> "此筛选已保存"
         else -> failure
     }
-    val label = when {
-        editing != null -> "保存修改"
-        previous != null -> "更新并应用"
-        else -> "保存并应用"
-    }
-    AppAlertDialog(close, title = { Text(if(editing == null) "保存筛选" else "编辑筛选") },
+    val label = if(previous != null) "更新并应用" else "保存并应用"
+    AppAlertDialog(close, title = { Text("保存筛选") },
         text = {
             AppScrollColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppTextField(name, { name = it; failure = null }, Modifier.fillMaxWidth().testTag("shelf-preset-name"),
                     label = { Text("筛选名称") }, singleLine = true, isError = error != null)
-                if(editing != null && editing.conditions != filter) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppCheckbox(checked = useCurrent, onCheckedChange = { useCurrent = it; failure = null })
-                        Text("替换为书架当前条件")
-                    }
-                }
-                Text(presets.summary(conditions), style = MaterialTheme.typography.bodyMedium)
+                Text(presets.summary(filter), style = MaterialTheme.typography.bodyMedium)
                 if(error != null) Text(error, color = MaterialTheme.colorScheme.error)
-                else if(editing == null && existing != null) Text("将更新同名筛选“${existing.name}”")
+                else if(previous != null) Text("将更新同名筛选“${previous.name}”")
             }
         }, confirmButton = {
             AppTextButton(onClick = {
@@ -214,8 +202,13 @@ internal class ShelfPresets(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun ManageShelfPresets(presets: ShelfPresets, close: () -> Unit) {
-    var editing by remember { mutableStateOf<SavedShelfFilter?>(null) }
+    var editing by rememberSaveable(stateSaver = savedFilterSaver) { mutableStateOf<SavedShelfFilter?>(null) }
     var deleting by remember { mutableStateOf<SavedShelfFilter?>(null) }
+    val itemBeingEdited = editing
+    if(itemBeingEdited != null) {
+        ShelfPresetEditor(presets, itemBeingEdited) { editing = null }
+        return
+    }
     AppSheet(onDismissRequest = close) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("管理已存筛选", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -239,7 +232,6 @@ internal class ShelfPresets(
             }
         }
     }
-    editing?.let { SaveShelfPresetDialog(presets, presets.current, { editing = null }, { editing = null }, it) }
     deleting?.let { item ->
         ConfirmDialog("删除筛选？", "仅删除“${item.name}”的筛选条件，书籍和收藏夹会保留。", { deleting = null }, "删除") {
             presets.change(item, null, false)

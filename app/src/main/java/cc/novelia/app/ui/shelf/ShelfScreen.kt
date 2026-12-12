@@ -70,6 +70,11 @@ import cc.novelia.app.data.model.Folder
 import cc.novelia.app.data.model.LocalShelfFilter
 import cc.novelia.app.data.model.ShelfFilter
 import cc.novelia.app.data.model.changeShelfFilter
+import cc.novelia.app.data.model.withCommonShelfFilters
+import cc.novelia.app.data.model.ShelfReadingRules
+import cc.novelia.app.data.model.ShelfReadingIndex
+import java.time.LocalDate
+import kotlinx.coroutines.delay
 import cc.novelia.app.data.model.restoredShelfLocation
 import cc.novelia.app.ui.components.base.AppAlertDialog
 import cc.novelia.app.ui.components.base.AppDropdownMenu
@@ -127,6 +132,15 @@ import kotlinx.coroutines.withContext
     var bookType by rememberSaveable { mutableStateOf(ShelfBookType.All) }
     var fileType by rememberSaveable { mutableStateOf(ShelfBookType.All) }
     var readingStatus by rememberSaveable { mutableStateOf("全部") }
+    var shelfReading by rememberSaveable(stateSaver = readingRulesSaver) { mutableStateOf(ShelfReadingRules()) }
+    var fileReading by rememberSaveable(stateSaver = readingRulesSaver) { mutableStateOf(ShelfReadingRules()) }
+    val savedFilters = remember(state.savedShelfFilters, state.localFiltersInitialized) { state.withCommonShelfFilters().savedShelfFilters }
+    val date by produceState(LocalDate.now()) {
+        while(true) { delay(60_000); value = LocalDate.now() }
+    }
+    val readingIndex = remember(state.positions, state.bookUpdates, state.notes, state.readingHistory, profile?.username, date) {
+        ShelfReadingIndex(state, profile?.username, date)
+    }
     var characterFilter by rememberSaveable(stateSaver = CharacterCountFilterSaver) { mutableStateOf(CharacterCountFilter()) }
     var bulkStatus by remember { mutableStateOf(false) }
     var createFolder by remember { mutableStateOf(false) }; var selected by remember { mutableStateOf<SavedBook?>(null) }; var managing by remember { mutableStateOf(false) }; var selection by remember { mutableStateOf(setOf<String>()) }; var bulkMove by remember { mutableStateOf(false) }
@@ -182,12 +196,12 @@ import kotlinx.coroutines.withContext
     }
     var presetRevision by remember { mutableIntStateOf(0) }
     val settledQuery = key(presetRevision) { rememberDebouncedQuery(query) }
-    val filteringVolumes = settledQuery.isNotBlank() || readingStatus != "全部"
+    val filteringVolumes = settledQuery.isNotBlank() || readingStatus != "全部" || shelfReading.active
     val reducedMotion = appReducedMotion()
     val cacheGeneration by c.store.cacheGeneration.collectAsStateWithLifecycle()
     val volumeIndex = remember(state.books) { ShelfVolumeIndex(state.books) }
-    val shelfGroups = remember(volumeIndex, state.positions, state.shelfBookOrder, folder, settledQuery, sort, bookType, readingStatus) {
-        state.shelfGroups(volumeIndex, localOnly = false, folder = folder, query = settledQuery, sort = sort, type = bookType, status = readingStatus)
+    val shelfGroups = remember(volumeIndex, state.positions, state.shelfBookOrder, folder, settledQuery, sort, bookType, readingStatus, shelfReading, readingIndex) {
+        state.shelfGroups(volumeIndex, localOnly = false, folder = folder, query = settledQuery, sort = sort, type = bookType, status = readingStatus, rules = shelfReading, readingIndex = readingIndex)
     }
     val filterShelfCharacters = bookType == ShelfBookType.Web && characterFilter.active
     val countCandidates = remember(shelfGroups, filterShelfCharacters) {
@@ -196,13 +210,13 @@ import kotlinx.coroutines.withContext
     // 字数结果留在分页器外，离开书架分区后返回时无需重新补全。
     val characterCounts = rememberShelfCharacterCounts(c, countCandidates, tab == 0 && filterShelfCharacters, profile?.username, cacheGeneration)
     val namesById = remember(folderChoices) { folderChoices.associate { it.id to it.title } }
-    val previewCount: (ShelfFilter) -> Int = remember(volumeIndex, namesById, characterCounts.values) {
+    val previewCount: (ShelfFilter) -> Int = remember(volumeIndex, namesById, characterCounts.values, readingIndex) {
         val snapshot = state
         val knownCounts = characterCounts.values
         { conditions: ShelfFilter ->
             val spec = conditions as LocalShelfFilter
             val name = spec.folderId?.let { namesById[it] } ?: "全部"
-            snapshot.matchingShelfGroups(volumeIndex, spec.files, name, spec.query, spec.bookType, spec.status).count { group ->
+            snapshot.matchingShelfGroups(volumeIndex, spec.files, name, spec.query, spec.bookType, spec.status, spec.reading, readingIndex).count { group ->
                 val book = group.saved.book
                 spec.characters.matches(book.totalCharacters ?: knownCounts[book.ref.key])
             }
@@ -278,9 +292,9 @@ import kotlinx.coroutines.withContext
             if(page == 2) CloudShelf(c, onOpenBook, selectedBookKey, active = active, observeInvalidation = !favoriteSync,
                 onSelectionStateChanged = updateCloudSelection) else BoxWithConstraints(Modifier.fillMaxSize()) {
                 // 邻页预组合时按自己的分区生成列表，不能复用当前选中页的数据或修剪其批量选择。
-                val baseGroups = if(page == 0) shelfGroups else remember(state.books, state.positions, state.shelfBookOrder, folder, settledQuery, sort, fileType, readingStatus) {
+                val baseGroups = if(page == 0) shelfGroups else remember(state.books, state.positions, state.shelfBookOrder, folder, settledQuery, sort, fileType, readingStatus, fileReading, readingIndex) {
                     state.shelfGroups(volumeIndex, localOnly = true, folder = folder, query = settledQuery, sort = sort,
-                        type = fileType, status = readingStatus)
+                        type = fileType, status = readingStatus, rules = fileReading, readingIndex = readingIndex)
                 }
                 val filterCharacters = page == 0 && filterShelfCharacters
                 val groups = if(filterCharacters) remember(baseGroups, characterFilter, characterCounts.values) {
@@ -299,8 +313,10 @@ import kotlinx.coroutines.withContext
                     c.store.update { it.copy(shelfControlsExpanded = expanded) }
                 }
                 val pageType = if(page == 0) bookType else fileType
-                val currentFilter = LocalShelfFilter(page == 1, folderId, query, sort, pageType, readingStatus, characterFilter).normalized()
-                val presets = ShelfPresets(state.savedShelfFilters, currentFilter, LocalShelfFilter(files = page == 1, sort = sort),
+                val reading = if(page == 0) shelfReading else fileReading
+                fun updateReading(value: ShelfReadingRules) { if(page == 0) shelfReading = value else fileReading = value }
+                val currentFilter = LocalShelfFilter(page == 1, folderId, query, sort, pageType, readingStatus, characterFilter, reading).normalized()
+                val presets = ShelfPresets(savedFilters, currentFilter, LocalShelfFilter(files = page == 1, sort = sort),
                     folderName = { namesById[it.folderId] },
                     select = {
                         val spec = it as LocalShelfFilter
@@ -309,13 +325,14 @@ import kotlinx.coroutines.withContext
                         query = spec.query
                         presetRevision++
                         readingStatus = spec.status
+                        updateReading(spec.reading)
                         if(page == 0) {
                             bookType = spec.bookType
                             characterFilter = spec.characters
                         } else fileType = spec.bookType
                     },
-                    change = { before, after, first -> c.store.update { it.changeShelfFilter(before, after, first) } },
-                    previewCount = previewCount)
+                    change = { before, after, first -> c.store.update { it.withCommonShelfFilters().changeShelfFilter(before, after, first) } },
+                    previewCount = previewCount, folders = { folderChoices })
                 val layout = rememberShelfLayoutState(grid, groupKeys, columns)
                 val listState = layout.current(grid)
                 val showControlsToggle = !managing && !batchWorking
@@ -357,6 +374,7 @@ import kotlinx.coroutines.withContext
                             { value -> c.action { c.store.updateAndFlush { it.withShelfSort(value) } } },
                             query, { query = it }, readingStatus, { readingStatus = it },
                             filtersExpanded, { filtersExpanded = it }, filterHeight, { createFolder = true }, { renameFolder = true }, { deleteFolder = true },
+                            reading = reading, onReading = ::updateReading,
                             characters = characterFilter, onCharacters = { characterFilter = it },
                             countLabel = remember(groups) { "${groups.size} 本" + groups.sumOf { it.volumes.size }.takeIf { it > 0 }?.let { " · $it 分卷" }.orEmpty() },
                             visible = !pageManaging, active = active, modifier = Modifier.onSizeChanged { controlsHeight = it.height },
@@ -365,7 +383,7 @@ import kotlinx.coroutines.withContext
                             onOrderFolders = { order -> c.store.update { it.copy(localFavoriteFolderOrder = order) } },
                             footer = {
                                 if(showControlsToggle) ShelfControlsToggle(toolsExpanded,
-                                    folder != "全部" || query.isNotBlank() || readingStatus != "全部" || pageType != ShelfBookType.All,
+                                    folder != "全部" || query.isNotBlank() || readingStatus != "全部" || reading.active || pageType != ShelfBookType.All,
                                     enabled = active, onToggle = toggleTools)
                             }) {
                             if(filterCharacters) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -388,8 +406,8 @@ import kotlinx.coroutines.withContext
                             contentPadding = PaddingValues(top = if(showGrid) 8.dp else 0.dp, bottom = if(continueBook != null)
                                 with(density) { continueHeight.toDp() } + 32.dp else 0.dp)) {
                             if(groups.isEmpty()) item {
-                                if(query.isNotBlank() || folder != "全部" || readingStatus != "全部" || pageType != ShelfBookType.All)
-                                    EmptyState("没有符合条件的小说", if(filterCharacters) "可以放宽字数范围、包含未知作品或继续补全字数。" else "试试其他书名、作者、类型或阅读状态。", action = "清除筛选", onAction = { query = ""; folderId = null; readingStatus = "全部"; bookType = ShelfBookType.All; fileType = ShelfBookType.All; characterFilter = CharacterCountFilter() })
+                                if(query.isNotBlank() || folder != "全部" || readingStatus != "全部" || reading.active || pageType != ShelfBookType.All)
+                                    EmptyState("没有符合条件的小说", if(filterCharacters) "可以放宽字数范围、包含未知作品或继续补全字数。" else "试试放宽筛选条件。", action = "清除筛选", onAction = { presets.select(presets.clear) })
                                 else EmptyState(if(page == 1) "把故事装进口袋" else "书架等你来填满", if(page == 1) "支持 EPUB、TXT 和 SRT，导入后即可离线阅读。" else "去发现喜欢的小说，或导入你已有的文件。", action = if(page == 1) "导入文件" else "去发现", onAction = { if(page == 1) importLocalFiles() else c.go("discover") }, sticker = Sticker.Welcome)
                             }
                             if(showGrid) items(gridRows, key = { it.first().saved.book.ref.key }, contentType = { "cover-row" }) { groupRow ->

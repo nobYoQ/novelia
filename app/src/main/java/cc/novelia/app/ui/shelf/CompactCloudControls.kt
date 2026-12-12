@@ -46,9 +46,6 @@ import cc.novelia.app.ui.components.book.WebSourceOptions
     var searchExpanded by rememberSaveable(kind) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val sources = filter.source.split(',').filter(String::isNotBlank).toSet()
-    val typeLabels = listOf("全部", "连载中", "已完结", "短篇")
-    val levelLabels = listOf("全部", "一般向", "R18")
-    val translateLabels = listOf("全部", "GPT", "Sakura")
     val count = if(kind == 0) listOf(sources.size != providers.size, filter.type != 0, filter.level != 0, filter.translate != 0).count { it } else 0
     val showControls = visible && !collapsed
     LaunchedEffect(active, showControls) {
@@ -125,16 +122,30 @@ import cc.novelia.app.ui.components.book.WebSourceOptions
             onDismiss = { onExpanded(false) },
             onReset = { draftKind = 0; draftSource = providers.keys.joinToString(","); draftType = 0; draftLevel = 0; draftTranslate = 0 },
             onApply = { focus.clearFocus(); onApply(draftKind, filter.copy(source = draftSource, type = draftType, level = draftLevel, translate = draftTranslate)); onExpanded(false) }) {
-            FilterOptions("小说类型", listOf("网络小说", "文库小说"), setOf(draftKind), "cloud-novel-kind", 2) { draftKind = it }
-            if(draftKind == 0) {
-                val selectedSources = draftSource.split(',').filter(String::isNotBlank).toSet()
-                WebSourceOptions(selectedSources, onChange = { selected ->
-                    draftSource = providers.keys.filter { it in selected }.joinToString(",")
-                }, modifier = Modifier.testTag("cloud-sources"), allowEmptySelection = true, tagPrefix = "cloud-source")
-                FilterOptions("连载状态", typeLabels, setOf(draftType), "cloud-type") { draftType = it }
-                FilterOptions("作品分级", levelLabels, setOf(draftLevel), "cloud-level", 3) { draftLevel = it }
-                FilterOptions("翻译来源", translateLabels, setOf(draftTranslate), "cloud-translate", 3) { draftTranslate = it }
+            CloudFilterFields(draftKind, CloudWebFilter(query, draftSource, draftType, draftLevel, draftTranslate),
+                { draftKind = it }) {
+                draftSource = it.source
+                draftType = it.type
+                draftLevel = it.level
+                draftTranslate = it.translate
             }
         }
+    }
+}
+
+private val typeLabels = listOf("全部", "连载中", "已完结", "短篇")
+private val levelLabels = listOf("全部", "一般向", "R18")
+private val translateLabels = listOf("全部", "GPT", "Sakura")
+
+@Composable internal fun CloudFilterFields(kind: Int, web: CloudWebFilter, onKind: (Int) -> Unit, onWeb: (CloudWebFilter) -> Unit) {
+    FilterOptions("小说类型", listOf("网络小说", "文库小说"), setOf(kind), "cloud-novel-kind", 2, onSelect = onKind)
+    if(kind == 0) {
+        val sources = web.source.split(',').filter(String::isNotBlank).toSet()
+        WebSourceOptions(sources, onChange = { selected ->
+            onWeb(web.copy(source = providers.keys.filter { it in selected }.joinToString(",")))
+        }, modifier = Modifier.testTag("cloud-sources"), allowEmptySelection = true, tagPrefix = "cloud-source")
+        FilterOptions("连载状态", typeLabels, setOf(web.type), "cloud-type") { onWeb(web.copy(type = it)) }
+        FilterOptions("作品分级", levelLabels, setOf(web.level), "cloud-level", 3) { onWeb(web.copy(level = it)) }
+        FilterOptions("翻译来源", translateLabels, setOf(web.translate), "cloud-translate", 3) { onWeb(web.copy(translate = it)) }
     }
 }

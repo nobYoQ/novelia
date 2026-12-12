@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.catalog.CharacterCountFilter
 import cc.novelia.app.data.library.CUSTOM_SHELF_SORT
 import cc.novelia.app.data.library.ShelfBookType
-import cc.novelia.app.data.library.readingStatuses
+import cc.novelia.app.data.model.ShelfReadingRules
 import cc.novelia.app.data.model.DEFAULT_FOLDER_ID
 import cc.novelia.app.data.model.FavoriteFolderOrder
 import cc.novelia.app.data.model.Folder
@@ -43,6 +43,7 @@ import cc.novelia.app.ui.components.base.*
     folderOrder: FavoriteFolderOrder = FavoriteFolderOrder(), onOrderFolders: ((FavoriteFolderOrder) -> Unit)? = null,
     collapsed: Boolean = false,
     presets: ShelfPresets? = null,
+    reading: ShelfReadingRules = ShelfReadingRules(), onReading: (ShelfReadingRules) -> Unit = {},
     footer: @Composable () -> Unit = {},
     trailingContent: @Composable () -> Unit = {},
 ) {
@@ -50,13 +51,11 @@ import cc.novelia.app.ui.components.base.*
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var folderMenu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
-    val types = if(localFiles) listOf(ShelfBookType.All, ShelfBookType.Wenku, ShelfBookType.Local, ShelfBookType.Series)
-        else listOf(ShelfBookType.All, ShelfBookType.Web, ShelfBookType.Wenku, ShelfBookType.Local, ShelfBookType.Series)
-    val labels = if(localFiles) listOf("全部文件", "文库分卷", "本地小说", "总集分卷") else listOf("全部", "网络小说", "文库小说", "本地小说", "本地总集")
-    val statuses = listOf("全部") + readingStatuses
+    val types = localTypes(localFiles)
+    val labels = localTypeLabels(localFiles)
     val sorts = shelfSortNames
     val characterActive = !localFiles && type == ShelfBookType.Web && characters.active
-    val count = (if(type != ShelfBookType.All) 1 else 0) + (if(status != "全部") 1 else 0) + (if(characterActive) 1 else 0)
+    val count = (if(type != ShelfBookType.All) 1 else 0) + (if(status != "全部") 1 else 0) + (if(characterActive) 1 else 0) + reading.labels().size
     val showControls = visible && !collapsed
     LaunchedEffect(active, showControls) {
         if(!active || !showControls) { folderMenu = false; sortMenu = false; onExpanded(false); focus.clearFocus() }
@@ -115,33 +114,38 @@ import cc.novelia.app.ui.components.base.*
             if(type != ShelfBookType.All) ShelfFilterChip(labels[types.indexOf(type).coerceAtLeast(0)], "local-clear-type") { onType(ShelfBookType.All) }
             if(status != "全部") ShelfFilterChip(status, "local-clear-status") { onStatus("全部") }
             if(characterActive) ShelfFilterChip(characters.summary(), "local-clear-characters") { onCharacters(CharacterCountFilter()) }
+            if(reading.active) ShelfFilterChip(reading.labels().joinToString(" · "), "local-clear-reading") { onReading(ShelfReadingRules()) }
             if(!searchExpanded && query.isNotBlank()) ShelfFilterChip("搜索：${query.trim()}", "local-clear-query") { onQuery("") }
         }
     }
     if(expanded && showControls && active) {
-        var draftType by rememberSaveable { mutableStateOf(type) }
-        var draftStatus by rememberSaveable { mutableStateOf(status) }
-        var draftCharacters by rememberSaveable(stateSaver = CharacterCountFilterSaver) { mutableStateOf(characters) }
+        val base = (presets?.current as? LocalShelfFilter) ?: LocalShelfFilter(files = localFiles)
+        var draft by rememberSaveable(stateSaver = shelfFilterSaver<LocalShelfFilter>()) {
+            mutableStateOf(base.copy(bookType = type, status = status, characters = characters, reading = reading))
+        }
+        var revision by rememberSaveable { mutableIntStateOf(0) }
         var validCharacters by remember { mutableStateOf(true) }
         var saving by rememberSaveable { mutableStateOf(false) }
-        val draft = (presets?.current as? LocalShelfFilter)?.copy(bookType = draftType, status = draftStatus,
-            characters = draftCharacters)?.normalized()
-        if(saving && presets != null && draft != null) SaveShelfPresetDialog(presets, draft, { saving = false }, {
+        if(saving && presets != null) SaveShelfPresetDialog(presets, draft.normalized(), { saving = false }, {
             focus.clearFocus()
-            presets.select(draft)
+            presets.select(draft.normalized())
             onExpanded(false)
         })
-        ShelfFilterSheet("筛选书架", "local", maxHeight, localFiles || draftType != ShelfBookType.Web || validCharacters,
-            onSave = if(draft != null) ({ saving = true }) else null,
+        val valid = (draft.bookType != ShelfBookType.Web || validCharacters) && draft.reading.valid
+        ShelfFilterSheet("筛选书架", "local", maxHeight, valid,
+            onSave = if(presets != null) ({ saving = true }) else null,
             onDismiss = { onExpanded(false) },
-            onReset = { draftType = ShelfBookType.All; draftStatus = "全部"; draftCharacters = CharacterCountFilter(); validCharacters = true },
-            onApply = { focus.clearFocus(); onType(draftType); onStatus(draftStatus); onCharacters(draftCharacters); onExpanded(false) }) {
-            FilterOptions("小说类型", labels, setOf(types.indexOf(draftType)), "local-novel-kind") { draftType = types[it] }
-            FilterOptions("阅读状态", statuses, setOf(statuses.indexOf(draftStatus)), "local-reading-status") { draftStatus = statuses[it] }
-            if(!localFiles && draftType == ShelfBookType.Web) {
-                CharacterCountFilterFields(draftCharacters, onValidity = { validCharacters = it }) { draftCharacters = it }
-                trailingContent()
-            }
+            onReset = {
+                draft = base.copy(bookType = ShelfBookType.All, status = "全部", characters = CharacterCountFilter(), reading = ShelfReadingRules())
+                validCharacters = true
+                revision++
+            },
+            onApply = {
+                focus.clearFocus()
+                onType(draft.bookType); onStatus(draft.status); onCharacters(draft.characters); onReading(draft.reading)
+                onExpanded(false)
+            }) {
+            key(revision) { LocalFilterFields(draft, { draft = it }, { validCharacters = it }, trailingContent) }
         }
     }
 }
