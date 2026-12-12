@@ -3,6 +3,8 @@ package cc.novelia.app.data.library
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.LibraryState
 import cc.novelia.app.data.model.SavedBook
+import cc.novelia.app.data.model.ShelfReadingIndex
+import cc.novelia.app.data.model.ShelfReadingRules
 
 /**
  * 用给定集合替换文库或本地总集的挂载分卷，只有已导入的本地书目可作为子卷。
@@ -116,13 +118,16 @@ fun LibraryState.shelfGroups(localOnly: Boolean, folder: String, query: String, 
     shelfGroups(ShelfVolumeIndex(books), localOnly, folder, query, sort, type, status)
 
 internal fun LibraryState.matchingShelfGroups(index: ShelfVolumeIndex, localOnly: Boolean, folder: String, query: String,
-    type: ShelfBookType, status: String): Sequence<ShelfGroup> {
+    type: ShelfBookType, status: String, rules: ShelfReadingRules = ShelfReadingRules(),
+    readingIndex: ShelfReadingIndex? = null): Sequence<ShelfGroup> {
+    val reading = if(rules.active) readingIndex ?: ShelfReadingIndex(this, null) else null
     fun parentOf(saved: SavedBook) = index.parentOf(saved)
     val keyword = query.trim()
     fun matchesQuery(saved: SavedBook): Boolean = saved.book.let { book ->
         book.title.contains(keyword, true) || book.originalTitle.contains(keyword, true) || book.authors.any { it.contains(keyword, true) }
     }
-    fun matchesStatus(saved: SavedBook) = status == "全部" || saved.status == status
+    fun matchesStatus(saved: SavedBook) = (status == "全部" || saved.status == status) &&
+        (reading == null || reading.matches(saved, rules))
     fun matchesType(saved: SavedBook) = when(type) {
         ShelfBookType.All -> true
         ShelfBookType.Wenku -> saved.book.ref.isWenku || parentOf(saved)?.book?.ref?.isWenku == true
@@ -136,17 +141,18 @@ internal fun LibraryState.matchingShelfGroups(index: ShelfVolumeIndex, localOnly
         .map { saved ->
             val volumes = if(localOnly) emptyList() else index.volumes(saved)
             val parentMatchesQuery = keyword.isEmpty() || matchesQuery(saved) || (parentOf(saved)?.let(::matchesQuery) == true)
-            val visible = if(volumes.isEmpty() || (status == "全部" && parentMatchesQuery)) volumes
+            val visible = if(volumes.isEmpty() || (status == "全部" && reading == null && parentMatchesQuery)) volumes
                 else volumes.filter { matchesStatus(it) && (parentMatchesQuery || matchesQuery(it)) }
             ShelfGroup(saved, visible,
-                matchesFilters = parentMatchesQuery && matchesStatus(saved))
+                matchesFilters = parentMatchesQuery && !(volumes.isNotEmpty() && rules.byReading) && matchesStatus(saved))
         }
         .filter { it.matchesFilters || it.volumes.isNotEmpty() }
 }
 
 internal fun LibraryState.shelfGroups(index: ShelfVolumeIndex, localOnly: Boolean, folder: String, query: String, sort: Int,
-    type: ShelfBookType, status: String): List<ShelfGroup> {
-    val groups = matchingShelfGroups(index, localOnly, folder, query, type, status)
+    type: ShelfBookType, status: String, rules: ShelfReadingRules = ShelfReadingRules(),
+    readingIndex: ShelfReadingIndex? = null): List<ShelfGroup> {
+    val groups = matchingShelfGroups(index, localOnly, folder, query, type, status, rules, readingIndex)
     // 比较器会多次访问同一分组。只扫描一次命中的子卷，空进度书库跳过键构造。
     fun readAt(saved: SavedBook) = if(positions.isEmpty()) saved.addedAt else positions[saved.book.ref.key]?.updatedAt ?: saved.addedAt
     val latest = mutableMapOf<String, Long>()

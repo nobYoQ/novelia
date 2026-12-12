@@ -284,6 +284,8 @@ internal fun mergeLibraryBackup(current: LibraryState, incoming: LibraryState): 
         recentSearches = (current.recentSearches + imported.recentSearches).distinct().take(20),
         savedSearches = (current.savedSearches + imported.savedSearches).distinct(),
         savedSearchPresets = (current.savedSearchPresets + imported.savedSearchPresets).distinctBy { it.id },
+        localFiltersInitialized = current.localFiltersInitialized || imported.localFiltersInitialized,
+        cloudFiltersInitialized = current.cloudFiltersInitialized + imported.cloudFiltersInitialized,
         savedShelfFilters = current.mergeShelfFilters(imported.savedShelfFilters, imported.folderIds),
         drafts = imported.drafts + current.drafts,
         updateSnapshots = (imported.updateSnapshots + current.updateSnapshots).filterKeys { it in booksByKey },

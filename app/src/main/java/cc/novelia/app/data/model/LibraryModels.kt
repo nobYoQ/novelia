@@ -118,6 +118,8 @@ fun legacyFolderId(name: String): String = if(name == DEFAULT_FOLDER) DEFAULT_FO
     val recentSearches: List<String> = emptyList(), val savedSearches: List<String> = emptyList(),
     val savedSearchPresets: List<SavedSearchPreset> = emptyList(),
     val savedShelfFilters: List<SavedShelfFilter> = emptyList(),
+    val localFiltersInitialized: Boolean = false,
+    val cloudFiltersInitialized: Set<String> = emptySet(),
     val drafts: Map<String, String> = emptyMap(), val reader: ReaderSettings = ReaderSettings(), val bookSettings: Map<String, ReaderSettings> = emptyMap(),
     val theme: String = "system", val reducedMotion: Boolean = false, val historyPaused: Boolean = false, val autoCollapseCloudFilters: Boolean = true,
     // A 屏黑是本机显示偏好，普通设置备份保留，WebDAV 不同步。

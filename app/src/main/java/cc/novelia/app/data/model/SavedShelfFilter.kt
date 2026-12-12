@@ -25,6 +25,7 @@ data class LocalShelfFilter(
     val bookType: ShelfBookType = ShelfBookType.All,
     val status: String = "全部",
     val characters: CharacterCountFilter = CharacterCountFilter(),
+    val reading: ShelfReadingRules = ShelfReadingRules(),
 ) : ShelfFilter() {
     override fun sameSection(other: ShelfFilter) = other is LocalShelfFilter && files == other.files
 
@@ -33,7 +34,7 @@ data class LocalShelfFilter(
 
     override fun valid() = query.validQuery() && sort in 0..CUSTOM_SHELF_SORT &&
         (status == "全部" || status in readingStatuses) && !(files && bookType == ShelfBookType.Web) &&
-        characters == characters.normalized() && this == normalized()
+        reading.valid && characters == characters.normalized() && this == normalized()
 }
 
 @Serializable @SerialName("cloud")
@@ -73,6 +74,32 @@ internal fun List<SavedShelfFilter>.requireValidShelfFilters() {
         item.requireValid()
         require((0 until index).none { item.conflicts(this[it]) }) { "书架筛选名称或条件重复" }
     }
+}
+
+/** 首次编辑该分区时一并保存内置项。标记独立于列表，删光后也不会重新生成。 */
+internal fun LibraryState.withCommonShelfFilters(account: String? = null): LibraryState {
+    if(if(account == null) localFiltersInitialized else account in cloudFiltersInitialized) return this
+    val filters = savedShelfFilters.toMutableList()
+    fun add(name: String, filter: ShelfFilter) {
+        val item = SavedShelfFilter(name, filter)
+        if(filters.size < 256 && filters.none { it.conflicts(item) }) filters.add(item)
+    }
+    if(account == null) {
+        for(files in listOf(false, true)) {
+            val base = LocalShelfFilter(files = files)
+            add("正在阅读", base.copy(status = "在读"))
+            add("想读清单", base.copy(status = "想读", sort = 1))
+            add("快读完了", base.copy(reading = ShelfReadingRules(80, 99)))
+            if(!files) add("有更新的书", base.copy(reading = ShelfReadingRules(updates = true)))
+            add("搁置已久", base.copy(status = "在读", reading = ShelfReadingRules(period = ShelfReadPeriod.Earlier)))
+        }
+        return copy(savedShelfFilters = filters, localFiltersInitialized = true)
+    }
+    val cloud = CloudShelfFilter(account)
+    add("连载作品", cloud.copy(web = CloudWebFilter(type = 1)))
+    add("完结作品", cloud.copy(web = CloudWebFilter(type = 2)))
+    add("短篇作品", cloud.copy(web = CloudWebFilter(type = 3)))
+    return copy(savedShelfFilters = filters, cloudFiltersInitialized = cloudFiltersInitialized + account)
 }
 
 /** 新建排在最前，重命名与更新保留顺序。编辑时核对旧值，避免覆盖其他窗口的修改。 */
