@@ -45,7 +45,6 @@ import cc.novelia.app.data.images.CustomBookCover
 import cc.novelia.app.data.library.ReadingDestination
 import cc.novelia.app.data.library.glossaryOwner
 import cc.novelia.app.data.library.localGlossaryBooks
-import cc.novelia.app.data.library.offlineRangeLabel
 import cc.novelia.app.data.library.readingDestination
 import cc.novelia.app.data.library.resumeDestination
 import cc.novelia.app.data.model.BookCard
@@ -79,7 +78,7 @@ import cc.novelia.app.ui.components.book.TagList
 import cc.novelia.app.ui.components.base.displayDate
 import cc.novelia.app.ui.components.documents.readDocument
 import cc.novelia.app.ui.components.base.rememberDebouncedQuery
-import cc.novelia.app.ui.components.book.rememberCachedChapterIds
+import cc.novelia.app.ui.components.book.cachedChapterSnapshot
 import cc.novelia.app.ui.components.book.CachedChapterStatus
 import cc.novelia.app.ui.components.book.ChapterOrderButton
 import cc.novelia.app.ui.components.book.ChapterStatus
@@ -88,7 +87,6 @@ import cc.novelia.app.ui.downloads.DownloadSheet
 import cc.novelia.app.ui.markdown.format
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.navigation.contentsChapterKey
-import cc.novelia.app.ui.reader.ChapterCacheDialog
 import cc.novelia.app.ui.reader.CachedChapterList
 import cc.novelia.app.ui.reader.rememberCachedChapterList
 import cc.novelia.app.ui.shelf.FavoriteSheet
@@ -270,9 +268,6 @@ import kotlinx.coroutines.withContext
                                 onRead = continueReading,
                                 onDownload = { download = book }) }
                             item { BookUpdateSummary(detail) { id -> read(id) } }
-                            if(ref.isWebNovel && chapterCount > 0) item {
-                                BookOfflineCard(c, ref, detail, start.takeIf { continuing })
-                            }
                             if(!continuing && (state.positions.containsKey(ref.key) || detail.lastReadChapterId != null)) item { Text("原进度章节已不在目录中，将从第一章开始。", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             item { FlowRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -296,7 +291,7 @@ import kotlinx.coroutines.withContext
                         }
                         1 -> {
                             if(!cachedWithoutToc.isNullOrEmpty()) CachedChapterList(c, ref, cachedWithoutToc, retry = refresh) { read(it) }
-                            else TocPanel(c, ref, detail.toc, start, onContinue = continueReading, detail = detail,
+                            else TocPanel(c, ref, detail.toc, start, onContinue = continueReading, detail = detail, hasReadingProgress = continuing,
                                 continueCard = destination?.let { book to it.title.ifBlank { "第 ${it.number} 章" } },
                                 locateChapter = locateChapter, onLocated = onLocated) { id -> read(id) }
                         }
@@ -470,25 +465,32 @@ import kotlinx.coroutines.withContext
 @Composable fun TocPanel(c: AppController, ref: BookRef, toc: List<TocItem>, current: String?,
     onContinue: (() -> Unit)? = null, onNavigateToEntry: ((TocItem) -> Unit)? = null,
     locateChapter: String? = null, onLocated: () -> Unit = {}, detail: WebDetail? = null,
-    continueCard: Pair<BookCard, String>? = null, onRead: (String) -> Unit) {
+    continueCard: Pair<BookCard, String>? = null, hasReadingProgress: Boolean = current != null, onRead: (String) -> Unit) {
     var search by rememberSaveable(ref.key) { mutableStateOf("") }; var reversed by rememberSaveable(ref.key) { mutableStateOf(false) }
-    var cacheDialog by remember(ref.key) { mutableStateOf(false) }
-    val cacheActions = rememberChapterCacheActions(c)
-    val cachedIds = rememberCachedChapterIds(c.store, ref, toc)
+    val cached = if(ref.isWebNovel) cachedChapterSnapshot(c.store, ref, toc) else null
     val settledSearch = rememberDebouncedQuery(search)
     val indexedToc = remember(toc, reversed) { toc.withIndex().toList().let { if(reversed) it.reverseTocSiblings() else it } }
     val list = remember(indexedToc, settledSearch) {
         indexedToc.filter { it.value.title.contains(settledSearch, true) || it.value.titleJp.contains(settledSearch, true) }
     }
     val selectedEntry = remember(toc, current) { if(current == null) -1 else toc.indexOfFirst { it.chapterId == current } }
-    val currentIndex = remember(list, selectedEntry) { list.indexOfFirst { it.index == selectedEntry } }
-    val hasChapters = remember(list) { list.any { it.value.chapterId != null } }
+    val showOffline = ref.isWebNovel && settledSearch.isEmpty() && remember(toc) { toc.any { it.chapterId != null } }
+    // 目录项的原始序号不含卡片。滚动定位需要使用实际列表位置。
+    val headerCount = if(showOffline) 1 else 0
+    fun listIndex(entry: Int): Int {
+        val index = list.indexOfFirst { it.index == entry }
+        return if(index < 0) -1 else index + headerCount
+    }
+    val currentIndex = remember(list, selectedEntry, headerCount) { listIndex(selectedEntry) }
     val reducedMotion = appReducedMotion()
-    val scroll = rememberLazyListState(); val scope = rememberCoroutineScope()
-    LaunchedEffect(locateChapter, list) {
+    val contentsScroll = rememberLazyListState()
+    // 搜索结果没有离线卡片，清空搜索时回到完整目录原来的位置。
+    val scroll = if(ref.isWebNovel && settledSearch.isNotEmpty()) rememberLazyListState() else contentsScroll
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(locateChapter, list, headerCount, scroll) {
         if (locateChapter == null) return@LaunchedEffect
         val entry = toc.indexOfFirst { it.chapterId == locateChapter }
-        val index = list.indexOfFirst { it.index == entry }
+        val index = listIndex(entry)
         if (entry >= 0 && index < 0) {
             search = ""
             return@LaunchedEffect
@@ -501,16 +503,15 @@ import kotlinx.coroutines.withContext
         FlowRow(Modifier.padding(horizontal = 12.dp)) {
             ChapterOrderButton(reversed, { reversed = !reversed })
             AppTextButton(onClick = { scope.launch { if(reducedMotion || abs(currentIndex - scroll.firstVisibleItemIndex) > 100) scroll.scrollToItem(currentIndex) else scroll.animateScrollToItem(currentIndex) } }, enabled = currentIndex >= 0) { Text("定位当前") }
-            if(!ref.isLocal) AppTextButton(onClick = { cacheDialog = true }, enabled = hasChapters) { Text("缓存章节") }
-            if(!ref.isLocal && !ref.isWenku) AppTextButton(onClick = { cacheActions.request(ref) },
-                enabled = cachedIds.isNotEmpty() && !cacheActions.busy) { Text("清理缓存") }
         }
-        if(!ref.isLocal) Text(remember(toc, cachedIds) { offlineRangeLabel(toc, cachedIds) }, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
         BookContentsList(scroll, current != null, Modifier.weight(1f), listModifier = Modifier.testTag("book-toc-list"), button = { placement, expanded ->
             val resume: () -> Unit = { if(onContinue != null) onContinue() else if(current != null) onRead(current) }
             if(current != null && continueCard == null) TocContinueButton(resume, placement)
             else ContinueReadingOverlay(continueCard, resume, placement, expanded, tagPrefix = "toc-continue")
         }) {
+            if(showOffline) item(key = "book-offline-card", contentType = "offline") {
+                BookOfflineCard(c, ref, toc, current.takeIf { hasReadingProgress }, cached, detail)
+            }
             items(list, key = { if(ref.isLocal) "entry-${it.index}" else it.value.chapterId?.let { id -> "chapter-$id" } ?: "section-${it.index}" }, contentType = { if(it.value.chapterId == null) "section" else "chapter" }) { entry ->
                 val item = entry.value
                 val itemMotion = if(reducedMotion) Modifier else Modifier.animateItem(fadeInSpec = tween(AppMotion.Release), placementSpec = tween(AppMotion.Standard), fadeOutSpec = tween(AppMotion.Exit))
@@ -524,7 +525,7 @@ import kotlinx.coroutines.withContext
                         headlineContent = { Text(item.title, language = translatedTitleLanguage(item.titleZh).takeIf { ref.isOnline }, color = if (isCurrent && !highlight) scheme.primary else Color.Unspecified) },
                         supportingContent = when {
                             item.epubHasIllustration -> ({ ChapterStatus(illustrated = true) })
-                            ref.isWebNovel && item.chapterId in cachedIds -> ({ CachedChapterStatus(c.store, ref, item.chapterId) })
+                            cached?.contains(item.chapterId) == true -> ({ CachedChapterStatus(c.store, ref, item.chapterId) })
                             else -> null
                         },
                         leadingContent = { Icon(if (isCurrent) Icons.Outlined.Bookmark else Icons.Outlined.Article, null) },
@@ -540,7 +541,6 @@ import kotlinx.coroutines.withContext
             if(list.isEmpty()) item { EmptyState("没有匹配的章节", "可以修改搜索词，或刷新书籍目录。") }
         }
     }
-    if(cacheDialog) ChapterCacheDialog(c, ref, toc, current, detail = detail, onDismiss = { cacheDialog = false })
 }
 
 @Composable internal fun TocContinueButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
