@@ -14,6 +14,7 @@ import cc.novelia.app.data.model.validFont
 import cc.novelia.app.data.model.validNightReading
 import cc.novelia.app.data.model.mergeDays
 import cc.novelia.app.data.model.mergeShelfFilters
+import cc.novelia.app.data.model.hasReferenceHistory
 import cc.novelia.app.data.model.validateReferences
 import cc.novelia.app.data.model.mergeReferences
 import cc.novelia.app.data.model.requireValidShelfFilters
@@ -131,7 +132,7 @@ internal object LibraryBackupArchive {
         val manifestFile = File(staging, MANIFEST)
         require(manifestFile.length() <= MAX_MANIFEST_BYTES) { "备份索引过大" }
         val manifest = appJson.decodeFromString<LibraryBackupManifest>(manifestFile.readText(Charsets.UTF_8))
-        require(manifest.format == "novelia-library" && manifest.version in 1..6) { "不支持此备份格式或版本，请升级应用后重试" }
+        require(manifest.format == "novelia-library" && manifest.version in 1..7) { "不支持此备份格式或版本，请升级应用后重试" }
         require(manifest.assets.size <= MAX_ENTRIES && manifest.assets.values.sumOf { it.bytes } <= MAX_TOTAL_BYTES) { "备份体积过大" }
         extracted?.let { require(it == manifest.assets.keys) { "备份文件与索引不一致" } }
         manifest.assets.forEach { (path, asset) ->
@@ -147,6 +148,7 @@ internal object LibraryBackupArchive {
         val state = manifest.library
         require(state.glossaryDrafts.isEmpty() || manifest.version >= 4) { "术语表备份版本无效" }
         require(state.readerReferences.isEmpty() || manifest.version >= 6) { "此版本的备份不支持角色与术语资料" }
+        require(manifest.version >= 7 || !state.hasReferenceHistory()) { "此版本的备份不支持分章资料和词条关系" }
         state.validateReferences()
         require(state.localGlossaries.isEmpty() || manifest.version >= 5) { "此版本的备份不支持本地术语表" }
         require(state.localGlossaries.values.all { table -> table.entries.all { (key, term) -> key.isNotBlank() && term.translation != null } }) { "本地术语表格式无效" }

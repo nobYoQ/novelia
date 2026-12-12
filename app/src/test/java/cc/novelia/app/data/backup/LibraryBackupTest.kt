@@ -3,6 +3,8 @@ package cc.novelia.app.data.backup
 import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.data.model.ReaderReference
 import cc.novelia.app.data.model.ReferenceQuote
+import cc.novelia.app.data.model.ReferenceRelation
+import cc.novelia.app.data.model.hasReferenceHistory
 import cc.novelia.app.data.model.updateReference
 import cc.novelia.app.data.model.referenceDirectory
 import cc.novelia.app.data.model.validateReferences
@@ -43,6 +45,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LibraryBackupTest {
+    @Test fun versionSevenPreservesChapterProfilesAndRebindsMergedRelationships() {
+        val book = BookRef("syosetu", "story")
+        val teacher = ReaderReference("t", "导师")
+        val person = ReaderReference("p", "旅人", sinceChapter = "1",
+            quotes = listOf(ReferenceQuote("1", "相遇", 2, "开始\n\n结束", endParagraph = 5)))
+        val identity = person.copy(name = "露娜", relations = listOf(ReferenceRelation("t", "老师")))
+        val row = person.copy(revisions = mapOf("2" to identity.profile()))
+        val library = LibraryState(readerReferences = mapOf(book.key to listOf(teacher, row)))
+        assertTrue(library.hasReferenceHistory())
+        val root = temp()
+        try {
+            fun read(version: Int, source: LibraryState, dir: String): LibraryState {
+                val bytes = archive(mapOf("manifest.json" to appJson.encodeToString(manifest(source, version)).toByteArray()))
+                return LibraryBackupArchive.extract(ByteArrayInputStream(bytes), File(root, dir).apply { mkdir() }).library
+            }
+            fails { read(6, library, "old") }
+            fails { read(7, library.copy(readerReferences = mapOf(book.key to listOf(row))), "broken") }
+            val restored = read(7, library, "valid")
+            assertEquals(library, restored)
+            val existing = LibraryState(readerReferences = mapOf(book.key to listOf(teacher.copy(id = "local"))))
+            val merged = mergeLibraryBackup(existing, restored)
+            merged.validateReferences()
+            val link = merged.readerReferences.getValue(book.key).last().revisions.getValue("2").relations.single()
+            assertEquals("local", link.targetId)
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun versionSixKeepsReferenceProfilesPrivateAndMergesByIdentity() {
         val book = BookRef("syosetu", "test")
         val glossary = mapOf("Luna" to cc.novelia.app.data.library.GlossaryDraft("露娜", false, null))

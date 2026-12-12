@@ -3,6 +3,7 @@ package cc.novelia.app.data.backup
 import cc.novelia.app.data.catalog.KeywordStore
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.LibraryState
+import cc.novelia.app.data.model.hasReferenceHistory
 import cc.novelia.app.data.model.LocalDocument
 import cc.novelia.app.data.storage.LocalStore
 import cc.novelia.app.data.storage.appJson
@@ -73,6 +74,7 @@ class LibraryBackupService(private val store: LocalStore, private val keywords: 
         })
         val vocabulary = keywords.exportLibrary()
         val version = when {
+            portable.hasReferenceHistory() -> 7
             portable.readerReferences.isNotEmpty() -> 6
             portable.localGlossaries.isNotEmpty() -> 5
             portable.glossaryDrafts.isNotEmpty() -> 4
