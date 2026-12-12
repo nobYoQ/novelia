@@ -4,13 +4,12 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.List
-import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -27,12 +26,14 @@ import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.components.book.cachedChapterSnapshot
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.theme.LocalEInkMode
+import cc.novelia.app.ui.theme.appRoundedCornerShape
 import kotlinx.coroutines.*
 
 private class SearchDirectory(val toc: List<TocItem>, val complete: Boolean = true) {
     val size = toc.mapNotNull { it.chapterId }.distinct().size
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun BookSearchPanel(c: AppController, ref: BookRef, chapterId: String, chapter: Chapter,
     settings: ReaderSettings, session: BookSearchSession, inline: Boolean, onDismiss: () -> Unit,
     onBookmark: (BookTextMatch) -> Unit, onOpen: (Int) -> Unit) {
@@ -79,23 +80,35 @@ private class SearchDirectory(val toc: List<TocItem>, val complete: Boolean = tr
     BoxWithConstraints(Modifier.fillMaxHeight(if(inline) 1f else .85f).imePadding().padding(horizontal = 16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if(this@BoxWithConstraints.maxHeight >= 240.dp || inline) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("整本搜索", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text("整本搜索", Modifier.weight(1f).padding(start = 4.dp),
+                    style = if(inline) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
                 AppIconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭整本搜索") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                AppTextField(session.query, { session.change(text = it) },
-                    label = { Text("搜索整本正文", maxLines = 1) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), onKeyboardAction = { submit() },
-                    modifier = Modifier.weight(1f).testTag("book-search-query"))
-                AppTextButton(onClick = { if(session.busy) session.reset() else submit() }, enabled = session.busy || ready,
-                    modifier = Modifier.testTag("book-search-submit")) { Text(if(session.busy) "取消" else "搜索") }
-            }
+            AppTextField(session.query, { session.change(text = it) },
+                placeholder = { Text("搜索整本正文", maxLines = 1) }, singleLine = true,
+                leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                trailingIcon = {
+                    AppFilledTonalButton(onClick = { if(session.busy) session.reset() else submit() },
+                        enabled = session.busy || ready, contentPadding = PaddingValues(horizontal = 14.dp),
+                        modifier = Modifier.padding(end = 6.dp).testTag("book-search-submit")) {
+                        Text(if(session.busy) "取消" else "搜索")
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), onKeyboardAction = { submit() },
+                modifier = Modifier.fillMaxWidth().testTag("book-search-query"))
             AppLazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item("controls") {
                     Column {
-                        SearchChoices(BookSearchRange.entries.map { it.label }, session.range.ordinal) {
-                            session.change(scope = BookSearchRange.entries[it])
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SearchFilter("章节范围", Icons.Outlined.AutoStories,
+                                BookSearchRange.entries.map { if(it == BookSearchRange.All) "全部章节" else it.label }, session.range.ordinal) {
+                                session.change(scope = BookSearchRange.entries[it])
+                            }
+                            SearchFilter("搜索语言", Icons.Outlined.Translate,
+                                BookSearchLanguage.entries.map { it.label }, session.language.ordinal) {
+                                session.change(part = BookSearchLanguage.entries[it])
+                            }
                         }
                         if(session.range == BookSearchRange.Through) AppTextField(session.through, {
                             session.change(last = it.filter(Char::isDigit).take(7))
@@ -105,29 +118,27 @@ private class SearchDirectory(val toc: List<TocItem>, val complete: Boolean = tr
                             isError = session.through.isNotEmpty() && invalidEnd,
                             onKeyboardAction = { submit() })
                         if(session.range == BookSearchRange.Read) Text("仅搜索到打开搜索时的屏首，不含屏首之后的文字。", style = MaterialTheme.typography.bodySmall)
-                        SearchChoices(BookSearchLanguage.entries.map { it.label }, session.language.ordinal) {
-                            session.change(part = BookSearchLanguage.entries[it])
-                        }
                         val coverage = when {
                             directory == null || cached == null -> if(error == null) "正在读取离线目录…" else "离线目录暂不可用"
                             ref.isLocal -> "本地文件 · ${directory.size} 章"
                             !directory.complete -> "未找到离线目录，仅搜索当前缓存章节"
                             else -> "已缓存 ${cached.size} / ${directory.size} 章 · 仅搜索已缓存章节"
                         }
-                        Text(coverage, style = MaterialTheme.typography.bodySmall)
+                        Text(coverage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if(result != null) Text("已搜索 ${result.scannedChapters} 章 · 找到 ${result.matches.size} 处匹配" +
                             if(session.busy) " · 搜索中…" else if(result.truncated) " · 达到结果或正文上限，请缩小搜索词" else "",
                             style = MaterialTheme.typography.labelLarge, modifier = Modifier.testTag("book-search-summary"))
                         else if(session.busy) Text("正在搜索…")
                         else {
-                            Text("只检索当前显示的语言片段，最多 200 条。搜索双语内容可先切换到对照模式。", style = MaterialTheme.typography.bodySmall)
+                            Text("仅检索当前显示的正文，最多 200 条。", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if(session.history.isNotEmpty()) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("本次阅读的搜索记录", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                                     AppTextButton(onClick = { session.history = emptyList() }) { Text("清除记录") }
                                 }
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    for(term in session.history) AssistChip(onClick = { session.change(text = term) },
+                                    for(term in session.history) AppActionChip(onClick = { session.change(text = term) },
                                         label = { Text(term, maxLines = 1, modifier = Modifier.widthIn(max = 180.dp)) })
                                 }
                             }
@@ -157,7 +168,7 @@ private class SearchDirectory(val toc: List<TocItem>, val complete: Boolean = tr
                             addStyle(SpanStyle(color = colors.onPrimaryContainer, background = colors.primaryContainer,
                                 fontWeight = FontWeight.Bold), match.snippetStart, match.snippetStart + match.end - match.start)
                         }
-                        Surface(shape = MaterialTheme.shapes.medium, color = if(chosen) colors.secondaryContainer else colors.surfaceContainerLow,
+                        Surface(shape = appRoundedCornerShape(16.dp), color = if(chosen) colors.secondaryContainer else colors.surfaceContainerLow,
                             border = if(chosen) BorderStroke(2.dp, colors.primary) else null) {
                             Row(Modifier.fillMaxWidth().testTag("book-result-$index").combinedClickable(
                                 onClick = { onOpen(index) }, onLongClickLabel = "添加段落书签", onLongClick = { onBookmark(match) }
@@ -173,29 +184,22 @@ private class SearchDirectory(val toc: List<TocItem>, val complete: Boolean = tr
     }
 }
 
-@Composable private fun SearchChoices(labels: List<String>, selected: Int, choose: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        labels.forEachIndexed { index, name ->
-            FilterChip(selected = index == selected, onClick = { if(index != selected) choose(index) }, label = { Text(name) })
-        }
-    }
-}
-
-@Composable internal fun BookMatchNavigation(state: BookSearchSession, enabled: Boolean, modifier: Modifier,
-    onOpen: (Int) -> Unit, onResults: () -> Unit, onReturn: (() -> Unit)?, onClose: () -> Unit) {
-    val count = state.result?.matches?.size ?: return
-    val index = state.selected
-    Surface(modifier.testTag("book-match-navigation"), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            AppIconButton(enabled = enabled && index > 0, onClick = { onOpen(index - 1) }) { Icon(Icons.Outlined.ChevronLeft, "全书上一处") }
-            Text("${index + 1} / $count", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            AppIconButton(enabled = enabled && index in 0 until count - 1, onClick = { onOpen(index + 1) }) { Icon(Icons.Outlined.ChevronRight, "全书下一处") }
-            AppIconButton(onClick = onResults, enabled = enabled) { Icon(Icons.AutoMirrored.Outlined.List, "返回搜索结果") }
-            if(onReturn != null) AppIconButton(onClick = onReturn, enabled = enabled, modifier = Modifier.testTag("reader-return-to-reading")) {
-                Icon(Icons.AutoMirrored.Outlined.Undo, "回到刚才阅读处")
+@Composable private fun SearchFilter(
+    title: String, icon: ImageVector, labels: List<String>, selected: Int, choose: (Int) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AppSelectionChip(selected = selected != 0, onClick = { open = true },
+            label = { Text(labels[selected]) },
+            leadingIcon = { Icon(icon, title, Modifier.size(18.dp)) },
+            trailingIcon = { Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp)) })
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            labels.forEachIndexed { index, label ->
+                DropdownMenuItem(text = { Text(label) }, onClick = {
+                    open = false
+                    if(index != selected) choose(index)
+                }, trailingIcon = { if(index == selected) Icon(Icons.Outlined.Check, "已选") })
             }
-            AppIconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "退出结果浏览") }
         }
     }
 }

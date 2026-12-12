@@ -1433,18 +1433,20 @@ import kotlinx.serialization.encodeToString
                 Modifier.fillMaxWidth().background(toolbarBackground)
                     .windowInsetsPadding(readingInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).height(topStatusHeight),
                 top = true, devices = devices, onChapterTitle = showChapterTitle)
-            if(browsing && menu) {
-                val navigationInsets = if(topItems.isEmpty()) WindowInsetsSides.Top + WindowInsetsSides.Horizontal else WindowInsetsSides.Horizontal
-                BookMatchNavigation(whole, !leaving && !chapterLoad.loading && !positionState.restoringAnchor && positionState.initialAnchorRestored,
-                    Modifier.onSizeChanged { topOverlayHeight = it.height }.windowInsetsPadding(readingInsets.only(navigationInsets)),
-                    ::openBookMatch, { openBookSearch(returning = true) },
+            val topModifier = if(topItems.isEmpty()) Modifier else Modifier.consumeWindowInsets(readingInsets.only(WindowInsetsSides.Top))
+            val canNavigate = !leaving && !chapterLoad.loading && !positionState.restoringAnchor && positionState.initialAnchorRestored
+            // 正文从顶栏下方经过时，保持搜索词和命中计数清晰。
+            val topBackground = if(search || browsing) colors.toolbar.copy(alpha = 1f) else toolbarBackground
+            if(browsing) {
+                BookMatchNavigation(whole, canNavigate, menu, reducedMotion, topBackground, foreground,
+                    topModifier, { topOverlayHeight = it }, ::openBookMatch, { openBookSearch(returning = true) },
                     returnPoint?.let { point -> { returnToReadingPlace(point) } }, ::closeMatches)
             } else ReaderTopToolbar(
                 state = ReaderTopToolbarState(chapter.title, ref.isLocal, leaving, translationUpdate != null,
-                    returnPoint != null, !leaving && !chapterLoad.loading && !positionState.restoringAnchor && positionState.initialAnchorRestored, speechStatus),
+                    returnPoint != null, canNavigate, speechStatus),
                 search = ReaderChapterSearchState(search, query, finding, chapterMatches.indexOf(activeMatch), chapterMatches.size),
-                menu = menu, reducedMotion = reducedMotion, toolbarBackground = if(search) colors.toolbar.copy(alpha = 1f) else toolbarBackground, foreground = foreground,
-                modifier = if(topItems.isEmpty()) Modifier else Modifier.consumeWindowInsets(readingInsets.only(WindowInsetsSides.Top)),
+                menu = menu, reducedMotion = reducedMotion, toolbarBackground = topBackground, foreground = foreground,
+                modifier = topModifier,
                 onHeightChanged = { topOverlayHeight = it },
                 onBack = { leaveReader(c::back) },
                 onRefresh = { refreshChapter() }, onToggleSearch = { if(search) focusManager.clearFocus(); search = !search },
@@ -1731,7 +1733,9 @@ import kotlinx.serialization.encodeToString
         }
     }
     preferenceState?.let { panel ->
-        ResizableReaderSheet(onDismissRequest = { preferenceState = null }, initiallyExpanded = panel.openSpeech) { expanded, onExpandedChange ->
+        // 短屏横向时为首行搜索框、范围与标签下方的设置内容保留空间。
+        ResizableReaderSheet(onDismissRequest = { preferenceState = null }, initiallyExpanded = panel.openSpeech,
+            minCollapsedHeight = 320.dp) { expanded, onExpandedChange ->
             ReaderPreferences(storedSettings, local.bookSettings.containsKey(ref.key), { perBook -> c.store.update { it.copy(bookSettings = if(perBook) it.bookSettings + (ref.key to storedSettings) else it.bookSettings - ref.key) } },
                 state = panel, modifier = Modifier.fillMaxSize(), livePreview = true, defaultSettings = local.reader, readingWidth = readingWidth,
                 epubTocIncludeUnlisted = epubTocIncludeUnlisted.takeIf { ref.isLocal && tocState.hasUnlistedEntries },
