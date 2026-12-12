@@ -17,17 +17,18 @@ internal fun AppController.referenceToc(ref: BookRef): List<TocItem> = try {
 } catch(e: CancellationException) { throw e }
 catch(_: Exception) { emptyList() }
 
-internal suspend fun AppController.referenceCatalog(state: LibraryState, ref: BookRef, at: ReferenceWindow, toc: List<TocItem>) =
+internal suspend fun AppController.referenceCatalog(state: LibraryState, ref: BookRef, toc: List<TocItem>,
+    chapterId: String, paragraph: Int = -1, selection: ReferenceQuote? = null) =
     withContext(Dispatchers.IO) {
         val directory = when {
-            toc.any { it.chapterId == at.chapterId } -> toc
+            toc.any { it.chapterId == chapterId } -> toc
             ref.isLocal -> referenceToc(ref)
             else -> try {
                 offlineBookDetail(ref, session.capture(), store.cacheGeneration.value)?.toc.orEmpty()
             } catch(e: CancellationException) { throw e }
             catch(_: Exception) { emptyList() }
         }
-        val timeline = ReferenceTimeline(directory, at.chapterId, at.sourceParagraph, at.selection)
+        val timeline = ReferenceTimeline(directory, chapterId, paragraph, selection)
         val stored = state.readerReferences[ref.key].orEmpty()
         val personal = stored.mapNotNull(timeline::project)
         val volumes = state.previousReferenceVolumes(ref)

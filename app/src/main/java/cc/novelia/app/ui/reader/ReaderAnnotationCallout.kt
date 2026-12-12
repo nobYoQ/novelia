@@ -169,7 +169,7 @@ private fun handleFreeAreas(viewport: Rect, handles: List<Rect>): List<Rect> {
     return areas
 }
 
-private fun placeCallout(areas: List<Rect>, selection: Rect, size: Size): Rect {
+internal fun placeCallout(areas: List<Rect>, selection: Rect, size: Size): Rect {
     val center = selection.center
     val candidates = areas.filter { it.width >= size.width && it.height >= size.height }.flatMap { area ->
         val x = (center.x - size.width / 2).coerceIn(area.left, (area.right - size.width).coerceAtLeast(area.left))

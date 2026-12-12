@@ -30,7 +30,7 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
     val state by c.store.state.collectAsStateWithLifecycle()
     val result by produceState<ReferenceCatalog?>(null, ref, at, toc, state.books, state.readerReferences, state.localGlossaries,
         state.glossaryDrafts, state.personalGlossaries, state.downloadLinks) {
-        value = c.referenceCatalog(state, ref, at, toc)
+        value = c.referenceCatalog(state, ref, toc, at.chapterId, at.sourceParagraph, at.selection)
     }
     ReaderSheet(dismiss) {
         val catalog = result
@@ -45,14 +45,18 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
     val timeline = catalog.timeline
     val trail = remember(at) { mutableStateListOf<String>() }
     val quote = at.selection
-    val initial = remember(at) { if(at.query.isBlank()) emptyList() else entries.filter { it.matches(at.query) } }
+    val direct = remember(at) { at.direct?.let { picked -> entries.firstOrNull {
+        if(picked.id.isNotBlank()) it.id == picked.id else it.id.isBlank() && it.name == picked.name && it.original == picked.original
+    } } }
+    val initial = remember(at) { if(at.query.isBlank() || direct != null) emptyList() else entries.filter { it.matches(at.query) } }
     var focus by remember(at) { mutableStateOf(when {
+        direct != null -> direct
         at.query.isEmpty() || initial.size > 1 -> null
         else -> initial.singleOrNull() ?: ReaderReference(name = at.query)
     }) }
     var query by remember(at) { mutableStateOf(if(initial.size > 1) at.query else "") }
     var category by remember(at) { mutableIntStateOf(if(initial.size > 1) 1 else 0) }
-    var attaching by remember(at) { mutableStateOf(quote != null && at.query.isBlank()) }
+    var attaching by remember(at) { mutableStateOf(direct == null && quote != null && at.query.isBlank()) }
     var asAlias by remember(at) { mutableStateOf(at.query.isNotBlank()) }
     var edit by remember(at) { mutableStateOf<ReferenceEdit?>(null) }
     var undoVersion by remember { mutableStateOf(false) }

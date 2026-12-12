@@ -10,6 +10,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import cc.novelia.app.reader.InlineReference
 import androidx.compose.ui.text.TextLayoutResult
 import cc.novelia.app.data.model.NoteColor
 import cc.novelia.app.reader.ReadingParagraph
@@ -83,7 +87,10 @@ private fun MarkLayout.characterAt(point: Offset, paragraph: ReadingParagraph, s
 }
 
 @Composable internal fun Modifier.bodyTextActions(paragraph: ReadingParagraph, partStarts: Map<Int, Int>,
-    layout: () -> MarkLayout?, onClick: (Offset?) -> Unit, onFallback: () -> Unit): Modifier {
+    layout: () -> MarkLayout?, onClick: (Offset?) -> Unit, onFallback: () -> Unit,
+    references: List<InlineReference> = emptyList(), cancelTap: () -> Unit = {},
+    inlineActions: (() -> List<CustomAccessibilityAction>)? = null): Modifier {
+    val referenceActions = LocalReferenceActions.current
     val host = LocalBodyMarking.current
     val latestLayout by rememberUpdatedState(layout)
     val node = remember(paragraph, partStarts) { SelectionNode(paragraph, partStarts) { latestLayout() } }
@@ -110,7 +117,31 @@ private fun MarkLayout.characterAt(point: Offset, paragraph: ReadingParagraph, s
         return SelectionFragment(text, handles)
     }
     SideEffect { node.fragment = visibleFragment() }
-    return this.onGloballyPositioned { node.coordinates = it; node.fragment = visibleFragment() }.then(if (active == null) Modifier else Modifier.drawWithContent {
+    fun showReference(mark: InlineReference, anchor: Rect): Boolean {
+        if(referenceActions == null || anchor.isEmpty) return false
+        cancelTap()
+        referenceActions.open(paragraph, mark, anchor)
+        return true
+    }
+    fun openAt(point: Offset): Boolean {
+        if(references.isEmpty()) return false
+        val g = layout() ?: return false
+        val (part, character) = g.characterAt(point, paragraph, partStarts) ?: return false
+        val mark = references.firstOrNull { it.part == part && character in it.start until it.end } ?: return false
+        val visible = node.bounds() ?: return false
+        val coords = node.coordinates ?: return false
+        val offset = partStarts.getValue(part) + character
+        val box = g.path(offset, offset + 1).getBounds()
+        return showReference(mark, Rect(coords.localToWindow(box.topLeft), coords.localToWindow(box.bottomRight)).intersect(visible))
+    }
+    val accessible = if(inlineActions == null && (references.isEmpty() || span != null)) this else semantics {
+        val terms = if(span != null) emptyList() else references.asSequence().distinctBy { it.entries }.take(8).map { mark ->
+            val name = paragraph.parts[mark.part].text.substring(mark.start, mark.end)
+            CustomAccessibilityAction("速查 $name") { node.bounds()?.let { showReference(mark, it) } ?: false }
+        }.toList()
+        customActions = inlineActions?.invoke().orEmpty() + terms
+    }
+    return accessible.onGloballyPositioned { node.coordinates = it; node.fragment = visibleFragment() }.then(if (active == null) Modifier else Modifier.drawWithContent {
         drawContent()
         val g = layout() ?: return@drawWithContent
         drawPath(g.path(base + active.start, base + active.end), host.ink.copy(alpha = .23f))
@@ -120,7 +151,7 @@ private fun MarkLayout.characterAt(point: Offset, paragraph: ReadingParagraph, s
             drawCircle(host.ink, radius, handleTip(anchor, start, radius, size.width, size.height))
         }
     }).readerInlineActions({ point ->
-        if (host?.selection != null) host.onDismiss() else onClick(point)
+        if (host?.selection != null) host.onDismiss() else if(point == null || !openAt(point)) onClick(point)
     }, { point ->
         val hit = point?.let { layout()?.characterAt(it, paragraph, partStarts) }
         if (host != null && hit != null) {

@@ -823,6 +823,108 @@ class ReaderAdaptiveUiTest {
         compose.runOnIdle { assertTrue(app.store.state.value.notes.none { it.id == note.id }) }
     }
 
+    private val markedSentence = "小露推开书店的门，抬头看了看钟。"
+    private fun markedBook(styled: Boolean = false) = LocalDocument("marked-book", "冬夜来信", "txt", listOf(
+        LocalChapter("first", "第一章 · 初遇", listOf("露娜是学院的书记员，住在镇上。")),
+        LocalChapter("second", "第二章 · 雪夜", listOf("天色渐暗，雪还在下。", "北方来的列车刚刚到站。", "旅人沿着小巷寻找那家书店。",
+            markedSentence, "柜台上搁着一封信。", "“是你要找的那个人吗？”", "旅人没有回答，只把信小心地收好。",
+            "门外飘过几片雪花，落在石阶上。", "街角的灯一盏接一盏地亮了起来。", "不远处传来列车的汽笛声。"),
+            if(styled) LocalReadingContent(inline = mapOf(3 to listOf(cc.novelia.app.data.model.InlineContent(
+                0, 2, cc.novelia.app.data.model.InlineKind.Bold)))) else LocalReadingContent())))
+    private val markedPerson = ReaderReference(name = "露娜", original = "Luna", aliases = listOf("小露"), description = "北方学院的书记员，替旅人保管着一封蓝色的信。")
+
+    @Test fun scrollReferenceOpensFromTheLighterAlias() = checkInlineReference("scroll")
+    @Test fun fixedPageReferenceOpensFromTheLighterAlias() = checkInlineReference("auto")
+    @Test fun rowPageReferenceOpensFromTheLighterAlias() = checkInlineReference("row")
+    @Test fun styledReferenceOpensFromTheLighterAlias() = checkInlineReference("scroll", true)
+
+    private fun checkInlineReference(mode: String, styled: Boolean = false) = withReader(390.dp, initialChapter = "second",
+        initialSettings = ReaderSettings(paginationMode = mode, indentSize = 0, prefetchChapters = 0, showPageButtons = false, tapPageTurn = false),
+        document = markedBook(styled), reducedMotion = false) { app, ref, _ ->
+        val body = compose.onNodeWithText(markedSentence, substring = true)
+        fun ink(start: Int, end: Int): Float {
+            val pixels = body.captureToImage().toPixelMap()
+            val unit = pixels.width / 18f
+            var lowest = 1f
+            for(x in (start * unit).toInt() until (end * unit).toInt()) for(y in 0 until pixels.height) {
+                val color = pixels[x, y]
+                lowest = minOf(lowest, (color.red + color.green + color.blue) / 3f)
+            }
+            return lowest
+        }
+        body.performTouchInput { click(center) }
+        compose.waitForIdle()
+        val original = ink(0, 1)
+        val normal = ink(4, 6)
+        val bounds = body.getUnclippedBoundsInRoot()
+        val position = app.store.state.value.positions[ref.key]
+        compose.runOnIdle { app.store.update { it.updateReference(ref, null, markedPerson) } }
+        compose.waitUntil(8_000) { ink(0, 1) > original + .05f }
+        assertEquals(normal, ink(4, 6), .025f)
+        assertEquals(bounds, body.getUnclippedBoundsInRoot())
+        assertTrue(body.fetchSemanticsNode().config[SemanticsActions.CustomActions].any { it.label == "速查 小露" })
+        fun tap() = body.performTouchInput { click(Offset(8.dp.toPx(), centerY)) }
+        tap()
+        compose.onNodeWithTag("reference-peek").assertIsDisplayed()
+        compose.onNodeWithText(markedPerson.description).assertIsDisplayed()
+        compose.onNodeWithTag("reader-annotation-callout").assertDoesNotExist()
+        val card = compose.onNodeWithTag("reference-peek").getUnclippedBoundsInRoot()
+        assertTrue("浮层不能盖住被点中的词条", card.bottom <= bounds.top || card.top >= bounds.bottom)
+        saveTestScreenshot("reader-reference-${if(styled) "styled" else mode}.png")
+        compose.onNodeWithTag("reference-peek-details").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("reference-title").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("reference-title").assertTextEquals("露娜")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("第一章 · 初遇").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("关闭速查").performClick()
+        compose.waitForIdle()
+        assertEquals(position?.chapterId, app.store.state.value.positions[ref.key]?.chapterId)
+        assertEquals(position?.index, app.store.state.value.positions[ref.key]?.index)
+        tap()
+        compose.onNodeWithTag("reference-peek").assertIsDisplayed()
+        body.performTouchInput { click(center) }
+        compose.onNodeWithTag("reference-peek").assertDoesNotExist()
+        tap()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithTag("reference-peek").assertDoesNotExist()
+        compose.onNodeWithText(markedSentence, substring = true).assertIsDisplayed()
+        body.performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
+        compose.onNodeWithTag("reader-annotation-callout").assertIsDisplayed()
+        compose.onNodeWithTag("reference-peek").assertDoesNotExist()
+    }
+
+    @Test fun referencePreferenceCanBeDisabledForOneBook() = withReader(390.dp, initialChapter = "second",
+        initialSettings = ReaderSettings(paginationMode = "scroll", indentSize = 0, prefetchChapters = 0, tapPageTurn = false),
+        document = markedBook()) { app, ref, _ ->
+        compose.runOnIdle { app.store.update { it.updateReference(ref, null, markedPerson) } }
+        compose.onNodeWithContentDescription("阅读设置").performClick()
+        compose.onNodeWithText("仅应用于这本书").performClick()
+        compose.onNodeWithText("更多").performClick()
+        val toggle = compose.onNodeWithText("正文词条速查")
+        toggle.performScrollTo().assertIsDisplayed()
+        saveTestScreenshot("reader-reference-switch.png")
+        toggle.performClick()
+        compose.onNodeWithText("关闭面板").performClick()
+        assertTrue(app.store.state.value.reader.showReferenceMarks)
+        assertFalse(app.store.state.value.bookSettings.getValue(ref.key).showReferenceMarks)
+        compose.onNodeWithText(markedSentence, substring = true).performTouchInput { click(Offset(8.dp.toPx(), centerY)) }
+        compose.onNodeWithTag("reference-peek").assertDoesNotExist()
+        compose.onNodeWithContentDescription("阅读设置").assertDoesNotExist()
+    }
+
+    @Test fun sharedReferenceAliasCanOpenTheChosenProfile() = withReader(390.dp, initialChapter = "second",
+        initialSettings = ReaderSettings(paginationMode = "scroll", indentSize = 0, prefetchChapters = 0, tapPageTurn = true),
+        document = markedBook()) { app, ref, _ ->
+        compose.runOnIdle { app.store.update { it.copy(readerTapTutorialSeen = true).updateReference(ref, null, markedPerson)
+            .updateReference(ref, null, ReaderReference(name = "露西", aliases = listOf("小露"), description = "镇上的花匠")) } }
+        val body = compose.onNodeWithText(markedSentence, substring = true)
+        compose.waitUntil(8_000) { SemanticsActions.CustomActions in body.fetchSemanticsNode().config }
+        body.performTouchInput { click(Offset(8.dp.toPx(), centerY)) }
+        compose.onNodeWithText("露娜").assertIsDisplayed()
+        compose.onNodeWithText("露西").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("reference-title").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("reference-title").assertTextEquals("露西")
+    }
+
     private fun referenceBook() = LocalDocument("reference-book", "冬夜来信", "txt", listOf(
         LocalChapter("first", "第一章 · 初遇", listOf("钟声响起。", "露娜是学院的书记员，住在镇上。", "那时刚刚入冬。")),
         LocalChapter("second", "第二章 · 送信", listOf("屋檐下堆着积雪。", "小露把一封蓝色的信交给了旅人。", "列车开往北方。")),

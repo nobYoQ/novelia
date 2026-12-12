@@ -46,7 +46,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
@@ -619,6 +618,16 @@ internal fun PageBody(
                         part to start + settings.resolvedIndentSize
                     }.toMap() }.orEmpty()
                 }
+                val references = rememberParagraphReferences(paragraph)
+                val visibleTerms = remember(references, offsets, lines) {
+                    references.filter { mark ->
+                        val start = offsets.getValue(mark.part)
+                        start + mark.end > lines.first().start && start + mark.start < lines.last().end
+                    }
+                }
+                val referenceMask = remember(layout, offsets, visibleTerms, lines) {
+                    layout.referencePath(visibleTerms, offsets, lines.first().start, lines.last().end)
+                }
                 val geometry = remember(layout, top, drawScale, lines) {
                     layout.markLayout(top, drawScale, lines.first().start, lines.last().end)
                 }
@@ -632,15 +641,15 @@ internal fun PageBody(
                     .semantics {
                         text = AnnotatedString(visibleText)
                         if(index == CHAPTER_HEADING_PARAGRAPH) heading()
-                        val marked = layout.text as? Spanned
-                        customActions = marked?.readerAccessibilityActions(lines.first().start, lines.last().end, onNote, onLink).orEmpty()
                     }
                     .then(if(paragraph == null) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                         onClickLabel = "显示或收起阅读工具栏", onClick = tapNavigation::click)
                     else Modifier.bodyTextActions(paragraph, offsets, { geometry }, { position ->
                         val action = position?.let { layout.inlineActionAt(it.x / drawScale, it.y / drawScale + top) }
                         if (action != null) action.activate(onNote, onLink) else tapNavigation.click()
-                    }, { onSelect(paragraph) }))) {
+                    }, { onSelect(paragraph) }, visibleTerms, tapNavigation::cancel) {
+                        (layout.text as? Spanned)?.readerAccessibilityActions(lines.first().start, lines.last().end, onNote, onLink).orEmpty()
+                    })) {
                     drawIntoCanvas { canvas ->
                         val native = canvas.nativeCanvas
                         native.save()
@@ -657,7 +666,7 @@ internal fun PageBody(
                             }
                         }
                         layout.paint.color = foreground.toArgb()
-                        layout.draw(native)
+                        layout.drawReferenceText(native, referenceMask)
                         strokes.forEach { stroke ->
                             layout.drawNoteUnderline(native, stroke, 1.3.dp.toPx(), lines.first().start, lines.last().end)
                         }

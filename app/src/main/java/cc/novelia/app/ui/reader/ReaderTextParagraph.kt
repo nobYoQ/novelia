@@ -39,6 +39,7 @@ import kotlin.math.roundToInt
     onNote: (String) -> Unit = {},
     onLink: (String) -> Unit = {},
     onLayout: (Int, List<ReadingAnchorLine>) -> Unit) {
+    val references = rememberParagraphReferences(paragraph)
     val starts = remember(paragraph, settings.resolvedIndentSize, settings.parallel) { paragraphPartStarts(paragraph, settings) }
     val density = LocalDensity.current
     val typography = remember(settings.typographyDp, settings.fontSize, settings.lineHeight, settings.letterSpacing, density) { settings.readerTypography(density) }
@@ -63,12 +64,13 @@ import kotlin.math.roundToInt
             }
             if(settings.parallel && (part.source == "sakura" || part.source == "gpt" || part.source == "youdao")) Text(part.source.uppercase(), style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = .65f))
             val styledPart = remember(part, settings.showEpubRuby, settings.epubFootnotePopup, settings.showEpubStyles) { part.withInlinePreferences(settings) }
+            val terms = remember(references, partIndex) { references.filter { it.part == partIndex } }
             val partMarks = annotations.filter { it.match.part == partIndex }
             val indent = settings.indentText
             val offsets = remember(partIndex, indent) { mapOf(partIndex to indent.length) }
             if (styledPart.inline.isNotEmpty()) {
                 ReaderInlineText(styledPart, settings, foreground, onToggleMenu, onSelect, onNote,
-                    partMarks, highlightLayers.filter { it.match.part == partIndex }, onLink, fonts, paragraph, offsets) { layout, top ->
+                    partMarks, highlightLayers.filter { it.match.part == partIndex }, onLink, fonts, paragraph, offsets, terms) { layout, top ->
                     latestLayout(partIndex, (0 until layout.lineCount).map { line ->
                         ReadingAnchorLine(starts[partIndex] + layout.getLineStart(line), starts[partIndex] + layout.getLineEnd(line), top + layout.getLineTop(line))
                     })
@@ -80,6 +82,11 @@ import kotlin.math.roundToInt
             val drawMarks = selectionUnderlines(inks.keys, foreground, inks)
             val highlighted = buildAnnotatedString {
                 append(indent); append(part.text)
+                if(terms.isNotEmpty()) {
+                    val alpha = REFERENCE_ALPHA * (if(part.secondary) settings.secondaryAlpha else 1f)
+                    val style = SpanStyle(color = foreground.copy(alpha = alpha))
+                    terms.forEach { mark -> addStyle(style, indent.length + mark.start, indent.length + mark.end) }
+                }
                 highlightLayers.filter { it.match.part == partIndex && it.match.end > it.match.start }.forEach { layer ->
                     val it = layer.match
                     val start = (indent.length + it.start).coerceIn(0, length)
@@ -88,7 +95,7 @@ import kotlin.math.roundToInt
                 }
             }
             Text(remember(highlighted, fonts, part.fontLanguage) { fonts.style(highlighted, part.fontLanguage) },
-                modifier = Modifier.bodyTextActions(paragraph, offsets, { measurement.layout?.markLayout() }, { onToggleMenu() }, onSelect)
+                modifier = Modifier.bodyTextActions(paragraph, offsets, { measurement.layout?.markLayout() }, { onToggleMenu() }, onSelect, terms)
                     .drawWithContent {
                         drawContent()
                         measurement.layout?.let { drawMarks(it) }

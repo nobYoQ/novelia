@@ -28,7 +28,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -60,7 +59,7 @@ import kotlin.math.roundToInt
     onToggleMenu: () -> Unit, onSelect: () -> Unit, onNote: (String) -> Unit,
     annotations: List<ReaderAnnotation>, highlights: List<ReaderHighlightLayer>, onLink: (String) -> Unit = {},
     font: LanguageFontFaces = rememberReaderFont(settings), paragraph: ReadingParagraph = ReadingParagraph(0, listOf(part)),
-    partStarts: Map<Int, Int> = mapOf(0 to settings.resolvedIndentSize), onLayout: (StaticLayout, Int) -> Unit) {
+    partStarts: Map<Int, Int> = mapOf(0 to settings.resolvedIndentSize), references: List<InlineReference> = emptyList(), onLayout: (StaticLayout, Int) -> Unit) {
     val monochrome = cc.novelia.app.ui.theme.LocalEInkMode.current || cc.novelia.app.ui.theme.isMonochromeTheme()
     val density = LocalDensity.current
     val typography = settings.readerTypography(density)
@@ -79,6 +78,7 @@ import kotlin.math.roundToInt
             }
             readerNativeLayout(text, paint, constraints.maxWidth, with(density) { typography.lineSpacing.dp.toPx() })
         }
+        val referenceMask = remember(layout, references, partStarts) { layout.referencePath(references, partStarts) }
         val strokes = rememberUnderlineStrokes(annotations.associate { mark ->
             androidx.compose.ui.text.TextRange(indent.length + mark.match.start, indent.length + mark.match.end) to
                 mark.color.ink(foreground, monochrome)
@@ -87,12 +87,13 @@ import kotlin.math.roundToInt
         Canvas(Modifier.fillMaxWidth().height(with(density) { layout.height.toDp() })
             .semantics {
                 text = AnnotatedString(indent + part.text)
-                customActions = (layout.text as? Spanned)?.readerAccessibilityActions(0, layout.text.length, onNote, onLink).orEmpty()
             }
             .bodyTextActions(paragraph, partStarts, { layout.markLayout() }, { position ->
                 val action = position?.let { layout.inlineActionAt(it.x, it.y) }
                 if (action != null) action.activate(onNote, onLink) else onToggleMenu()
-            }, onSelect)) {
+            }, onSelect, references, inlineActions = {
+                (layout.text as? Spanned)?.readerAccessibilityActions(0, layout.text.length, onNote, onLink).orEmpty()
+            })) {
             drawIntoCanvas { canvas ->
                 val native = canvas.nativeCanvas
                 fun highlight(start: Int, end: Int, alpha: Float) {
@@ -104,7 +105,7 @@ import kotlin.math.roundToInt
                 highlights.forEach { highlight(it.match.start, it.match.end, .2f * it.alpha) }
                 layout.paint.color = foreground.copy(alpha = if (part.secondary) settings.secondaryAlpha else 1f).toArgb()
                 layout.paint.isUnderlineText = settings.underline && part.secondary
-                layout.draw(native)
+                layout.drawReferenceText(native, referenceMask)
                 strokes.forEach { stroke -> layout.drawNoteUnderline(native, stroke, 1.3.dp.toPx()) }
             }
         }

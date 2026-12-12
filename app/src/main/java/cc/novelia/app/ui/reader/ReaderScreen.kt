@@ -521,6 +521,10 @@ import kotlinx.serialization.encodeToString
             termTarget = if (!original && pick.quote.lineSequence().count() == 1) pick.quote else ""
             termIndex = pick.paragraph.index
         }
+        val referenceIndexes = rememberReferenceIndexes(c, local, ref, tocState.toc.orEmpty(), sections, settings.showReferenceMarks)
+        var referencePeek by remember(selectionDocument, layoutGeneration, settings.showReferenceMarks, bookCacheGeneration) {
+            mutableStateOf<ReferencePeek?>(null)
+        }
         var references by remember(selectionDocument, tocState, bookCacheGeneration) { mutableStateOf<ReferenceWindow?>(null) }
         var bookNotesOpen by rememberSaveable { mutableStateOf(false) }
         // 连续阅读换章会重建选区状态，手势、浮层和返回键必须使用当前章的关闭回调。
@@ -819,7 +823,7 @@ import kotlinx.serialization.encodeToString
         }
         val contentPanelsClosed = preferenceState == null && !editingTapZones && !search && (!toc || wideDirectory) &&
             !autoReadSheet && !replacementsSheet && (!bookSearch || sideSearch) && !nextVolumePrompt && !chapterTitleOpen &&
-            references == null && !bookNotesOpen && bodySelection == null && selected == null && multiQuote == null && sharedQuote == null && note == null && illustration == null
+            references == null && referencePeek == null && !bookNotesOpen && bodySelection == null && selected == null && multiQuote == null && sharedQuote == null && note == null && illustration == null
         val panelsClosed = contentPanelsClosed && !speechSheet && epubNote == null
         val showTapTutorial = settings.tapPageTurn && !local.readerTapTutorialSeen && panelsClosed && !leaving &&
             !chapterLoad.loading && chapterLoad.error == null && positionState.initialAnchorRestored && !positionState.restoringAnchor && seekTarget == null &&
@@ -1215,14 +1219,16 @@ import kotlinx.serialization.encodeToString
                 } finally { if(generation == searchGeneration) finding = false }
             }
         }
-        BackHandler(panelsClosed && !showTapTutorial) {
-            if(chapterLoad.loading || chapterLoad.error != null) chapterLoad.cancel()
+        // 点击词条与按下返回键可能发生在同一帧。复用阅读页的回调，避免切换处理器时退出正文。
+        BackHandler(referencePeek != null || panelsClosed && !showTapTutorial) {
+            if(referencePeek != null) referencePeek = null
+            else if(chapterLoad.loading || chapterLoad.error != null) chapterLoad.cancel()
             else if(bookSearch) bookSearch = false
             else if(whole.navigating) closeMatches()
             else leaveReader(c::back)
         }
         key(section) { ReaderPositionEffects(positionLayout, ref, chapterId, chapterProgress) { savePosition() } }
-        if (continuous && !selectingQuote && bodySelection == null && illustration == null &&
+        if (continuous && !selectingQuote && bodySelection == null && illustration == null && references == null && referencePeek == null &&
             seekTarget == null && !leaving && !chapterLoad.loading && !positionState.restoringAnchor) {
             TrackScrollChapter(window, scroll, sections)
         }
@@ -1335,7 +1341,22 @@ import kotlinx.serialization.encodeToString
                     } ?: BodySpan(pick)
                 }
             }, finishSelection)
-            CompositionLocalProvider(LocalBodyMarking provides marking) {
+            val showPreview by rememberUpdatedState<(ReferencePeek) -> Unit>({ preview ->
+                if(bodyInputEnabled) {
+                    tapNavigation.cancel()
+                    pauseReadingAutomation()
+                    menu = false
+                    referencePeek = preview
+                }
+            })
+            val actions = if(referenceIndexes.isEmpty()) emptyMap() else sections.associateWith { displayed ->
+                key(displayed) {
+                    remember(displayed.paragraphs, referenceIndexes, settings.epubFootnotePopup) {
+                        ReferenceActions(displayed, referenceIndexes, settings.epubFootnotePopup) { showPreview(it) }
+                    }
+                }
+            }
+            CompositionLocalProvider(LocalBodyMarking provides marking, LocalReferenceActions provides actions[section]) {
             Box(Modifier.matchParentSize().selectionHandles(selectionGeometry, marking.selection, selectionDocument,
                 settings.staticPagination, settings.horizontalPageTurn, settings.pageTurnAxis, { bodySelection = it }, { c.message(it) }, finishSelection) { direction ->
                 if (settings.staticPagination) {
@@ -1416,7 +1437,8 @@ import kotlinx.serialization.encodeToString
                         }
                         if(image != null) ReaderIllustration(image, foreground, paragraph.imageDescription,
                             onExpand = { if (bodyInputEnabled) { window.focus(displayed); openImage(paragraph) } }, onToggleMenu = tapNavigation::click)
-                        else CompositionLocalProvider(LocalBodyMarking provides marking.takeIf { isCurrent }) {
+                        else CompositionLocalProvider(LocalBodyMarking provides marking.takeIf { isCurrent },
+                            LocalReferenceActions provides actions[displayed]) {
                             ReaderTextParagraph(paragraph, settings, layoutGeneration, foreground, tapNavigation::click,
                                 onSelect = { window.focus(displayed); selectedIndex = paragraph.index },
                                 activeMatch = (if(search) activeMatch else spokenMatch ?: activeMatch)?.takeIf { isCurrent && it.paragraph == paragraphIndex },
@@ -1517,6 +1539,16 @@ import kotlinx.serialization.encodeToString
                         modifier = Modifier.windowInsetsPadding(safeInsets.only(WindowInsetsSides.Horizontal)))
                 } },
             )
+            referencePeek?.let { peek ->
+                ReaderAnnotationTheme(colors) {
+                    ReaderReferenceCallout(peek, Modifier.matchParentSize().windowInsetsPadding(bodyInsets).imePadding()
+                        .padding(bottom = persistentBottomHeight).padding(horizontal = 8.dp, vertical = 8.dp),
+                        dismiss = { referencePeek = null }) { entry ->
+                        referencePeek = null
+                        references = peek.at.copy(direct = entry)
+                    }
+                }
+            }
             bodySelection?.takeIf { !spanPanel && selectionGeometry.drag == null }?.let { span ->
                 val candidate = remember(span, chapterNotes, local.lastNoteColor) { noteFor(span) }
                 val existing = chapterNotes.firstOrNull { it.id == candidate.id }
