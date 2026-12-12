@@ -158,6 +158,7 @@ fun legacyFolderId(name: String): String = if(name == DEFAULT_FOLDER) DEFAULT_FO
     val personalGlossaries: Map<String, Map<String, String>> = emptyMap(),
     val glossaryDrafts: Map<String, Map<String, GlossaryDraft>> = emptyMap(),
     val localGlossaries: Map<String, LocalGlossary> = emptyMap(),
+    val readerReferences: Map<String, List<ReaderReference>> = emptyMap(),
     val autoSync: Boolean = true, val syncStatus: Map<String, CloudSyncStatus> = emptyMap(),
     val updateSnapshots: Map<String, BookUpdateSnapshot> = emptyMap(),
     val bookUpdates: Map<String, BookUpdateInfo> = emptyMap(),

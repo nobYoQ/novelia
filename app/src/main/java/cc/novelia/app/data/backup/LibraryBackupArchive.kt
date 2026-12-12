@@ -14,6 +14,8 @@ import cc.novelia.app.data.model.validFont
 import cc.novelia.app.data.model.validNightReading
 import cc.novelia.app.data.model.mergeDays
 import cc.novelia.app.data.model.mergeShelfFilters
+import cc.novelia.app.data.model.validateReferences
+import cc.novelia.app.data.model.mergeReferences
 import cc.novelia.app.data.model.requireValidShelfFilters
 import cc.novelia.app.data.storage.appJson
 import cc.novelia.app.data.webdav.SyncReplica
@@ -129,7 +131,7 @@ internal object LibraryBackupArchive {
         val manifestFile = File(staging, MANIFEST)
         require(manifestFile.length() <= MAX_MANIFEST_BYTES) { "备份索引过大" }
         val manifest = appJson.decodeFromString<LibraryBackupManifest>(manifestFile.readText(Charsets.UTF_8))
-        require(manifest.format == "novelia-library" && manifest.version in 1..5) { "不支持此备份格式或版本，请升级应用后重试" }
+        require(manifest.format == "novelia-library" && manifest.version in 1..6) { "不支持此备份格式或版本，请升级应用后重试" }
         require(manifest.assets.size <= MAX_ENTRIES && manifest.assets.values.sumOf { it.bytes } <= MAX_TOTAL_BYTES) { "备份体积过大" }
         extracted?.let { require(it == manifest.assets.keys) { "备份文件与索引不一致" } }
         manifest.assets.forEach { (path, asset) ->
@@ -144,6 +146,8 @@ internal object LibraryBackupArchive {
         require((documentIds + missing).all { id.matches(it) }) { "备份文档标识无效" }
         val state = manifest.library
         require(state.glossaryDrafts.isEmpty() || manifest.version >= 4) { "术语表备份版本无效" }
+        require(state.readerReferences.isEmpty() || manifest.version >= 6) { "此版本的备份不支持角色与术语资料" }
+        state.validateReferences()
         require(state.localGlossaries.isEmpty() || manifest.version >= 5) { "此版本的备份不支持本地术语表" }
         require(state.localGlossaries.values.all { table -> table.entries.all { (key, term) -> key.isNotBlank() && term.translation != null } }) { "本地术语表格式无效" }
         require(state.books.all { it.readingStatusControl?.valid != false }) { "备份阅读状态管理信息无效" }
@@ -235,7 +239,7 @@ internal fun LibraryBackupManifest.keywordLibrary(): KeywordLibrary = keywordCat
 
 internal fun localDocumentIds(state: LibraryState): Set<String> = (
     state.books.map { it.book.ref.key } + state.positions.keys + state.readingHistory.keys + state.notes.map { it.key } +
-        state.bookSettings.keys + state.epubTocIncludeUnlisted.keys + state.epubTocByReadingOrder.keys +
+        state.readerReferences.keys + state.bookSettings.keys + state.epubTocIncludeUnlisted.keys + state.epubTocByReadingOrder.keys +
         ((state.personalGlossaries.keys + state.glossaryDrafts.keys + state.localGlossaries.keys) - "local/personal") +
         state.downloadLinks.map { it.localBook.key } + state.readingStatistics.days.values.flatMap { it.keys } +
         state.readingStatistics.finished.values.flatMap { it.keys }
@@ -273,6 +277,7 @@ internal fun mergeLibraryBackup(current: LibraryState, incoming: LibraryState): 
         epubTocByReadingOrder = imported.epubTocByReadingOrder + current.epubTocByReadingOrder,
         personalGlossaries = (current.personalGlossaries.keys + imported.personalGlossaries.keys).associateWith { key -> imported.personalGlossaries[key].orEmpty() + current.personalGlossaries[key].orEmpty() },
         glossaryDrafts = (current.glossaryDrafts.keys + imported.glossaryDrafts.keys).associateWith { key -> imported.glossaryDrafts[key].orEmpty() + current.glossaryDrafts[key].orEmpty() },
+        readerReferences = current.mergeReferences(imported),
         localGlossaries = (current.localGlossaries.keys + imported.localGlossaries.keys).associateWith { key ->
             val book = BookRef.fromKey(key)
             LocalGlossary(current.localGlossaries[key]?.title ?: imported.localGlossaries[key]?.title.orEmpty(),

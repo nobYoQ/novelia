@@ -73,6 +73,7 @@ class LibraryBackupService(private val store: LocalStore, private val keywords: 
         })
         val vocabulary = keywords.exportLibrary()
         val version = when {
+            portable.readerReferences.isNotEmpty() -> 6
             portable.localGlossaries.isNotEmpty() -> 5
             portable.glossaryDrafts.isNotEmpty() -> 4
             portable.notes.any { it.segments.isNotEmpty() } -> 3
@@ -264,6 +265,7 @@ internal fun remapBackupLibrary(source: LibraryState, localIds: Map<String, Stri
         bookSettings = source.bookSettings.mapKeys { key(it.key) }, personalGlossaries = source.personalGlossaries.mapKeys { key(it.key) },
         glossaryDrafts = source.glossaryDrafts.mapKeys { key(it.key) },
         localGlossaries = source.localGlossaries.mapKeys { key(it.key) },
+        readerReferences = source.readerReferences.mapKeys { key(it.key) },
         epubTocIncludeUnlisted = source.epubTocIncludeUnlisted.mapKeys { key(it.key) },
         epubTocByReadingOrder = source.epubTocByReadingOrder.mapKeys { key(it.key) },
         blockedBooks = source.blockedBooks.map(::key).toSet(),
