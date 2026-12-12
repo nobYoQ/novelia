@@ -13,6 +13,8 @@ import cc.novelia.app.data.theme.validateThemeImage
 import cc.novelia.app.data.model.validFont
 import cc.novelia.app.data.model.validNightReading
 import cc.novelia.app.data.model.mergeDays
+import cc.novelia.app.data.model.mergeShelfFilters
+import cc.novelia.app.data.model.requireValidShelfFilters
 import cc.novelia.app.data.storage.appJson
 import cc.novelia.app.data.webdav.SyncReplica
 import cc.novelia.app.data.library.withMigratedReadingHistory
@@ -172,6 +174,7 @@ internal object LibraryBackupArchive {
         }
         require(state.positions.values.all { it.index >= 0 && it.offset >= 0 && it.textOffset >= 0 }) { "备份阅读进度无效" }
         state.readingStatistics.requireValid()
+        state.savedShelfFilters.requireValidShelfFilters()
         require(state.notes.all { note -> note.validAnchor() && (note.segments.isEmpty() || manifest.version >= 3) }) { "备份批注选区无效" }
         require(localDocumentIds(state).all { it in documentIds || it in missing }) { "备份包含未列入索引的本地文档" }
         val books = state.books.associateBy { it.book.ref.key }
@@ -281,6 +284,7 @@ internal fun mergeLibraryBackup(current: LibraryState, incoming: LibraryState): 
         recentSearches = (current.recentSearches + imported.recentSearches).distinct().take(20),
         savedSearches = (current.savedSearches + imported.savedSearches).distinct(),
         savedSearchPresets = (current.savedSearchPresets + imported.savedSearchPresets).distinctBy { it.id },
+        savedShelfFilters = current.mergeShelfFilters(imported.savedShelfFilters, imported.folderIds),
         drafts = imported.drafts + current.drafts,
         updateSnapshots = (imported.updateSnapshots + current.updateSnapshots).filterKeys { it in booksByKey },
         bookUpdates = (imported.bookUpdates + current.bookUpdates).filterKeys { it in booksByKey },

@@ -22,6 +22,7 @@ internal fun BookRef.cloudFavoritePath(folderId: String): String {
 fun cloudFolderChoices(folders: List<Folder>): List<Folder> =
     if (folders.size > 1) listOf(Folder(ALL_CLOUD_FAVORITES, "全部收藏")) + folders else folders
 
+@kotlinx.serialization.Serializable
 data class CloudWebFilter(
     val query: String = "",
     val source: String = providers.keys.joinToString(","),

@@ -94,6 +94,7 @@ internal class LibraryStateCodec(
         state.syncReplica.validate()
         require(state.books.all { it.readingStatusControl?.valid != false }) { "阅读状态管理信息无效" }
         state.readingStatistics.requireValid()
+        state.savedShelfFilters.requireValidShelfFilters()
         // 整份快照校验成功后才更新缓存，失败主文件不能污染备用副本的加载。
         shelf.accept(s, hash("shelf")); reading.accept(r, hash("reading")); notes.accept(n, hash("notes"))
         sync.accept(replica, hash("sync")); core.accept(c, hash("core")); drafts.accept(d, hash("drafts"))
@@ -105,6 +106,7 @@ internal class LibraryStateCodec(
         val state = appJson.decodeFromJsonElement(LibraryState.serializer(), json)
             .let { it.copy(edgeToolbar = it.edgeToolbar.normalized()) }.also { it.syncReplica.validate() }
         state.readingStatistics.requireValid()
+        state.savedShelfFilters.requireValidShelfFilters()
         val hash = json[LEGACY_PAYLOAD]?.jsonPrimitive?.content
         require(state.books.all { it.readingStatusControl?.valid != false }) { "阅读状态管理信息无效" }
         val result = if(hash == null) state else state.copy(drafts = drafts.decode(hash).drafts)

@@ -15,6 +15,7 @@ import kotlinx.serialization.Serializable
     val shelfGridStyle: ShelfGridStyle = ShelfGridStyle.Classic,
     val shelfTapToRead: Boolean = false,
     val rememberLastShelfFolder: Boolean = true,
+    val savedShelfFilters: List<SavedShelfFilter> = emptyList(),
     val autoReadingStatus: Boolean = true,
     val edgeToolbar: EdgeToolbarSettings = EdgeToolbarSettings(),
     val hideUnavailableComments: Boolean = false,
@@ -37,6 +38,7 @@ internal fun LibraryState.settingsBackup() = SettingsBackup(
     rememberSavedSearchPage = rememberSavedSearchPage, shelfGrid = shelfGrid, localFilesGrid = localFilesGrid,
     cloudShelfGrid = cloudShelfGrid, shelfGridDensity = shelfGridDensity, shelfGridStyle = shelfGridStyle,
     shelfTapToRead = shelfTapToRead, rememberLastShelfFolder = rememberLastShelfFolder,
+    savedShelfFilters = savedShelfFilters.filter { it.conditions is LocalShelfFilter },
     autoReadingStatus = autoReadingStatus,
     edgeToolbar = edgeToolbar.normalized(), blockedBooks = blockedBooks,
     blockedTags = blockedTags, blockedAuthors = blockedAuthors, blockedUsers = blockedUsers, hideNovelComments = hideNovelComments,
@@ -50,6 +52,8 @@ internal fun LibraryState.settingsBackup() = SettingsBackup(
 )
 
 internal fun SettingsBackup.requireValid() {
+    savedShelfFilters.requireValidShelfFilters()
+    require(savedShelfFilters.all { it.conditions is LocalShelfFilter }) { "普通设置不支持导入账号筛选" }
     themePresets?.requireValid()
     readerThemePresets?.requireValidReaderThemes()
     require(interfaceFonts?.valid != false && downloadConcurrency in DOWNLOAD_CONCURRENCY_RANGE && edgeToolbar.valid && version == 1 && theme in APP_THEME_MODES &&
@@ -75,6 +79,7 @@ internal fun SettingsBackup.applyTo(state: LibraryState): LibraryState = state.c
     localFilesGrid = localFilesGrid, cloudShelfGrid = cloudShelfGrid, shelfGridDensity = shelfGridDensity, shelfGridStyle = shelfGridStyle,
     shelfTapToRead = shelfTapToRead,
     rememberLastShelfFolder = rememberLastShelfFolder,
+    savedShelfFilters = state.mergeShelfFilters(savedShelfFilters),
     edgeToolbar = edgeToolbar, blockedBooks = blockedBooks,
     blockedTags = blockedTags, blockedAuthors = blockedAuthors, blockedUsers = blockedUsers, hideNovelComments = hideNovelComments,
     hideUnavailableComments = hideUnavailableComments, hideLocalFavorites = hideLocalFavorites, hideCloudFavorites = hideCloudFavorites,

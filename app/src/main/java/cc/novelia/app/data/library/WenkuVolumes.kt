@@ -115,8 +115,8 @@ fun LibraryState.shelfGroups(localOnly: Boolean, folder: String, query: String, 
     type: ShelfBookType = ShelfBookType.All, status: String = "全部"): List<ShelfGroup> =
     shelfGroups(ShelfVolumeIndex(books), localOnly, folder, query, sort, type, status)
 
-internal fun LibraryState.shelfGroups(index: ShelfVolumeIndex, localOnly: Boolean, folder: String, query: String, sort: Int,
-    type: ShelfBookType, status: String): List<ShelfGroup> {
+internal fun LibraryState.matchingShelfGroups(index: ShelfVolumeIndex, localOnly: Boolean, folder: String, query: String,
+    type: ShelfBookType, status: String): Sequence<ShelfGroup> {
     fun parentOf(saved: SavedBook) = index.parentOf(saved)
     val keyword = query.trim()
     fun matchesQuery(saved: SavedBook): Boolean = saved.book.let { book ->
@@ -130,7 +130,7 @@ internal fun LibraryState.shelfGroups(index: ShelfVolumeIndex, localOnly: Boolea
         ShelfBookType.Local -> saved.book.ref.isLocal && parentOf(saved) == null
         ShelfBookType.Series -> saved.book.ref.isLocalSeries || parentOf(saved)?.book?.ref?.isLocalSeries == true
     }
-    val groups = books.asSequence().filter { if(localOnly) it.book.ref.isLocal else parentOf(it) == null }
+    return books.asSequence().filter { if(localOnly) it.book.ref.isLocal else parentOf(it) == null }
         .filter(::matchesType)
         .filter { folder == "全部" || (parentOf(it)?.folder ?: it.folder) == folder }
         .map { saved ->
@@ -142,6 +142,11 @@ internal fun LibraryState.shelfGroups(index: ShelfVolumeIndex, localOnly: Boolea
                 matchesFilters = parentMatchesQuery && matchesStatus(saved))
         }
         .filter { it.matchesFilters || it.volumes.isNotEmpty() }
+}
+
+internal fun LibraryState.shelfGroups(index: ShelfVolumeIndex, localOnly: Boolean, folder: String, query: String, sort: Int,
+    type: ShelfBookType, status: String): List<ShelfGroup> {
+    val groups = matchingShelfGroups(index, localOnly, folder, query, type, status)
     // 比较器会多次访问同一分组。只扫描一次命中的子卷，空进度书库跳过键构造。
     fun readAt(saved: SavedBook) = if(positions.isEmpty()) saved.addedAt else positions[saved.book.ref.key]?.updatedAt ?: saved.addedAt
     val latest = mutableMapOf<String, Long>()
