@@ -32,6 +32,8 @@ import cc.novelia.app.data.model.restoredCloudShelfLocation
 import cc.novelia.app.data.model.Folder
 import cc.novelia.app.data.model.cloudFavoriteFolderOrder
 import cc.novelia.app.data.model.cloudShelfSort
+import cc.novelia.app.data.model.CloudShelfFilter
+import cc.novelia.app.data.model.changeShelfFilter
 import cc.novelia.app.data.model.orderedLocalFavoriteFolders
 import cc.novelia.app.data.model.withCloudFavoriteFolderOrder
 import cc.novelia.app.data.model.withCloudShelfSort
@@ -152,6 +154,28 @@ import cc.novelia.app.ui.navigation.AppController
                 cloudFolderChoices(folderOrder.ordered(realFolders, CLOUD_DEFAULT_FOLDER_ID))
             }
             val current = CloudShelfLocation(kind, folderId).resolveFolder(choices)
+            val currentFilter = CloudShelfFilter(account, kind, current?.id?.takeUnless {
+                it == ALL_CLOUD_FAVORITES || choices.size == 1
+            }, sort, filter).normalized()
+            val presets = ShelfPresets(local.savedShelfFilters, currentFilter, CloudShelfFilter(account, kind, sort = sort),
+                folderName = { spec ->
+                    val available = if((spec as CloudShelfFilter).kind == 0) folders.favoredWeb else folders.favoredWenku
+                    available.firstOrNull { it.id == spec.folderId }?.title
+                },
+                select = {
+                    val spec = it as CloudShelfFilter
+                    if(spec.sort != sort) c.store.update { state -> state.withCloudShelfSort(account, spec.sort) }
+                    kind = spec.kind
+                    folderId = spec.folderId.orEmpty()
+                    query = spec.web.query
+                    submitted = spec.web.query
+                    source = spec.web.source
+                    type = spec.web.type
+                    level = spec.web.level
+                    translate = spec.web.translate
+                    page = 0
+                },
+                change = { before, after, first -> c.store.update { it.changeShelfFilter(before, after, first) } })
             // 分页器会预组合邻页，只有实际打开云端书架时才保存选择。
             LaunchedEffect(active, kind, current?.id, local.rememberLastShelfFolder) {
                 if(active && current != null) {
@@ -188,7 +212,7 @@ import cc.novelia.app.ui.navigation.AppController
                     countLabel = pageCount?.let { "本页 $it 本" } ?: "加载中", maxHeight = filterHeight, active = active,
                     visible = !managing, modifier = Modifier.onSizeChanged { controlsHeight = it.height },
                     grid = local.cloudShelfGrid, onToggleLayout = { c.store.update { it.copy(cloudShelfGrid = !it.cloudShelfGrid) } },
-                    folderOrder = folderOrder, collapsed = !toolsExpanded, onOrderFolders = { order ->
+                    folderOrder = folderOrder, collapsed = !toolsExpanded, presets = presets, onOrderFolders = { order ->
                         val isWenku = kind == 1
                         c.action {
                             c.session.ensureCurrent(binding)

@@ -22,6 +22,7 @@ import cc.novelia.app.data.catalog.providers
 import cc.novelia.app.data.model.CLOUD_DEFAULT_FOLDER_ID
 import cc.novelia.app.data.model.FavoriteFolderOrder
 import cc.novelia.app.data.model.Folder
+import cc.novelia.app.data.model.CloudShelfFilter
 import cc.novelia.app.data.network.ALL_CLOUD_FAVORITES
 import cc.novelia.app.data.network.CloudWebFilter
 import cc.novelia.app.ui.components.base.*
@@ -36,6 +37,7 @@ import cc.novelia.app.ui.components.book.WebSourceOptions
     grid: Boolean? = null, onToggleLayout: () -> Unit = {},
     folderOrder: FavoriteFolderOrder = FavoriteFolderOrder(), onOrderFolders: ((FavoriteFolderOrder) -> Unit)? = null,
     collapsed: Boolean = false,
+    presets: ShelfPresets? = null,
     footer: @Composable () -> Unit = {},
     folderActions: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
@@ -77,8 +79,7 @@ import cc.novelia.app.ui.components.book.WebSourceOptions
         }
         ShelfSearchField(searchExpanded && kind == 0, query, onQuery, onSubmit, onClearQuery, "搜索中 / 日标题或作者", "cloud")
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("cloud-results-header"), verticalAlignment = Alignment.CenterVertically) {
-            Text("${if(kind == 0) "网络小说" else "文库小说"} · $countLabel", Modifier.weight(1f),
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ShelfResultCount("${if(kind == 0) "网络小说" else "文库小说"} · $countLabel", presets, active && showControls) { onExpanded(true) }
             Box {
                 AppTextButton({ sortMenu = true; focus.clearFocus() }, Modifier.heightIn(min = 48.dp).testTag("cloud-sort-picker"),
                     contentPadding = PaddingValues(horizontal = 8.dp)) {
@@ -94,7 +95,7 @@ import cc.novelia.app.ui.components.book.WebSourceOptions
             }
             if(grid != null) ShelfLayoutToggle(grid, onToggleLayout, "cloud")
         }
-        if(kind == 0 && (count > 0 || (!searchExpanded && filter.query.isNotBlank()))) FlowRow(
+        if(presets?.selected == null && kind == 0 && (count > 0 || (!searchExpanded && filter.query.isNotBlank()))) FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("cloud-filter-summary"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if(sources.size != providers.size) ShelfFilterChip("${sources.size} 个书源", "cloud-clear-source") { onApply(kind, filter.copy(source = providers.keys.joinToString(","))) }
             if(filter.type != 0) ShelfFilterChip(typeLabels[filter.type], "cloud-clear-type") { onApply(kind, filter.copy(type = 0)) }
@@ -109,7 +110,18 @@ import cc.novelia.app.ui.components.book.WebSourceOptions
         var draftType by rememberSaveable { mutableIntStateOf(filter.type) }
         var draftLevel by rememberSaveable { mutableIntStateOf(filter.level) }
         var draftTranslate by rememberSaveable { mutableIntStateOf(filter.translate) }
+        var saving by rememberSaveable { mutableStateOf(false) }
+        val draft = (presets?.current as? CloudShelfFilter)?.let {
+            it.copy(kind = draftKind, folderId = it.folderId.takeIf { draftKind == kind },
+                web = CloudWebFilter(if(draftKind == kind) query else "", draftSource, draftType, draftLevel, draftTranslate)).normalized()
+        }
+        if(saving && presets != null && draft != null) SaveShelfPresetDialog(presets, draft, { saving = false }, {
+            focus.clearFocus()
+            presets.select(draft)
+            onExpanded(false)
+        })
         ShelfFilterSheet("筛选云端收藏", "cloud", maxHeight,
+            onSave = if(draft != null) ({ saving = true }) else null,
             onDismiss = { onExpanded(false) },
             onReset = { draftKind = 0; draftSource = providers.keys.joinToString(","); draftType = 0; draftLevel = 0; draftTranslate = 0 },
             onApply = { focus.clearFocus(); onApply(draftKind, filter.copy(source = draftSource, type = draftType, level = draftLevel, translate = draftTranslate)); onExpanded(false) }) {

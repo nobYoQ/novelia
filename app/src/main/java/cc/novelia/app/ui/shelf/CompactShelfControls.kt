@@ -27,6 +27,7 @@ import cc.novelia.app.data.library.readingStatuses
 import cc.novelia.app.data.model.DEFAULT_FOLDER_ID
 import cc.novelia.app.data.model.FavoriteFolderOrder
 import cc.novelia.app.data.model.Folder
+import cc.novelia.app.data.model.LocalShelfFilter
 import cc.novelia.app.ui.components.base.*
 
 /** 日常仅保留收藏夹/搜索/筛选，以及数量/排序；筛选草稿确认后才影响书架。 */
@@ -41,6 +42,7 @@ import cc.novelia.app.ui.components.base.*
     grid: Boolean? = null, onToggleLayout: () -> Unit = {},
     folderOrder: FavoriteFolderOrder = FavoriteFolderOrder(), onOrderFolders: ((FavoriteFolderOrder) -> Unit)? = null,
     collapsed: Boolean = false,
+    presets: ShelfPresets? = null,
     footer: @Composable () -> Unit = {},
     trailingContent: @Composable () -> Unit = {},
 ) {
@@ -52,7 +54,7 @@ import cc.novelia.app.ui.components.base.*
         else listOf(ShelfBookType.All, ShelfBookType.Web, ShelfBookType.Wenku, ShelfBookType.Local, ShelfBookType.Series)
     val labels = if(localFiles) listOf("全部文件", "文库分卷", "本地小说", "总集分卷") else listOf("全部", "网络小说", "文库小说", "本地小说", "本地总集")
     val statuses = listOf("全部") + readingStatuses
-    val sorts = listOf("最近阅读", "添加时间", "书名排序", "自定义排序")
+    val sorts = shelfSortNames
     val characterActive = !localFiles && type == ShelfBookType.Web && characters.active
     val count = (if(type != ShelfBookType.All) 1 else 0) + (if(status != "全部") 1 else 0) + (if(characterActive) 1 else 0)
     val showControls = visible && !collapsed
@@ -92,7 +94,7 @@ import cc.novelia.app.ui.components.base.*
         }
         ShelfSearchField(searchExpanded, query, onQuery, {}, { onQuery("") }, "搜索书名或作者", "local")
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("local-results-header"), verticalAlignment = Alignment.CenterVertically) {
-            Text(countLabel, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ShelfResultCount(countLabel, presets, active && showControls) { onExpanded(true) }
             Box {
                 AppTextButton(onClick = { sortMenu = true; focus.clearFocus() },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("local-sort-picker"), contentPadding = PaddingValues(horizontal = 8.dp)) {
@@ -108,7 +110,7 @@ import cc.novelia.app.ui.components.base.*
         }
         if(sort == CUSTOM_SHELF_SORT) Text("长按书籍后拖动调整顺序", Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if(count > 0 || (!searchExpanded && query.isNotBlank())) FlowRow(
+        if(presets?.selected == null && (count > 0 || (!searchExpanded && query.isNotBlank()))) FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("local-filter-summary"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if(type != ShelfBookType.All) ShelfFilterChip(labels[types.indexOf(type).coerceAtLeast(0)], "local-clear-type") { onType(ShelfBookType.All) }
             if(status != "全部") ShelfFilterChip(status, "local-clear-status") { onStatus("全部") }
@@ -121,7 +123,16 @@ import cc.novelia.app.ui.components.base.*
         var draftStatus by rememberSaveable { mutableStateOf(status) }
         var draftCharacters by rememberSaveable(stateSaver = CharacterCountFilterSaver) { mutableStateOf(characters) }
         var validCharacters by remember { mutableStateOf(true) }
+        var saving by rememberSaveable { mutableStateOf(false) }
+        val draft = (presets?.current as? LocalShelfFilter)?.copy(bookType = draftType, status = draftStatus,
+            characters = draftCharacters)?.normalized()
+        if(saving && presets != null && draft != null) SaveShelfPresetDialog(presets, draft, { saving = false }, {
+            focus.clearFocus()
+            presets.select(draft)
+            onExpanded(false)
+        })
         ShelfFilterSheet("筛选书架", "local", maxHeight, localFiles || draftType != ShelfBookType.Web || validCharacters,
+            onSave = if(draft != null) ({ saving = true }) else null,
             onDismiss = { onExpanded(false) },
             onReset = { draftType = ShelfBookType.All; draftStatus = "全部"; draftCharacters = CharacterCountFilter(); validCharacters = true },
             onApply = { focus.clearFocus(); onType(draftType); onStatus(draftStatus); onCharacters(draftCharacters); onExpanded(false) }) {

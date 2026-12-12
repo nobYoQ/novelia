@@ -52,6 +52,7 @@ import cc.novelia.app.data.library.continueReadingBook
 import cc.novelia.app.data.library.ShelfBookType
 import cc.novelia.app.data.library.readingStatuses
 import cc.novelia.app.data.library.shelfGroups
+import cc.novelia.app.data.library.matchingShelfGroups
 import cc.novelia.app.data.library.ShelfVolumeIndex
 import cc.novelia.app.data.library.withReadingStatus
 import cc.novelia.app.data.library.withAutomaticReadingStatus
@@ -66,6 +67,9 @@ import cc.novelia.app.data.model.renameShelfFolder
 import cc.novelia.app.data.model.deleteShelfFolder
 import cc.novelia.app.data.model.localFavoriteFolders
 import cc.novelia.app.data.model.Folder
+import cc.novelia.app.data.model.LocalShelfFilter
+import cc.novelia.app.data.model.ShelfFilter
+import cc.novelia.app.data.model.changeShelfFilter
 import cc.novelia.app.data.model.restoredShelfLocation
 import cc.novelia.app.ui.components.base.AppAlertDialog
 import cc.novelia.app.ui.components.base.AppDropdownMenu
@@ -176,7 +180,8 @@ import kotlinx.coroutines.withContext
     val recent = remember(state.books, state.positions) {
         state.continueReadingBook()
     }
-    val settledQuery = rememberDebouncedQuery(query)
+    var presetRevision by remember { mutableIntStateOf(0) }
+    val settledQuery = key(presetRevision) { rememberDebouncedQuery(query) }
     val filteringVolumes = settledQuery.isNotBlank() || readingStatus != "全部"
     val reducedMotion = appReducedMotion()
     val cacheGeneration by c.store.cacheGeneration.collectAsStateWithLifecycle()
@@ -190,6 +195,19 @@ import kotlinx.coroutines.withContext
     }
     // 字数结果留在分页器外，离开书架分区后返回时无需重新补全。
     val characterCounts = rememberShelfCharacterCounts(c, countCandidates, tab == 0 && filterShelfCharacters, profile?.username, cacheGeneration)
+    val namesById = remember(folderChoices) { folderChoices.associate { it.id to it.title } }
+    val previewCount: (ShelfFilter) -> Int = remember(volumeIndex, namesById, characterCounts.values) {
+        val snapshot = state
+        val knownCounts = characterCounts.values
+        { conditions: ShelfFilter ->
+            val spec = conditions as LocalShelfFilter
+            val name = spec.folderId?.let { namesById[it] } ?: "全部"
+            snapshot.matchingShelfGroups(volumeIndex, spec.files, name, spec.query, spec.bookType, spec.status).count { group ->
+                val book = group.saved.book
+                spec.characters.matches(book.totalCharacters ?: knownCounts[book.ref.key])
+            }
+        }
+    }
     LaunchedEffect(tab) { managing = false; selection = emptySet() }
     fun volumeLabel(group: ShelfGroup): String {
         val total = volumeIndex.volumes(group.saved).size
@@ -281,6 +299,23 @@ import kotlinx.coroutines.withContext
                     c.store.update { it.copy(shelfControlsExpanded = expanded) }
                 }
                 val pageType = if(page == 0) bookType else fileType
+                val currentFilter = LocalShelfFilter(page == 1, folderId, query, sort, pageType, readingStatus, characterFilter).normalized()
+                val presets = ShelfPresets(state.savedShelfFilters, currentFilter, LocalShelfFilter(files = page == 1, sort = sort),
+                    folderName = { namesById[it.folderId] },
+                    select = {
+                        val spec = it as LocalShelfFilter
+                        if(spec.sort != sort) c.store.update { library -> library.withShelfSort(spec.sort) }
+                        folderId = spec.folderId
+                        query = spec.query
+                        presetRevision++
+                        readingStatus = spec.status
+                        if(page == 0) {
+                            bookType = spec.bookType
+                            characterFilter = spec.characters
+                        } else fileType = spec.bookType
+                    },
+                    change = { before, after, first -> c.store.update { it.changeShelfFilter(before, after, first) } },
+                    previewCount = previewCount)
                 val layout = rememberShelfLayoutState(grid, groupKeys, columns)
                 val listState = layout.current(grid)
                 val showControlsToggle = !managing && !batchWorking
@@ -326,7 +361,7 @@ import kotlinx.coroutines.withContext
                             countLabel = remember(groups) { "${groups.size} 本" + groups.sumOf { it.volumes.size }.takeIf { it > 0 }?.let { " · $it 分卷" }.orEmpty() },
                             visible = !pageManaging, active = active, modifier = Modifier.onSizeChanged { controlsHeight = it.height },
                             grid = grid, onToggleLayout = { c.store.update { if(page == 0) it.copy(shelfGrid = !it.shelfGrid) else it.copy(localFilesGrid = !it.localFilesGrid) } },
-                            folderOrder = state.localFavoriteFolderOrder, collapsed = !toolsExpanded,
+                            folderOrder = state.localFavoriteFolderOrder, collapsed = !toolsExpanded, presets = presets,
                             onOrderFolders = { order -> c.store.update { it.copy(localFavoriteFolderOrder = order) } },
                             footer = {
                                 if(showControlsToggle) ShelfControlsToggle(toolsExpanded,
