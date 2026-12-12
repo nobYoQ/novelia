@@ -28,6 +28,30 @@ class DocumentStorageTest {
         LocalChapter("chapter/1", "第一章", listOf("正文甲")),
         LocalChapter("chapter/2", "第二章", listOf("正文乙"))), sourceHash = "source")
 
+    @Test fun largeBatchOnlyPublishesACompleteDirectoryAndCanResumeAfterFailureOrCancellation() {
+        val directory = Files.createTempDirectory("chapter-batch").toFile()
+        try {
+            val large = original.copy(chapters = List(151) { LocalChapter("id-$it", "章节 $it", listOf("正文 $it")) })
+            val storage = DocumentStorage(directory, { it.readText() }, { file, text -> file.writeText(text) })
+            storage.save(original)
+            val failing = DocumentStorage(directory, { it.readText() }, { file, text ->
+                if("正文 20" in text) throw java.io.IOException("写入失败")
+                file.writeText(text)
+            })
+            assertThrows(java.io.IOException::class.java) { failing.save(large) }
+            assertEquals(original.chapters, storage.full(storage.index(original.id)).chapters)
+            var calls = 0
+            assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+                storage.save(large) { if(++calls > 60) throw kotlinx.coroutines.CancellationException() }
+            }
+            assertEquals(original.chapters, storage.full(storage.index(original.id)).chapters)
+            storage.save(large)
+            val reopened = storage.index(large.id)
+            assertEquals(large.chapters, storage.full(reopened).chapters)
+            assertEquals(large.chapters.last(), storage.chapter(reopened, "id-150"))
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun textOnlyTocAnchorsSortAfterSavingAndReopeningAnOlderIndexWithoutTheEpub() {
         val directory = Files.createTempDirectory("epub-toc-order").toFile()
         try {

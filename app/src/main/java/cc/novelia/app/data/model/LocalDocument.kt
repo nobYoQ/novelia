@@ -63,7 +63,10 @@ fun LocalChapter.toReaderChapter(novelTitle: String? = null, prevId: String? = n
     /** null 表示旧索引尚未读取作者元数据。 */
     val authors: List<String>? = null,
     /** 续文和插图仍使用自己的文件 ID，阅读时归入此处指定的目录章。 */
-    val epubContinuations: Map<String, String> = emptyMap())
+    val epubContinuations: Map<String, String> = emptyMap()) {
+    // 随不可变目录快照创建，复制目录后自动失效。委托字段不写入备份与清单。
+    internal val chaptersById by lazy { chapters.associateBy { it.id } }
+}
 
 internal fun LocalDocument.readingOrderToc(): List<TocItem> = chapters.mapIndexed { index, chapter ->
     TocItem(chapter.title.ifBlank { "第 ${index + 1} 节" }, chapterId = chapter.id,

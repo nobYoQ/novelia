@@ -15,8 +15,15 @@ import cc.novelia.app.files.epub.readEpubAuthors
 import cc.novelia.app.files.epub.readEpubDirectory
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
+
+private val documentIdPattern = Regex("[a-zA-Z0-9-]+")
+private val chapterHashPattern = Regex("[a-f0-9]{64}")
 
 /**
  * 将本地文档拆为轻量目录与按内容哈希命名的章节文件，阅读时只加载当前章。
@@ -34,7 +41,7 @@ internal class DocumentStorage(
     fun ids(): List<String> = directory.listFiles().orEmpty().asSequence()
         .filter { it.isFile && (it.name.endsWith(".json") || it.name.endsWith(".json.bak")) }
         .map { it.name.removeSuffix(".bak").removeSuffix(".json") }
-        .filter { it != "source-index" && it.matches(Regex("[a-zA-Z0-9-]+")) }
+        .filter { it != "source-index" && it.matches(documentIdPattern) }
         .distinct().sorted().toList()
 
     /** 读取目录并惰性迁移旧的整本格式；迁移遇到 IO 错误时仍返回可读旧文档。 */
@@ -42,7 +49,7 @@ internal class DocumentStorage(
         val document = appJson.decodeFromString<LocalDocument>(read(manifest(id)))
         require(document.id == id) { "本地文档标识不一致" }
         if (document.chapterFiles.isNotEmpty()) {
-            require(document.chapterFiles.keys == document.chapters.map { it.id }.toSet()) { "本地章节索引不完整" }
+            require(document.chaptersById.size == document.chapters.size && document.chapterFiles.keys == document.chaptersById.keys) { "本地章节索引不完整" }
             return document
         }
         // 旧导入和恢复的可移植备份只迁移一次，不改动原始文件。
@@ -53,15 +60,8 @@ internal class DocumentStorage(
     /** 输入必须含完整正文，不能把空正文的目录对象当作新文档保存；同内容章节可复用文件。 */
     fun save(document: LocalDocument, checkCancelled: () -> Unit = {}): LocalDocument {
         require(document.chapterFiles.isEmpty()) { "保存文档需要完整章节正文" }
-        require(document.chapters.map { it.id }.distinct().size == document.chapters.size) { "本地章节标识重复" }
-        val files = document.chapters.associate { chapter ->
-            checkCancelled()
-            val text = appJson.encodeToString(chapter)
-            val hash = hashName(text)
-            val file = chapterFile(document.id, hash)
-            if (!file.isFile) { file.parentFile?.mkdirs(); write(file, text) }
-            chapter.id to hash
-        }
+        require(document.chaptersById.size == document.chapters.size) { "本地章节标识重复" }
+        val files = saveChapters(document, checkCancelled)
         checkCancelled()
         val fragments = document.splitTocFragments()
         val index = document.copy(chapters = document.chapters.map { checkCancelled(); it.descriptor(document.format, fragments[it.id].orEmpty()) },
@@ -71,9 +71,49 @@ internal class DocumentStorage(
         return index
     }
 
+    /** 仅对长目录中的独立文件并发写入。批次有数量和大小上限，异常和取消都先收齐写入再释放文档锁。 */
+    private fun saveChapters(document: LocalDocument, checkCancelled: () -> Unit): Map<String, String> {
+        require(document.id.matches(documentIdPattern))
+        val folder = File(directory, "${document.id}-chapters")
+        val files = LinkedHashMap<String, String>(document.chapters.size)
+        val writers = if(document.chapters.size >= 128) Executors.newFixedThreadPool(3).asCoroutineDispatcher() else null
+        writers.use {
+            val batch = ArrayList<Pair<File, String>>(12)
+            var characters = 0
+            fun flush() {
+                if(batch.isEmpty()) return
+                checkCancelled()
+                // save 在文档锁内同步返回。仅分发原子写入，取消检查仍在调用线程执行。
+                runBlocking(requireNotNull(writers)) {
+                    for((file, text) in batch) launch { write(file, text) }
+                }
+                batch.clear()
+                characters = 0
+            }
+            var ready = false
+            for(chapter in document.chapters) {
+                checkCancelled()
+                val text = appJson.encodeToString(chapter)
+                val hash = hashName(text)
+                files[chapter.id] = hash
+                val file = File(folder, "$hash.json")
+                if(file.isFile) continue
+                if(!ready) { folder.mkdirs(); ready = true }
+                if(writers == null || text.length >= 256_000) write(file, text)
+                else {
+                    batch.add(file to text)
+                    characters += text.length
+                    if(batch.size == 12 || characters >= 256_000) flush()
+                }
+            }
+            flush()
+        }
+        return files
+    }
+
     /** 外置章节校验哈希和 ID；升级过的 EPUB 以目录中的标题为准。 */
     fun chapter(index: LocalDocument, chapterId: String): LocalChapter {
-        val descriptor = index.chapters.firstOrNull { it.id == chapterId } ?: error("本地章节不存在")
+        val descriptor = index.chaptersById[chapterId] ?: error("本地章节不存在")
         return chapter(index, descriptor)
     }
 
@@ -105,7 +145,7 @@ internal class DocumentStorage(
     }
 
     fun full(index: LocalDocument, checkCancelled: () -> Unit = {}): LocalDocument = index.copy(
-        chapters = index.chapters.map { checkCancelled(); chapter(index, it.id) }, chapterFiles = emptyMap())
+        chapters = index.chapters.map { checkCancelled(); chapter(index, it) }, chapterFiles = emptyMap())
 
     fun recoverEpubAuthors(index: LocalDocument, source: File, checkCancelled: () -> Unit): LocalDocument {
         val next = index.copy(authors = readEpubAuthors(source, checkCancelled))
@@ -203,12 +243,11 @@ internal class DocumentStorage(
     }
 
     private fun manifest(id: String): File {
-        require(id.matches(Regex("[a-zA-Z0-9-]+")))
+        require(id.matches(documentIdPattern))
         return File(directory, "$id.json")
     }
     private fun chapterFile(id: String, hash: String): File {
-        manifest(id)
-        require(hash.matches(Regex("[a-f0-9]{64}")))
+        require(id.matches(documentIdPattern) && hash.matches(chapterHashPattern))
         return File(directory, "$id-chapters/$hash.json")
     }
 }
