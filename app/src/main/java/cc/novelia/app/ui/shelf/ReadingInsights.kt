@@ -4,7 +4,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import cc.novelia.app.ui.theme.appReducedMotion
+import cc.novelia.app.ui.theme.appRoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -12,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,34 +72,99 @@ import java.time.LocalDate
     }, confirmButton = { AppTextButton(onClick = { show = false }) { Text("关闭") } })
 }
 
-@Composable internal fun ReadingDayDialog(report: ReadingReport, date: LocalDate, close: () -> Unit) {
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun ReadingDaySheet(report: ReadingReport, start: LocalDate, today: LocalDate, close: () -> Unit) {
+    var epoch by rememberSaveable(start) { mutableLongStateOf(start.toEpochDay()) }
+    val date = LocalDate.ofEpochDay(epoch)
     val day = remember(report, date) { report.day(date) }
-    AppAlertDialog(onDismissRequest = close, title = { Text("${date.year} 年 ${date.monthValue} 月 ${date.dayOfMonth} 日") }, text = {
-        AppLazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).testTag("reading-day-details"),
-            fillHeight = false, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Text("共 ${formatReadingTime(day.totalMillis)} · ${day.books.size} 本", style = MaterialTheme.typography.titleMedium)
-                if(day.goalMinutes > 0) Text(if(day.metGoal(day.totalMillis)) "已达成每日目标" else "未达成每日目标")
+    val completed = remember(day) { day.finished.associateBy { it.key } }
+    val extra = remember(day) { day.finished.filterNot { book -> day.books.any { it.key == book.key } } }
+    val scheme = MaterialTheme.colorScheme
+    val content: @Composable ColumnScope.() -> Unit = {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppIconButton({ epoch-- }, enabled = date > minOf(start, report.earliest ?: today)) {
+                Icon(Icons.Outlined.ChevronLeft, "前一天")
             }
-            if(day.finished.isNotEmpty()) {
-                item { Text("当天读完", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall) }
-                items(day.finished) { Text(it.title.ifBlank { "未命名作品" }) }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                val title = if(date == today) "今天" else if(date == today.minusDays(1)) "昨天" else "周" + "一二三四五六日"[date.dayOfWeek.value - 1]
+                val label = if(LocalDensity.current.fontScale > 1.3f) "$title\n${date.monthValue}/${date.dayOfMonth}"
+                    else "$title · ${date.monthValue} 月 ${date.dayOfMonth} 日"
+                Text(label, Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                if(date.year != today.year) Text("${date.year} 年", style = MaterialTheme.typography.labelMedium)
             }
-            if(day.books.isEmpty()) item { Text("这一天没有阅读时长记录") }
-            else {
-                item { Text("按书籍查看", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall) }
-                items(day.books) { (_, entry) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(entry.title.ifBlank { "未命名作品" }, style = MaterialTheme.typography.titleSmall)
-                        val parts = timeBreakdown(entry.readingMillis, entry.listeningMillis, entry.unknownMillis)
-                        if(parts.size > 1) Text(formatReadingTime(entry.millis))
-                        Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AppIconButton({ epoch++ }, enabled = date < today) { Icon(Icons.Outlined.ChevronRight, "后一天") }
+            AppIconButton(close) { Icon(Icons.Outlined.Close, "关闭明细") }
+        }
+        key(date) {
+            AppLazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).testTag("reading-day-details"),
+                fillHeight = false, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if(day.totalMillis > 0) item {
+                    ProfileDetailCard(colors = CardDefaults.cardColors(containerColor = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer)) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                itemVerticalAlignment = Alignment.CenterVertically) {
+                                Text(formatReadingTime(day.totalMillis), style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.SemiBold)
+                                if(day.goalMinutes > 0) {
+                                    val met = day.metGoal(day.totalMillis)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Icon(if(met) Icons.Outlined.CheckCircle else Icons.Outlined.Flag, null, Modifier.size(16.dp))
+                                        Text(if(met) "已达标" else "目标 ${day.goalMinutes} 分钟", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
+                            val types = timeBreakdown(day.readingMillis, day.listeningMillis, day.unknownMillis)
+                            if(types.size > 1) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    listOf(day.readingMillis, day.listeningMillis, day.unknownMillis).forEachIndexed { i, millis ->
+                                        if(millis > 0) Surface(Modifier.weight(millis.toFloat() / day.totalMillis).height(7.dp),
+                                            shape = appRoundedCornerShape(4.dp),
+                                            color = listOf(scheme.primary, scheme.tertiary, scheme.outline)[i]) {}
+                                    }
+                                }
+                            }
+                            if(types.size > 1) Text(types.joinToString("    "), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                if(day.books.isNotEmpty()) item {
+                    Text("阅读书目 · ${day.books.size} 本", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                }
+                items(day.books, key = { "entry-${it.key}" }) { (key, entry) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(entry.title.ifBlank { "未命名作品" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Text(compactTime(entry.millis), style = MaterialTheme.typography.labelLarge, color = scheme.primary)
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                            if(key in completed) Surface(shape = appRoundedCornerShape(6.dp), color = scheme.secondaryContainer) {
+                                Text("当天读完", Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium)
+                            }
+                            val parts = timeBreakdown(entry.readingMillis, entry.listeningMillis, entry.unknownMillis)
+                            Text(if(parts.size > 1) parts.joinToString(" · ") else parts.singleOrNull().orEmpty().substringBefore(' '),
+                                style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if(extra.isNotEmpty()) {
+                    item { Text("当天读完", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = scheme.primary) }
+                    items(extra) { Text(it.title.ifBlank { "未命名作品" }, style = MaterialTheme.typography.titleMedium) }
+                }
+                if(day.books.isEmpty() && extra.isEmpty()) item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(42.dp), tint = scheme.primary)
+                        Text("这一天没有阅读记录", color = scheme.onSurfaceVariant)
                     }
                 }
             }
         }
-    }, confirmButton = { AppTextButton(onClick = close) { Text("关闭") } })
+    }
+    if(appReducedMotion()) AppDialog(close) {
+        Surface(shape = appRoundedCornerShape(24.dp), color = scheme.surface) { Column(content = content) }
+    } else AppSheet(onDismissRequest = close, content = content)
 }
 
 private fun timeBreakdown(read: Long, listen: Long, unknown: Long): List<String> = buildList {
@@ -106,15 +176,21 @@ private fun timeBreakdown(read: Long, listen: Long, unknown: Long): List<String>
 @Composable internal fun ReadingHabits(report: ReadingReport) {
     ProfileDetailCard(Modifier.testTag("reading-habits")) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("阅读与听书", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("阅读与听书", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                if(report.classifiedMillis > 0) AppTextButton({ expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                    Text("时段分布", style = MaterialTheme.typography.labelLarge)
+                    Icon(if(expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
+                }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 timeBreakdown(report.readingMillis, report.listeningMillis, report.unknownMillis).forEach {
                     Text(it, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if(report.classifiedMillis > 0) {
+            if(expanded && report.classifiedMillis > 0) {
                 HorizontalDivider()
-                Text("阅读时段", style = MaterialTheme.typography.titleSmall)
                 val labels = listOf("凌晨 0–6 时", "上午 6–12 时", "下午 12–18 时", "晚上 18–24 时")
                 val peak = report.periods.max()
                 val animation = rememberReadingChartProgress()
@@ -129,7 +205,7 @@ private fun timeBreakdown(read: Long, listen: Long, unknown: Long): List<String>
                     }
                 }
             }
-            if(report.unknownMillis > 0) Text("旧记录仅有总时长，未计入阅读、听书和时段分布。",
+            if(expanded && report.unknownMillis > 0) Text("旧记录仅有总时长，未计入时段分布。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

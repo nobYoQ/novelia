@@ -53,9 +53,13 @@ import java.time.LocalDate
                                     style = MaterialTheme.typography.labelLarge)
                                 Text(formatReadingTime(data.totalMillis), Modifier.testTag("reading-year-total"),
                                     style = MaterialTheme.typography.headlineMedium)
-                                Text("阅读 ${data.daily.size} 天 · 最长连续 ${data.longestStreak()} 天")
-                                Text("共读 ${data.books.size} 本 · 阅读日均 ${formatReadingTime(data.activeDayAverage)}")
-                                if(data.goalMinutes > 0) Text("按每日 ${data.goalMinutes} 分钟计算，达标 ${data.daily.values.count(data::metGoal)} 天")
+                                ReadingMetrics(buildList {
+                                    add("阅读天数" to "${data.daily.size} 天")
+                                    add("最长连续" to "${data.longestStreak()} 天")
+                                    add("阅读日均" to compactTime(data.activeDayAverage))
+                                    add("阅读书目" to "${data.books.size} 本")
+                                    if(data.goalMinutes > 0) add("达标天数" to "${data.daily.values.count(data::metGoal)} 天")
+                                })
                                 FinishedBooksButton(completed, "全年读完", LocalContentColor.current)
                             }
                         }
@@ -70,8 +74,6 @@ import java.time.LocalDate
                             ReadingBookTimeRow(book.value, rank + 1, data.totalMillis)
                         }
                     }
-                    item { Text("仅汇总本机保留的记录。旧记录没有读完日期时，不计入读完本数。",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }

@@ -4,8 +4,6 @@ import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.SnackbarHostState
@@ -76,25 +74,44 @@ class ReadingStatisticsUiTest {
         compose.onNodeWithText("星空下的图书馆").assertIsDisplayed()
         compose.onNodeWithText("关闭").performClick()
         val list = compose.onNodeWithTag("reading-statistics-list")
-        list.performScrollToNode(hasText("日历"))
-        compose.onNodeWithText("日历").performScrollTo().performClick()
+        list.performScrollToNode(hasContentDescription("日历"))
+        compose.onNodeWithContentDescription("日历").performScrollTo().performClick()
         compose.onNodeWithText("按月").assertIsSelected()
         reveal("reading-trend-calendar")
-        list.performScrollToIndex(2)
+        list.performScrollToIndex(1)
         saveTestScreenshot("reading-calendar-month.png")
-        reveal("reading-day-open").performClick()
+        compose.onNodeWithTag("reading-day-open").assertDoesNotExist()
+        compose.onNodeWithContentDescription("${today.monthValue} 月 ${today.dayOfMonth} 日，40 分钟").performScrollTo().performClick()
         compose.onNodeWithTag("reading-day-details").assertIsDisplayed()
         compose.onNodeWithText("当天读完").assertExists()
         compose.onNodeWithText("阅读 15 分钟 · 听书 10 分钟").assertExists()
         saveTestScreenshot("reading-calendar-day.png")
-        compose.onNodeWithText("关闭").performClick()
+        compose.onNodeWithContentDescription("后一天").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("前一天").performClick()
+        compose.onNodeWithText("昨天", substring = true).assertExists()
+        compose.onNodeWithContentDescription("关闭明细").performClick()
         list.performScrollToNode(hasContentDescription("上个月"))
         compose.onNodeWithContentDescription("上个月").performScrollTo().performClick()
         list.performScrollToNode(hasText("回到今天"))
         compose.onNodeWithText("回到今天").performScrollTo().performClick()
-        compose.onNodeWithText("${today.monthValue} 月 ${today.dayOfMonth} 日 · 40 分钟").assertExists()
+        compose.onNodeWithContentDescription("${today.monthValue} 月 ${today.dayOfMonth} 日，40 分钟").assertExists()
         reveal("reading-habits")
         saveTestScreenshot("reading-habits.png")
+    }
+
+    @Test fun todayOpensDetailsDirectlyAndAnEmptyDayHasNoPhantomReadingTime() {
+        val current = LocalDate.now()
+        val stats = ReadingStatistics(days = mapOf(current.toString() to mapOf("a" to ReadingTimeEntry("旅人", 60_000))),
+            finished = mapOf(current.minusDays(2).toString() to mapOf("b" to "昨天之前的书")))
+        compose.setContent { NoveliaTheme("light") { ReadingStatisticsView(stats, false, null, {}, {}, {}) } }
+        compose.onNodeWithTag("reading-statistics-today").performClick()
+        compose.onNodeWithTag("reading-day-details").assertIsDisplayed()
+        saveTestScreenshot("reading-today-sheet.png")
+        compose.onNodeWithContentDescription("前一天").performClick()
+        compose.onNodeWithText("这一天没有阅读记录").assertIsDisplayed()
+        compose.onNodeWithContentDescription("前一天").performClick()
+        compose.onNodeWithText("昨天之前的书").assertIsDisplayed()
+        compose.onNodeWithContentDescription("前一天").assertIsNotEnabled()
     }
 
     @Test fun annualReportSwitchesYearsAndScopesLegacyBreakdown() {
@@ -152,9 +169,10 @@ class ReadingStatisticsUiTest {
         compose.onNodeWithTag("reading-statistics-today").assertContentDescriptionEquals("今日 · 1 分钟")
         compose.onNodeWithText("全部书籍").performClick()
         compose.onNodeWithTag("reading-statistics-today").assertContentDescriptionEquals("今日 · 3 分钟")
+        compose.onNodeWithContentDescription("统计设置").performClick()
         compose.onNodeWithText("记录阅读时长").performScrollTo().performClick()
         compose.runOnIdle { assertFalse(stats.enabled); assertEquals(180_000L, stats.totalMillis) }
-        compose.onNodeWithContentDescription("清空阅读统计").performClick()
+        compose.onNodeWithText("清空阅读统计").performScrollTo().performClick()
         compose.onNodeWithText("清空统计").performClick()
         compose.runOnIdle { assertTrue(stats.days.isEmpty()); assertEquals(2L, stats.revision) }
     }
@@ -192,18 +210,16 @@ class ReadingStatisticsUiTest {
         }
         compose.waitForIdle()
         compose.onNodeWithTag("reading-statistics-list").performScrollToNode(hasTestTag("reading-statistics-week"))
-        compose.onNodeWithText("柱状图").assertIsDisplayed().assertIsSelected()
+        compose.onNodeWithContentDescription("柱状图").assertIsDisplayed().assertIsSelected()
         compose.onNodeWithText("按月").assertIsDisplayed()
         for (label in listOf("柱状图", "折线图", "日历")) {
-            val layouts = mutableListOf<TextLayoutResult>()
-            compose.onNodeWithText(label, useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertEquals(label, 1, layouts.single().lineCount)
+            compose.onNodeWithContentDescription(label).assertHasClickAction().assertIsDisplayed()
         }
         saveTestScreenshot("reading-statistics-large-text.png")
         compose.runOnIdle { stats = ReadingStatistics(enabled = false); fontScale = 1f; screenWidth = 390.dp }
         compose.onNodeWithTag("reading-statistics-list").performScrollToNode(hasText("还没有阅读时长"))
         compose.onNodeWithText("还没有阅读时长").assertIsDisplayed()
+        compose.onNodeWithTag("reading-statistics-week").assertDoesNotExist()
         saveTestScreenshot("reading-statistics-empty.png")
     }
 
@@ -215,15 +231,17 @@ class ReadingStatisticsUiTest {
         compose.setContent { NoveliaTheme("light") { ReadingStatisticsView(stats, false, null, {}, {}, {}) } }
         val list = compose.onNodeWithTag("reading-statistics-list")
         fun choose(label: String) { list.performScrollToNode(hasText(label)); compose.onNodeWithText(label).performClick() }
-        choose("按月"); choose("折线图")
+        choose("按月"); compose.onNodeWithContentDescription("折线图").performScrollTo().performClick()
         compose.onNodeWithText("按月").assertIsSelected()
-        compose.onNodeWithText("折线图").assertIsSelected()
+        compose.onNodeWithContentDescription("折线图").assertIsSelected()
         list.performScrollToNode(hasTestTag("reading-trend-line"))
         list.performScrollToNode(hasContentDescription("上个月")); compose.onNodeWithContentDescription("上个月").performClick()
-        choose("日历")
+        compose.onNodeWithContentDescription("日历").performScrollTo().performClick()
         list.performScrollToNode(hasTestTag("reading-trend-calendar"))
         val lastDay = "${previousMonth.monthValue} 月 ${previousMonth.dayOfMonth} 日，1 小时 0 分钟"
         compose.onNodeWithContentDescription(lastDay).performScrollTo().performClick()
+        compose.onNodeWithTag("reading-day-details").assertIsDisplayed()
+        compose.onNodeWithContentDescription("关闭明细").performClick()
         list.performScrollToNode(hasText("展开其他 2 本书")); compose.onNodeWithText("作品 1").assertDoesNotExist()
         choose("展开其他 2 本书"); list.performScrollToNode(hasText("作品 1"))
         choose("收起其他书籍"); choose("饼图")
