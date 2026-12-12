@@ -137,6 +137,24 @@ class ReaderPanelSessionTest {
         } finally { compose.mainClock.autoAdvance = true }
     }
 
+    @Test fun handleTracksTheFingerBeforeReleaseAndRecoversOnCancellation() {
+        assumeTrue(ValueAnimator.areAnimatorsEnabled())
+        compose.setContent {
+            MaterialTheme { ResizableReaderSheet({}) { _, _ -> Text("拖动测试") } }
+        }
+        val handle = compose.onNodeWithTag("reader-sheet-drag-handle", useUnmergedTree = true)
+        fun height() = compose.onNodeWithTag("reader-resizable-panel").getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
+        val initial = height()
+        handle.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -56.dp.toPx()))
+        }
+        val duringDrag = height()
+        handle.performTouchInput { cancel() }
+        assertTrue("手指未松开时应已改变面板高度", duringDrag > initial + 10f && duringDrag < initial + 60f)
+        assertEquals(initial, height(), 1f)
+    }
+
     @Test fun preferencesHandleDragExpandsAndShortDownwardDragReturnsToHalfHeight() = verifyDragResizing(reduced = false)
 
     @Test fun reducedMotionPreferencesTitleDragKeepsTheSameTwoHeightStops() = verifyDragResizing(reduced = true)
