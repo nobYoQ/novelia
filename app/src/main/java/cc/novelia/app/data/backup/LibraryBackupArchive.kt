@@ -234,7 +234,8 @@ internal fun localDocumentIds(state: LibraryState): Set<String> = (
     state.books.map { it.book.ref.key } + state.positions.keys + state.readingHistory.keys + state.notes.map { it.key } +
         state.bookSettings.keys + state.epubTocIncludeUnlisted.keys + state.epubTocByReadingOrder.keys +
         ((state.personalGlossaries.keys + state.glossaryDrafts.keys + state.localGlossaries.keys) - "local/personal") +
-        state.downloadLinks.map { it.localBook.key } + state.readingStatistics.days.values.flatMap { it.keys }
+        state.downloadLinks.map { it.localBook.key } + state.readingStatistics.days.values.flatMap { it.keys } +
+        state.readingStatistics.finished.values.flatMap { it.keys }
 ).filter { it.startsWith("local/") }.map { it.removePrefix("local/") }.toSet()
 
 internal fun LibraryState.forBackup(): LibraryState = copy(pending = emptyList(), downloads = emptyList(), syncStatus = emptyMap(),
@@ -259,7 +260,8 @@ internal fun mergeLibraryBackup(current: LibraryState, incoming: LibraryState): 
         readingHistory = (current.readingHistory.keys + imported.readingHistory.keys).associateWith { key ->
             listOfNotNull(current.readingHistory[key], imported.readingHistory[key]).maxBy { it.lastReadAt } },
         historyMigrated = current.historyMigrated || imported.historyMigrated,
-        readingStatistics = base.readingStatistics.copy(days = current.readingStatistics.days, revision = current.readingStatistics.revision).mergeDays(imported.readingStatistics),
+        readingStatistics = current.readingStatistics.copy(enabled = base.readingStatistics.enabled,
+            goalMinutes = base.readingStatistics.goalMinutes).mergeDays(imported.readingStatistics),
         folderIds = imported.folderIds + current.folderIds,
         notes = current.notes + imported.notes.filter { note -> current.notes.none { it.id == note.id } },
         downloadLinks = (current.downloadLinks + imported.downloadLinks).distinct(),

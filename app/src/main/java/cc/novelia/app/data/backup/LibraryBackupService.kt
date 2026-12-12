@@ -258,7 +258,9 @@ internal fun remapBackupLibrary(source: LibraryState, localIds: Map<String, Stri
         },
         positions = source.positions.mapKeys { key(it.key) }, notes = source.notes.map { it.copy(key = key(it.key)) },
         readingHistory = source.readingHistory.mapKeys { key(it.key) }.mapValues { (_, entry) -> entry.copy(bookKey = key(entry.bookKey)) },
-        readingStatistics = source.readingStatistics.copy(days = source.readingStatistics.days.mapValues { (_, books) -> books.mapKeys { key(it.key) } }),
+        readingStatistics = source.readingStatistics.copy(
+            days = source.readingStatistics.days.mapValues { (_, books) -> books.mapKeys { key(it.key) } },
+            finished = source.readingStatistics.finished.mapValues { (_, books) -> books.mapKeys { key(it.key) } }),
         bookSettings = source.bookSettings.mapKeys { key(it.key) }, personalGlossaries = source.personalGlossaries.mapKeys { key(it.key) },
         glossaryDrafts = source.glossaryDrafts.mapKeys { key(it.key) },
         localGlossaries = source.localGlossaries.mapKeys { key(it.key) },

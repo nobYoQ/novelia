@@ -848,7 +848,7 @@ import kotlinx.serialization.encodeToString
             eligible = local.readingStatistics.enabled && !local.historyPaused && panelsClosed && !showTapTutorial && !leaving &&
                 !chapterLoad.loading && chapterLoad.error == null && positionState.initialAnchorRestored && !positionState.restoringAnchor &&
                 seekTarget == null && (!settings.staticPagination || eInk.ready) && c.nav.currentBackStackEntry == readerEntry,
-            automatic = autoReading || (speechPlayback?.bookKey == ref.key && speechPlayback?.playing == true))
+            automatic = autoReading, listening = speechPlayback?.bookKey == ref.key && speechPlayback?.playing == true)
         fun recordReadingInteraction() { recordReadingTimeInteraction(); recordReadingStatus(false) }
         fun leaveReader(destination: () -> Unit) {
             if(leaving) return

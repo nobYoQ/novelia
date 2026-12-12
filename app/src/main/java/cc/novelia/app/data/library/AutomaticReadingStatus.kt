@@ -33,8 +33,9 @@ private fun LibraryState.nextReadingControl(saved: SavedBook, automatic: Boolean
 
 fun LibraryState.withManualReadingStatus(keys: Set<String>, status: String): LibraryState {
     require(status in readingStatuses) { "不支持的阅读状态" }
+    val finished = if(status == "读完") books.filter { it.book.ref.key in keys && it.status != "读完" }.map { it.book } else emptyList()
     return copy(books = books.map { if(it.book.ref.key in keys) it.copy(status = status,
-        readingStatusControl = nextReadingControl(it, false)) else it })
+        readingStatusControl = nextReadingControl(it, false)) else it }).recordFinished(finished)
 }
 
 fun LibraryState.withAutomaticReadingStatus(keys: Set<String>): LibraryState = copy(books = books.map { saved ->
@@ -79,12 +80,13 @@ fun LibraryState.withReadingActivity(ref: BookRef, token: ReadingStatusToken, po
         readingStatusControl = control.copy(knownChapterCount = total,
             completedChapterCount = if(completed) total else control.completedChapterCount)) else saved
     // 父项在子卷开读时跟进。书库随后按本机挂载的分卷汇总完成状态。
-    return copy(books = books.map { book -> when {
+    val updated = copy(books = books.map { book -> when {
         book.book.ref == ref -> next
         book.book.ref.key == token.parentKey && saved.parentWenkuKey == token.parentKey &&
             book.readingStatusControl?.revision == token.parentRevision && book.readingStatusControl?.automatic == true && book.status == "想读" -> book.copy(status = "在读")
         else -> book
     } })
+    return if(next.status == "读完" && saved.status != "读完") updated.recordFinished(listOf(next.book)) else updated
 }
 
 /** 文库作品和本地总集均按本机挂载范围汇总。 */
