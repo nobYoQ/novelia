@@ -47,7 +47,7 @@ import cc.novelia.app.data.community.ForumCategory
     val focusManager = LocalFocusManager.current
     Column {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+            Text(title, Modifier.weight(1f).testTag("forum-feed-title"), style = MaterialTheme.typography.titleSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             actions()
             AppIconButton(onClick = { if(expanded) focusManager.clearFocus(); onExpanded(!expanded) },

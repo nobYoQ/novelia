@@ -107,7 +107,8 @@ import cc.novelia.app.ui.theme.appReducedMotion
     val tagId = tagIds[category]
     fun setTag(value: Long?) { tagIds = if(value == null) tagIds - category else tagIds + (category to value) }
     val availableTags = available.firstOrNull { it.slug == category }?.tags.orEmpty()
-    val selectedTagId = tagId?.takeIf { id -> availableTags.any { it.id == id } }
+    val selectedTag = availableTags.firstOrNull { it.id == tagId }
+    val selectedTagId = selectedTag?.id
     LaunchedEffect(availableTags) {
         if(tagId != null && availableTags.none { it.id == tagId }) { setTag(null); setPage(0) }
     }
@@ -124,12 +125,13 @@ import cc.novelia.app.ui.theme.appReducedMotion
         ForumCategoryPager(available, category, { next ->
             category = next; showFeed(0)
         }, Modifier.weight(1f), controls = {
-            ForumFeedControls(when(source) { 1 -> "云端收藏"; 2 -> "我的帖子"; else -> "全部帖子" },
+            ForumFeedControls(when(source) { 1 -> "云端收藏"; 2 -> "我的帖子"; else -> selectedTag?.name ?: "全部帖子" },
                 search, searchExpanded,
                 if(source == 0) "搜索论坛帖子" else "在本页文章中查找",
                 onExpanded = { searchExpanded = it }, onSearch = { search = it; pageNumbers = emptyMap() }) {
-                if(source == 0 && availableTags.isNotEmpty()) ForumTagFilterToggle(tagsExpanded,
-                    availableTags.firstOrNull { it.id == selectedTagId }?.name) { tagsExpanded = !tagsExpanded }
+                if(source == 0 && availableTags.isNotEmpty()) ForumTagFilterToggle(tagsExpanded, selectedTag?.name) {
+                    tagsExpanded = !tagsExpanded
+                }
                 if(source == 0) ForumSortPicker(sort) { sort = it; pageNumbers = emptyMap() }
                 else AppTextButton(onClick = { showFeed(0) }) { Text("返回全部帖子") }
                 AppIconButton(onClick = { optionsOpen = true }, modifier = Modifier.testTag("forum-options-toggle")) {
