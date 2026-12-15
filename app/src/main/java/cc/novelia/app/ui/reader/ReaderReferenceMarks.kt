@@ -55,27 +55,16 @@ internal val LocalReferenceActions = compositionLocalOf<ReferenceActions?> { nul
     val ids = remember(sections) {
         sections.flatMap { it.chapter.epubParts.map { part -> part.id }.ifEmpty { listOf(it.id) } }.distinct()
     }
-    // 版本、词表或挂载顺序变化时立即撤掉旧标记，避免重读时短暂出现后面的身份。
+    // 各章共用词条名称和别名。词条、词表或挂载顺序变化时重建一次索引。
     return key(ref, ids, toc, state.readerReferences, state.localGlossaries, state.glossaryDrafts, state.personalGlossaries,
         owner, parent, if(parent == null) null else state.books) {
         produceState<Map<String, InlineReferenceIndex>>(emptyMap()) {
             value = withContext(Dispatchers.Default) {
-                val scoped = personal.any { it.sinceChapter != null || it.revisions.isNotEmpty() }
-                val result = mutableMapOf<String, InlineReferenceIndex>()
-                var common: InlineReferenceIndex? = null
-                for(id in ids) {
-                    ensureActive()
-                    if(!scoped && id != ids.first()) {
-                        common?.let { result[id] = it }
-                        continue
-                    }
-                    val catalog = c.referenceCatalog(state, ref, toc, id)
-                    if(catalog.entries.isEmpty()) continue
-                    val index = InlineReferenceIndex(catalog.entries)
-                    result[id] = index
-                    if(!scoped) common = index
-                }
-                result
+                val id = ids.firstOrNull() ?: return@withContext emptyMap()
+                val catalog = c.referenceCatalog(state, ref, toc, id)
+                if(catalog.entries.isEmpty()) return@withContext emptyMap()
+                val index = InlineReferenceIndex(catalog.entries)
+                ids.associateWith { index }
             }
         }.value
     }

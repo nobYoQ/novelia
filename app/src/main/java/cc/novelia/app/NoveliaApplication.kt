@@ -85,6 +85,9 @@ class NoveliaApplication : Application(), ImageLoaderFactory {
     val keywords by lazy { KeywordStore(this) { store.state.value.keywordLimit } }
     val stickerPacks by lazy { cc.novelia.app.data.stickers.StickerPackStore(File(filesDir, "sticker-packs")) }
     val webDavConfig by lazy { WebDavConfigStore(this) }
+    internal val referenceAiStore by lazy {
+        cc.novelia.app.data.referenceai.ReferenceAiStore(getSharedPreferences("reference-ai", MODE_PRIVATE))
+    }
     val webDav by lazy { WebDavSyncManager(this) }
     @Volatile private var webDavForeground = false
     private var webDavPoll: Job? = null

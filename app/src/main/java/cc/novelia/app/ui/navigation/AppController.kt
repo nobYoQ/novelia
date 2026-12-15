@@ -8,6 +8,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
@@ -56,6 +57,7 @@ import cc.novelia.app.ui.feedback.StickerSnackbarVisuals
 import cc.novelia.app.ui.reader.READER_EPUB_FRAGMENT
 import cc.novelia.app.ui.reader.ReaderTocState
 import cc.novelia.app.ui.reader.ReaderTocSnapshot
+import cc.novelia.app.ui.reader.ReferenceAiSession
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -85,6 +87,9 @@ class AppController(val app: NoveliaApplication, val nav: NavHostController, val
     var pendingFavoriteCloud by mutableStateOf(false)
     private var celebration: Job? = null
     internal val uiResults get() = app.uiResults
+    // 跨阅读面板和章节保留，一本书同时只允许一个整理任务，不持久化正文或草稿。
+    internal val referenceAiTasks = mutableStateMapOf<String, ReferenceAiSession>()
+    internal fun referenceAiTask(ref: BookRef) = referenceAiTasks[ref.key]?.takeIf { it.belongsToCurrentSession() }
     internal val forumPages get() = uiResults.forumPages
     internal fun detailKey(path: String) = cc.novelia.app.data.cache.DetailUiKey(path, session.capture(), store.cacheGeneration.value, session.profile.value?.role)
     internal fun categoriesKey(): Any {

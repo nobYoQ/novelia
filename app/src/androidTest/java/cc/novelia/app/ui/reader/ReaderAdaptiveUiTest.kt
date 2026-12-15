@@ -37,6 +37,15 @@ import cc.novelia.app.data.model.LocalDocument
 import cc.novelia.app.data.model.LocalReadingContent
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.data.model.toReaderChapter
+import cc.novelia.app.data.model.TocItem
+import cc.novelia.app.data.referenceai.ReferenceAiClient
+import cc.novelia.app.data.referenceai.ReferenceAiConfig
+import cc.novelia.app.data.referenceai.ReferenceAiStore
+import cc.novelia.app.reader.BookSearchBoundary
+import cc.novelia.app.reader.ReadingParagraph
+import cc.novelia.app.reader.ReferenceTimeline
+import cc.novelia.app.reader.ReferenceWindow
+import cc.novelia.app.reader.TextPart
 import cc.novelia.app.reader.ReadAloudService
 import cc.novelia.app.reader.SpeechPlayback
 import cc.novelia.app.reader.speechSegments
@@ -47,6 +56,13 @@ import cc.novelia.app.ui.reader.ReaderScreen
 import cc.novelia.app.ui.theme.AppInteractionMode
 import cc.novelia.app.ui.theme.NoveliaTheme
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -961,6 +977,87 @@ class ReaderAdaptiveUiTest {
         assertEquals(position?.index, app.store.state.value.positions[ref.key]?.index)
     }
 
+    @Test fun swipingDownKeepsAiRunningAndRestoresTheSameReviewFromBothEntrances() {
+        lateinit var controller: AppController
+        withReader(390.dp, initialChapter = "second", reducedMotion = false, onController = { controller = it },
+            document = referenceBook().copy(id = "reference-ai-swipe-test"),
+            initialSettings = ReaderSettings(paginationMode = "scroll", prefetchChapters = 0, tapPageTurn = false,
+                showPageButtons = false)) { app, ref, _ ->
+            val gate = CountDownLatch(1)
+            val calls = AtomicInteger()
+            val prefs = "reference-ai-swipe-test"
+            val store = ReferenceAiStore(app.getSharedPreferences(prefs, android.content.Context.MODE_PRIVATE))
+            val config = ReferenceAiConfig("https://example.org/v1", "test")
+            store.save(config, null)
+            val client = ReferenceAiClient(OkHttpClient.Builder().addInterceptor { chain ->
+                calls.incrementAndGet()
+                gate.await(60, TimeUnit.SECONDS)
+                val body = """{"choices":[{"message":{"content":"{\"people\":[{\"name\":\"露娜\",\"description\":\"学院的书记员。\",\"evidence\":[1]}]}"}}]}"""
+                Response.Builder().protocol(Protocol.HTTP_1_1).request(chain.request()).message("mock")
+                    .code(200).body(body.toResponseBody()).build()
+            }.build())
+            val toc = listOf(TocItem("初遇", chapterId = "first"), TocItem("送信", chapterId = "second"))
+            val at = ReferenceWindow("first", "初遇", listOf(ReadingParagraph(0, listOf(TextPart("露娜是学院的书记员。", "日文")))),
+                BookSearchBoundary("first", 1, 0))
+            val catalog = ReferenceCatalog(emptyList(), emptyList(), ReferenceTimeline(toc, "first", 1), toc, emptyList())
+            val task = ReferenceAiSession(controller, ref, at, ReaderSettings(), catalog, null, store, client)
+            fun waitFor(tag: String) = compose.waitUntil(15_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+            try {
+                compose.runOnIdle {
+                    task.config = config
+                    task.launch("准备") { task.prepare() }
+                    assertEquals(task, controller.referenceAiTask(ref))
+                    assertNull(controller.referenceAiTask(BookRef("local", "another-book")))
+                }
+                waitFor("reader-ai-task")
+                compose.onNodeWithTag("reader-ai-task").performClick()
+                waitFor("ai-send")
+                compose.onNodeWithTag("ai-send").performClick()
+                compose.waitUntil(10_000) { calls.get() == 1 }
+                waitFor("ai-progress")
+                compose.onNodeWithTag("reference-panel").performTouchInput {
+                    swipe(Offset(centerX, 10f), Offset(centerX, bottom - 6f), 250)
+                }
+                waitFor("reader-ai-task")
+                compose.onNodeWithTag("reader-ai-task").assertIsDisplayed()
+                compose.runOnIdle { assertTrue(task.job?.isActive == true) }
+                saveTestScreenshot("reference-ai-running.png")
+                gate.countDown()
+                compose.waitUntil(15_000) { compose.onAllNodesWithText("词条助手 · 待预览").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("reader-ai-task").performClick()
+                waitFor("ai-confirm-save")
+                compose.onNodeWithText("学院的书记员。").assertExists()
+                compose.onNodeWithText("全不选").performClick()
+                compose.onNodeWithTag("ai-minimize").performClick()
+                waitFor("reader-ai-task")
+                // 短章中央可能是“阅读下一章”按钮，点正文唤出工具栏。
+                compose.onNodeWithText("屋檐下堆着积雪。", substring = true).performTouchInput { click(center) }
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithContentDescription("角色与术语速查").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithContentDescription("角色与术语速查").performClick()
+                waitFor("reference-ai-task")
+                saveTestScreenshot("reference-ai-resume.png")
+                compose.onNodeWithTag("reference-ai-task").performClick()
+                compose.onNodeWithTag("ai-confirm-save").assertIsNotEnabled()
+                compose.onNodeWithTag("ai-end").performClick()
+                compose.onNodeWithText("取消").performClick()
+                compose.onNodeWithTag("ai-end").performClick()
+                compose.onNodeWithText("结束任务").performClick()
+                waitFor("reference-ai")
+                compose.runOnIdle {
+                    assertNull(controller.referenceAiTask(ref))
+                    assertNull(app.store.state.value.readerReferences[ref.key])
+                    assertEquals(1, calls.get())
+                }
+            } finally {
+                gate.countDown()
+                compose.runOnIdle { task.discard() }
+                app.deleteSharedPreferences(prefs)
+            }
+        }
+    }
+
     @Test fun referenceShortcutStaysInBottomToolbarAndOutOfChapterSearch() = withReader(320.dp, appTheme = "dark",
         initialChapter = "second", document = markedBook(),
         initialSettings = ReaderSettings(prefetchChapters = 0, toolbarTransparency = 0f)) { _, _, resize ->
@@ -1105,7 +1202,7 @@ class ReaderAdaptiveUiTest {
         saveTestScreenshot("reference-category-all.png")
     }
 
-    @Test fun referenceDraftCanBeEditedSavedAndRolledBackForThisChapter() = referenceReader { app, ref ->
+    @Test fun referenceDraftCanBeEditedAndSavedAcrossTheBook() = referenceReader { app, ref ->
         val person = ReaderReference(name = "露娜", original = "Luna", aliases = listOf("小露"), description = "旅人")
         app.store.update { it.updateReference(ref, null, person) }
         pressReferenceWord()
@@ -1117,17 +1214,13 @@ class ReaderAdaptiveUiTest {
         compose.onNodeWithText("换一句").performClick()
         compose.onNodeWithTag("reference-description").assertTextContains("小露把一封蓝色的信交给了旅人。")
         compose.onNodeWithTag("reference-description").performTextReplacement("书记员")
-        compose.onNodeWithText("从本章起").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("从本章起").assertDoesNotExist()
         compose.onNodeWithTag("reference-save").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("书记员").fetchSemanticsNodes().isNotEmpty() }
         val saved = app.store.state.value.readerReferences.getValue(ref.key).single()
-        assertEquals("旅人", saved.description)
-        assertEquals("书记员", saved.revisions.getValue("third").description)
-        compose.onNodeWithContentDescription("编辑词条").performClick()
-        compose.onNodeWithText("撤回本章更新").performScrollTo().performClick()
-        compose.onNodeWithText("撤回").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("旅人").fetchSemanticsNodes().isNotEmpty() }
-        assertTrue(app.store.state.value.readerReferences.getValue(ref.key).single().revisions.isEmpty())
+        assertEquals("书记员", saved.description)
+        assertNull(saved.sinceChapter)
+        assertTrue(saved.revisions.isEmpty())
     }
 
     @Test fun referenceRelationLinksBothProfilesAndKeepsTheCurrentChapter() = referenceReader { app, ref ->
@@ -1177,21 +1270,23 @@ class ReaderAdaptiveUiTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("本卷的新身份").fetchSemanticsNodes().isNotEmpty() }
         val data = app.store.state.value.readerReferences
         assertEquals("与旅人同行的少女", data.getValue(previous.key).single().description)
-        assertEquals("third", data.getValue(ref.key).single().sinceChapter)
+        assertNull(data.getValue(ref.key).single().sinceChapter)
     }
 
-    @Test fun referenceLookupCannotExposeLaterIdentityOrQuotes() = referenceReader { app, ref ->
-        val later = ReaderReference(name = "隐藏的身份", aliases = listOf("新别名"), description = "不可见")
+    @Test fun referenceLookupUsesLatestIdentityButLimitsQuotesAndHistoryToReadText() = referenceReader { app, ref ->
+        val later = ReaderReference(name = "新身份", original = "Luna", aliases = listOf("新别名"), description = "新简介")
         val row = ReaderReference(name = "露娜", original = "Luna", description = "书记员", revisions = mapOf("future" to later.profile()),
             quotes = listOf(ReferenceQuote("future", "未来", 0, "未读章节摘录"), ReferenceQuote("third", "重逢", 4, "本章后文摘录")))
         app.store.update { it.updateReference(ref, null, row) }
         pressReferenceWord()
-        compose.onNodeWithTag("reference-title").assertTextEquals("露娜")
+        compose.onNodeWithTag("reference-title").assertTextEquals("新身份")
+        compose.onNodeWithText("新简介").assertExists()
         compose.onNodeWithText("我的摘录").assertDoesNotExist()
+        compose.onNodeWithText("未来秘密", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("词条列表").performClick()
         compose.onNodeWithTag("reference-search").performTextInput("新别名")
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("没有匹配的词条").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("隐藏的身份").assertDoesNotExist()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("新身份").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("新身份").assertIsDisplayed()
         compose.onNodeWithText("露娜").assertDoesNotExist()
     }
 

@@ -81,7 +81,8 @@ internal fun LibraryState.validateReferences() {
     }
 }
 
-internal fun LibraryState.updateReference(book: BookRef, previous: ReaderReference?, next: ReaderReference?): LibraryState {
+internal fun LibraryState.updateReference(book: BookRef, previous: ReaderReference?, next: ReaderReference?,
+    displayed: (ReaderReference) -> ReaderReference = { it }): LibraryState {
     val rows = readerReferences[book.key].orEmpty().toMutableList()
     val prior = previous?.takeIf { it.id.isNotBlank() }
     val index = if(prior == null) 0 else rows.indexOf(prior)
@@ -90,7 +91,9 @@ internal fun LibraryState.updateReference(book: BookRef, previous: ReaderReferen
     if(next != null) {
         val item = next.copy(id = prior?.id ?: UUID.randomUUID().toString())
         item.validate(rows.mapTo(hashSetOf()) { it.id })
-        require(rows.none { it.name.equals(item.name, true) && it.original.equals(item.original, true) }) { "已保存同名词条，请直接编辑" }
+        val value = displayed(item)
+        fun sameName(other: ReaderReference) = other.name.equals(value.name, true) && other.original.equals(value.original, true)
+        require(prior != null && sameName(displayed(prior)) || rows.none { sameName(displayed(it)) }) { "已保存同名词条，请直接编辑" }
         rows.add(index, item)
     } else if(prior != null) {
         rows.replaceAll { it.remapRelations { target -> target.takeUnless { id -> id == prior.id } } }

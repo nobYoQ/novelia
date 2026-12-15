@@ -20,10 +20,7 @@ import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.theme.appRoundedCornerShape
 
 @Composable internal fun ReferenceEditor(request: ReferenceEdit, catalog: ReferenceCatalog, busy: Boolean,
-    failure: String?, dismiss: () -> Unit, changed: () -> Unit, onUndo: () -> Unit, save: (ReaderReference, Boolean) -> Unit) {
-    val chapter = catalog.timeline.chapter
-    val isRevision = request.previous?.revisions?.containsKey(chapter) == true
-    var fromHere by remember(request) { mutableStateOf(true) }
+    failure: String?, dismiss: () -> Unit, changed: () -> Unit, save: (ReaderReference) -> Unit) {
     var suggestion by remember(request) { mutableIntStateOf(0) }
     val proposals = request.suggestions
     var picking by remember(request) { mutableStateOf(false) }
@@ -78,14 +75,6 @@ import cc.novelia.app.ui.theme.appRoundedCornerShape
                     label = { Text("别名，用顿号分隔") }, maxLines = 3)
                 if(proposals.isEmpty()) AppTextField(draft.description, { update(draft.copy(description = it)) }, Modifier.fillMaxWidth().testTag("reference-description"),
                     label = { Text("简介（选填）") }, minLines = 2, maxLines = 5, isError = draft.description.length > 2000)
-                if(isRevision) {
-                    AppTextButton(onUndo, enabled = !busy) { Text("撤回本章更新") }
-                } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = fromHere, onClick = { fromHere = true }, label = { Text("从本章起") })
-                    val global = request.previous == null || request.previous.sinceChapter == chapter
-                    FilterChip(selected = !fromHere, onClick = { fromHere = false },
-                        label = { Text(if(global) "全书可见" else "修改原版本") })
-                }
                 draft.relations.forEach { link ->
                     val other = targets[link.targetId] ?: return@forEach
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -114,7 +103,7 @@ import cc.novelia.app.ui.theme.appRoundedCornerShape
         }, confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
                 if(failure != null) Text(failure, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                AppTextButton({ save(value, fromHere) }, Modifier.testTag("reference-save"), enabled = !busy && name.isNotEmpty()) { Text("保存词条") }
+                AppTextButton({ save(value) }, Modifier.testTag("reference-save"), enabled = !busy && name.isNotEmpty()) { Text("保存词条") }
             }
         }, dismissButton = { AppTextButton(dismiss, enabled = !busy) { Text("取消") } })
     if(picking) ReferenceRelationPicker(name, targets.values.toList(), draft.relations, { picking = false }) { link ->

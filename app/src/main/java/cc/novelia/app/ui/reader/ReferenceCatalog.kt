@@ -30,7 +30,7 @@ internal suspend fun AppController.referenceCatalog(state: LibraryState, ref: Bo
         }
         val timeline = ReferenceTimeline(directory, chapterId, paragraph, selection)
         val stored = state.readerReferences[ref.key].orEmpty()
-        val personal = stored.mapNotNull(timeline::project)
+        val personal = stored.map(timeline::project)
         val volumes = state.previousReferenceVolumes(ref)
         val local = state.referenceDirectory(ref, personal)
         val inherited = state.inheritedReferences(volumes, local) { earlier ->

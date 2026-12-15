@@ -28,12 +28,13 @@ class InlineReferenceIndexTest {
         assertEquals(listOf(0, 3), index.matches(p, false).map { it.start })
     }
 
-    @Test fun noPartialEnglishNamesNoPunctuationAndNoFutureAliases() {
+    @Test fun latestAliasesMatchAcrossTheBookButPartialEnglishNamesAndPunctuationDoNot() {
         val archived = luna.copy(revisions = mapOf("2" to luna.copy(aliases = listOf("后来的名字")).profile()))
         val visible = ReferenceTimeline(listOf(TocItem("开头", chapterId = "1"), TocItem("结尾", chapterId = "2")), "1", 0)
-        val names = InlineReferenceIndex(listOf(visible.project(archived)!!, ReaderReference(name = "。")))
+        val names = InlineReferenceIndex(listOf(visible.project(archived), ReaderReference(name = "。")))
         val p = ReadingParagraph(0, listOf(part("后来的名字。ALuna Luna_ LuNa22。")))
-        assertTrue(names.matches(p, true).isEmpty())
+        val hit = names.matches(p, true).single()
+        assertEquals("后来的名字", p.parts[hit.part].text.substring(hit.start, hit.end))
         assertEquals(1, names.matches(ReadingParagraph(1, listOf(part("看见LUNA了"))), true).size)
     }
 }

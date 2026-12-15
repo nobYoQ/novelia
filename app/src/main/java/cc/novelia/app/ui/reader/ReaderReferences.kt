@@ -27,7 +27,7 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
     val suggestions: List<ReferenceSuggestion> = emptyList())
 
 @Composable internal fun ReaderReferenceSheet(c: AppController, ref: BookRef, at: ReferenceWindow,
-    settings: ReaderSettings, toc: List<TocItem>, dismiss: () -> Unit) {
+    settings: ReaderSettings, toc: List<TocItem>, resumeAi: Boolean = false, dismiss: () -> Unit) {
     val state by c.store.state.collectAsStateWithLifecycle()
     val result by produceState<ReferenceCatalog?>(null, ref, at, toc, state.books, state.readerReferences, state.localGlossaries,
         state.glossaryDrafts, state.personalGlossaries, state.downloadLinks) {
@@ -38,13 +38,13 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
         Column(Modifier.fillMaxWidth().fillMaxHeight(if(appReducedMotion()) 1f else .8f).testTag("reference-panel")) {
             val catalog = result
             if(catalog == null) AppLinearProgressIndicator(Modifier.fillMaxWidth())
-            else ReferenceContent(c, ref, at, settings, catalog, dismiss)
+            else ReferenceContent(c, ref, at, settings, catalog, resumeAi, dismiss)
         }
     }
 }
 
 @Composable private fun ColumnScope.ReferenceContent(c: AppController, ref: BookRef, at: ReferenceWindow, settings: ReaderSettings,
-    catalog: ReferenceCatalog, dismiss: () -> Unit) {
+    catalog: ReferenceCatalog, resumeAi: Boolean, dismiss: () -> Unit) {
     val entries = catalog.entries
     val timeline = catalog.timeline
     val trail = remember(at) { mutableStateListOf<String>() }
@@ -63,7 +63,8 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
     var attaching by remember(at) { mutableStateOf(direct == null && quote != null && at.query.isBlank()) }
     var asAlias by remember(at) { mutableStateOf(at.query.isNotBlank()) }
     var edit by remember(at) { mutableStateOf<ReferenceEdit?>(null) }
-    var undoVersion by remember { mutableStateOf(false) }
+    val task = c.referenceAiTask(ref)
+    var organizing by remember(at) { mutableStateOf(resumeAi && task != null) }
     var deleting by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -75,6 +76,19 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
     val filter = query.trim()
     val rows = rememberReferenceRows(entries, at, settings, if(attaching) ReferenceCategory.All else category, filter)
     val list = remember(rows.category, filter) { LazyListState() }
+    if(organizing) {
+        ReferenceAiPanel(c, ref, at, settings, catalog, item, dismiss = { organizing = false }, minimize = dismiss,
+            saved = {
+                organizing = false
+                focus = null
+                trail.clear()
+                category = ReferenceCategory.All
+                query = ""
+                list.requestScrollToItem(0)
+                c.message("已保存所选词条")
+            })
+        return
+    }
     fun save(previous: ReaderReference?, next: ReaderReference?) {
         if(busy) return
         busy = true
@@ -84,7 +98,7 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
                 require(c.store.recoveryIssue.value == null) { "请先恢复本地资料" }
                 var result: ReaderReference? = null
                 c.store.updateAndFlush { library ->
-                    val updated = library.updateReference(ref, previous, next)
+                    val updated = library.updateReference(ref, previous, next, timeline::latest)
                     if(next != null) {
                         val saved = updated.readerReferences.getValue(ref.key)
                         result = if(previous?.id.isNullOrBlank()) saved.first() else saved.first { it.id == previous?.id }
@@ -95,7 +109,6 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
                 attaching = false
                 focus = result?.let(timeline::project)
                 if(result == null) { query = ""; trail.clear() }
-                undoVersion = false
             } catch(e: CancellationException) { throw e }
             catch(e: Exception) { failure = e.friendlyMessage() }
             finally { busy = false }
@@ -136,11 +149,19 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
             looking -> "速查"
             else -> "角色与术语"
         }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if(!attaching && task == null) {
+            AppIconButton({ organizing = true }, Modifier.testTag("reference-ai"), enabled = !busy) {
+                Icon(Icons.Outlined.AutoAwesome, if(looking) "补全词条" else "词条助手")
+            }
+        }
         if(looking && !item.isNew) {
             AppIconButton({ openEditor(item, item) }) { Icon(Icons.Outlined.Edit, "编辑词条") }
             if(item.id.isNotEmpty()) AppIconButton({ deleting = true }) { Icon(Icons.Outlined.DeleteOutline, "删除速查资料") }
         } else if(!looking) AppIconButton(::newEntry) { Icon(Icons.Outlined.Add, if(attaching) "新建并摘录" else "新建词条") }
         if(!appReducedMotion()) AppIconButton(dismiss) { Icon(Icons.Outlined.Close, "关闭速查") }
+    }
+    if(task != null && !attaching && !busy) {
+        ReferenceAiTaskEntry(task, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) { organizing = true }
     }
     if(failure != null && edit == null) Text(failure.orEmpty(), Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error)
     if(looking) {
@@ -171,18 +192,12 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
     }
     edit?.let { request ->
         val previous = request.previous
-        ReferenceEditor(request, catalog, busy, failure, { edit = null; failure = null }, { failure = null },
-            onUndo = { undoVersion = true }) { draft, fromHere ->
-            save(previous, timeline.record(previous, draft, fromHere))
-        }
-        if(undoVersion && previous != null) ConfirmDialog("撤回本章更新？", "恢复上一版资料，保留摘录和其他章节的更新。",
-            { undoVersion = false }, "撤回") {
-            undoVersion = false
-            save(previous, previous.copy(revisions = previous.revisions - timeline.chapter))
+        ReferenceEditor(request, catalog, busy, failure, { edit = null; failure = null }, { failure = null }) { draft ->
+            save(previous, timeline.record(previous, draft))
         }
     }
     if(deleting && item != null) ConfirmDialog("删除速查资料？",
-        "删除「${item.name}」的全部章节资料、摘录和相关关系。本地术语表会保留。", { deleting = false }, "删除") {
+        "删除「${item.name}」的资料、摘录和相关关系。本地术语表会保留。", { deleting = false }, "删除") {
         deleting = false
         catalog.stored(item)?.let { save(it, null) }
     }

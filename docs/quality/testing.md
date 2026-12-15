@@ -52,6 +52,7 @@ Release 报告对应替换变体名。警告、失败和跳过分别记录。
 | 贴纸集映射、导入、草稿与保存 | `ui.feedback.StickerPacksTest`、`data.stickers.StickerPackStoreTest`、`data.stickers.StickerImageAssignmentTest`、`data.model.StickerPackSettingsTest`、`data.storage.LibraryStateCodecTest` |
 | 导入、下载、导出 | `files.FileImportRegressionTest`、`files.importing.DocumentImportBatchTest`、`files.importing.DocumentImportNameTest`、`files.downloads.DownloadFilesTest`、`files.exporting.PendingExportFilesTest` |
 | 阅读投影、分页、定位 | `reader.ReaderProjectionTest`、`reader.ReaderExactSearchTest`、`reader.StaticPaginationTest`、`ui.reader.ReaderChapterLoadTest` |
+| 角色速查与词条助手 | `reader.ReferenceSearchTest`、`reader.ReferenceTimelineTest`、`reader.ReferenceAiTest`、`data.referenceai.ReferenceAiClientTest`，设备测试见 `ui.reader.ReferenceAiUiTest` 和 `ReaderAdaptiveUiTest.swipingDownKeepsAiRunningAndRestoresTheSameReviewFromBothEntrances` |
 | EPUB 注音、强调、脚注与文字范围 | `files.EpubInlineTest`、`reader.InlinePreparationTest`、`data.storage.LocalEpubReadingTest` |
 | 位置、历史、更新 | `data.library.ReadingProgressUpdatesTest`、`AutomaticReadingStatusTest`、`data.webdav.ReadingStatusSyncTest`、`data.storage.LocalReadingProgressTest`、`data.updates.BookUpdateStateTest` |
 | 应用版本与下载 | `data.appupdate.AppReleaseTest`、`AppReleaseDownloadCoordinatorTest`、`AppUpdateSettingsTest`（均在 data.appupdate） |

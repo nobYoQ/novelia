@@ -3,8 +3,8 @@ package cc.novelia.app.reader
 import cc.novelia.app.data.library.mountedVolumes
 import cc.novelia.app.data.model.*
 
-/** 阅读器只把当前可见的版本传给列表、检索和编辑器。未知章节不猜测先后。 */
-internal class ReferenceTimeline(toc: List<TocItem>, val chapter: String, private val paragraph: Int,
+/** 词条资料全书共用，只有摘录按阅读位置截断。 */
+internal class ReferenceTimeline(toc: List<TocItem>, private val chapter: String, private val paragraph: Int,
     private val selection: ReferenceQuote? = null) {
     private val ranks = toc.mapNotNull { it.chapterId }.distinct().withIndex().associate { it.value to it.index }
     private val current = ranks[chapter]
@@ -18,30 +18,24 @@ internal class ReferenceTimeline(toc: List<TocItem>, val chapter: String, privat
         return end < paragraph
     }
 
-    private fun version(entry: ReaderReference): String? {
-        if(chapter in entry.revisions) return chapter
-        if(current == null) return null
-        return entry.revisions.keys.filter(::available).maxByOrNull { ranks.getValue(it) }
-    }
+    // 兼容旧版分章资料。按目录取最晚的一版，旧目录完全失效时使用最后保存的快照。
+    private fun latestVersion(entry: ReaderReference): String? =
+        entry.revisions.keys.filter { it in ranks }.maxByOrNull { ranks.getValue(it) } ?: entry.revisions.keys.lastOrNull()
 
-    fun project(entry: ReaderReference): ReaderReference? {
-        val version = version(entry)
-        if(version == null && entry.sinceChapter != null && !available(entry.sinceChapter)) return null
-        val value = if(version == null) entry else entry.withProfile(entry.revisions.getValue(version))
-        return value.copy(revisions = emptyMap(), sinceChapter = version ?: entry.sinceChapter, quotes = entry.quotes.filter(::visible))
-    }
+    fun latest(entry: ReaderReference): ReaderReference =
+        latestVersion(entry)?.let { entry.withProfile(entry.revisions.getValue(it)) } ?: entry
 
-    /** 合并用户在当前版本的修改，未解锁的摘录与其他章节的快照始终留在原记录中。 */
-    fun record(stored: ReaderReference?, draft: ReaderReference, fromHere: Boolean): ReaderReference {
-        val clean = draft.copy(inheritedFrom = null)
-        if(stored == null) return clean.copy(sinceChapter = chapter.takeIf { fromHere }, revisions = emptyMap())
-        val active = version(stored)
-        val target = if(fromHere && stored.sinceChapter != chapter) chapter else active
-        val updated = if(target != null && target != active && clean.profile() == project(stored)?.profile()) stored
-            else if(target == null) stored.withProfile(clean.profile())
-            else stored.copy(revisions = stored.revisions + (target to clean.profile()))
-        return updated.copy(sinceChapter = stored.sinceChapter?.takeUnless { !fromHere && it == chapter },
-            quotes = (draft.quotes + stored.quotes.filterNot(::visible)).distinct())
+    fun project(entry: ReaderReference): ReaderReference = latest(entry).copy(
+        revisions = emptyMap(), sinceChapter = null, quotes = entry.quotes.filter(::visible))
+
+    /** 旧档只修改实际显示的快照，保留其余历史。新词条不再写入章节限制。 */
+    fun record(stored: ReaderReference?, draft: ReaderReference): ReaderReference {
+        val clean = draft.copy(inheritedFrom = null, sinceChapter = null, revisions = emptyMap())
+        if(stored == null) return clean
+        val version = latestVersion(stored)
+        val updated = if(version == null) clean
+            else stored.copy(revisions = stored.revisions + (version to clean.profile()))
+        return updated.copy(quotes = (draft.quotes + stored.quotes.filterNot(::visible)).distinct())
     }
 }
 
@@ -68,7 +62,7 @@ internal fun LibraryState.inheritedReferences(volumes: List<ReferenceVolume>, cu
         val last = toc.lastOrNull { it.chapterId != null }?.chapterId ?: continue
         val timeline = ReferenceTimeline(toc, last, Int.MAX_VALUE)
         for(row in entries) {
-            val item = timeline.project(row) ?: continue
+            val item = timeline.project(row)
             if(item.name.lowercase() in known || item.original.isNotBlank() && item.original.lowercase() in known) continue
             add(item.copy(id = "", quotes = emptyList(), relations = emptyList(), sinceChapter = null, inheritedFrom = volume.title))
             known.addAll(item.names.map { it.lowercase() })
@@ -78,7 +72,7 @@ internal fun LibraryState.inheritedReferences(volumes: List<ReferenceVolume>, cu
 
 internal data class ReferenceConnection(val other: ReaderReference, val label: String, val incoming: Boolean)
 
-/** 只关联同书已解锁的私人词条，反向关系沿用原来的方向，避免猜测称谓。 */
+/** 只关联同书的私人词条，反向关系沿用原来的方向，避免猜测称谓。 */
 internal fun ReaderReference.connections(entries: List<ReaderReference>): List<ReferenceConnection> {
     if(id.isBlank()) return emptyList()
     val targets = entries.filter { it.id.isNotBlank() }.associateBy { it.id }

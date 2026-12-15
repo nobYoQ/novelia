@@ -15,35 +15,39 @@ class ReferenceTimelineTest {
     private val early = ReferenceTimeline(toc, "early", 0)
     private val late = ReferenceTimeline(toc, "late", 0)
 
-    @Test fun identityAndRelationshipsFollowTheChapterNotTheMostRecentEdit() {
+    @Test fun identityAndRelationshipsUseTheLatestLegacyProfileAcrossTheBook() {
         val revealed = stranger.copy(name = "露娜", aliases = listOf("小露"), description = "城主", relations = listOf(link))
-        val newest = late.record(stranger, revealed, true)
-        val both = middle.record(newest, stranger.copy(description = "信使"), true)
-        assertEquals("陌生人", early.project(both)!!.description)
-        assertEquals("信使", middle.project(both)!!.description)
-        assertFalse(middle.project(both)!!.matches("小露"))
-        assertTrue(middle.project(both)!!.relations.isEmpty())
-        val full = late.project(both)!!
-        assertEquals("城主", full.description)
-        assertTrue(full.matches("小露"))
+        val both = stranger.copy(sinceChapter = "early", revisions = linkedMapOf(
+            "late" to revealed.profile(), "middle" to stranger.copy(description = "信使").profile()))
+        val full = early.project(both)
+        assertEquals(revealed, full)
+        assertEquals(full, middle.project(both))
+        assertEquals(full, late.project(both))
         assertEquals(mentor, full.connections(listOf(mentor, full)).single().other)
         assertTrue(mentor.connections(listOf(mentor, full)).single().incoming)
         assertTrue(full.connections(listOf(full)).isEmpty())
-        assertTrue(full.revisions.isEmpty())
-        val updated = middle.record(both, middle.project(both)!!.copy(description = "送信人"), false)
-        assertEquals("送信人", middle.project(updated)!!.description)
-        assertEquals("城主", late.project(updated)!!.description)
+        val updated = middle.record(both, full.copy(description = "送信人"))
+        assertEquals("送信人", early.project(updated).description)
+        assertEquals("送信人", late.project(updated).description)
+        assertEquals(both.revisions["middle"], updated.revisions["middle"])
+        val state = LibraryState(readerReferences = mapOf(book.key to listOf(updated)))
+        assertThrows(IllegalArgumentException::class.java) {
+            state.updateReference(book, null, ReaderReference(name = "露娜"), early::latest)
+        }
     }
 
-    @Test fun scopedCreationAndUnresolvedChaptersDoNotExposeNewNames() {
-        val local = middle.record(null, stranger, true)
-        assertNull(early.project(local))
-        assertNotNull(middle.project(local))
-        assertNotNull(late.project(local))
-        assertNull(ReferenceTimeline(emptyList(), "late", 7).project(local))
-        assertNotNull(early.project(middle.record(local, local, false)))
-        assertNotNull(early.project(middle.record(null, stranger, false)))
-        assertTrue(middle.record(stranger, stranger, true).revisions.isEmpty())
+    @Test fun newEntriesAreGlobalAndOldEntriesRemainVisibleWithMissingChapters() {
+        val local = middle.record(null, stranger)
+        assertEquals(stranger, early.project(local))
+        assertNull(local.sinceChapter)
+        assertTrue(local.revisions.isEmpty())
+        val legacy = stranger.copy(sinceChapter = "removed")
+        assertEquals(stranger, early.project(legacy))
+        val unknown = ReferenceTimeline(emptyList(), "late", 7)
+        assertEquals(stranger, unknown.project(legacy))
+        val newer = stranger.copy(description = "新简介")
+        assertEquals(newer, unknown.project(legacy.copy(revisions = mapOf("lost" to newer.profile()))))
+        assertEquals(newer, early.record(legacy, newer))
     }
 
     @Test fun aHiddenQuoteSurvivesEditingAndAnExplicitlySelectedQuoteIsImmediatelyVisible() {
@@ -52,24 +56,24 @@ class ReferenceTimelineTest {
         val unknown = q.copy(chapterId = "unknown")
         val future = q.copy(chapterId = "late")
         val item = stranger.copy(quotes = listOf(earlier, q, unknown, future))
-        assertEquals(listOf(earlier), middle.project(item)!!.quotes)
-        assertEquals(listOf(earlier, q), ReferenceTimeline(toc, "middle", 3, q).project(item)!!.quotes)
-        val edited = middle.record(item, middle.project(item)!!.copy(quotes = emptyList()), true)
+        assertEquals(listOf(earlier), middle.project(item).quotes)
+        assertEquals(listOf(earlier, q), ReferenceTimeline(toc, "middle", 3, q).project(item).quotes)
+        val edited = middle.record(item, middle.project(item).copy(quotes = emptyList()))
         assertEquals(listOf(q, unknown, future), edited.quotes)
-        assertEquals(listOf(q), late.project(edited)!!.quotes)
+        assertEquals(listOf(q), late.project(edited).quotes)
     }
 
     @Test fun aCrossParagraphQuoteUnlocksOnlyAfterTheFinalParagraph() {
         val q = ReferenceQuote("middle", "相遇", 1, "第一段\n\n尾段", endParagraph = 5)
         val legacy = q.copy(endParagraph = null)
         val saved = stranger.copy(quotes = listOf(q))
-        assertTrue(middle.project(saved)!!.quotes.isEmpty())
-        assertTrue(ReferenceTimeline(toc, "middle", 5).project(saved)!!.quotes.isEmpty())
-        assertEquals(listOf(q), ReferenceTimeline(toc, "middle", 6).project(saved)!!.quotes)
+        assertTrue(middle.project(saved).quotes.isEmpty())
+        assertTrue(ReferenceTimeline(toc, "middle", 5).project(saved).quotes.isEmpty())
+        assertEquals(listOf(q), ReferenceTimeline(toc, "middle", 6).project(saved).quotes)
         val old = stranger.copy(quotes = listOf(legacy))
-        assertTrue(ReferenceTimeline(toc, "middle", 9).project(old)!!.quotes.isEmpty())
-        assertEquals(listOf(legacy), ReferenceTimeline(toc, "middle", 1, q).project(old)!!.quotes)
-        assertEquals(listOf(legacy), late.project(old)!!.quotes)
+        assertTrue(ReferenceTimeline(toc, "middle", 9).project(old).quotes.isEmpty())
+        assertEquals(listOf(legacy), ReferenceTimeline(toc, "middle", 1, q).project(old).quotes)
+        assertEquals(listOf(legacy), late.project(old).quotes)
         assertThrows(IllegalArgumentException::class.java) {
             LibraryState().updateReference(book, null, stranger.copy(quotes = listOf(q.copy(endParagraph = 0))))
         }
@@ -77,7 +81,7 @@ class ReferenceTimelineTest {
 
     @Test fun deletingARelatedEntryRemovesBothHistoricalAndCurrentLinks() {
         val row = stranger.copy(relations = listOf(link))
-        val latest = late.record(row, row.copy(name = "露娜"), true)
+        val latest = row.copy(revisions = mapOf("late" to row.copy(name = "露娜").profile()))
         val state = LibraryState(readerReferences = mapOf(book.key to listOf(latest, mentor)))
         val remaining = state.updateReference(book, mentor, null)
         remaining.validateReferences()
@@ -93,7 +97,7 @@ class ReferenceTimelineTest {
         val first = BookRef("local", "start")
         val books = listOf(SavedBook(BookCard(parent, "总集"), volumeOrder = listOf(first.key, book.key, last.key))) +
             listOf(last, book, first).map { SavedBook(BookCard(it, it.id), parentWenkuKey = parent.key) }
-        val old = late.record(stranger, stranger.copy(name = "露娜", relations = listOf(link)), true)
+        val old = stranger.copy(revisions = mapOf("late" to stranger.copy(name = "露娜", relations = listOf(link)).profile()))
             .copy(quotes = listOf(ReferenceQuote("early", "初遇", 1, "初次登场")))
         val state = LibraryState(books = books, readerReferences = mapOf(first.key to listOf(old, mentor), last.key to listOf(stranger)))
         assertTrue(state.previousReferenceVolumes(first).isEmpty())
@@ -103,7 +107,7 @@ class ReferenceTimelineTest {
         assertEquals("露娜", inherited.name)
         assertEquals("start", inherited.inheritedFrom)
         assertTrue(inherited.id.isEmpty() && inherited.quotes.isEmpty() && inherited.relations.isEmpty())
-        assertNull(middle.record(null, inherited, true).inheritedFrom)
+        assertNull(middle.record(null, inherited).inheritedFrom)
         assertTrue(state.inheritedReferences(earlier, emptyList()) { emptyList() }.isEmpty())
     }
 

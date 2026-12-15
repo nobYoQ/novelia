@@ -527,6 +527,7 @@ import kotlinx.serialization.encodeToString
             mutableStateOf<ReferencePeek?>(null)
         }
         var references by remember(selectionDocument, tocState, bookCacheGeneration) { mutableStateOf<ReferenceWindow?>(null) }
+        var resumeReferenceAi by remember(selectionDocument, tocState, bookCacheGeneration) { mutableStateOf(false) }
         var bookNotesOpen by rememberSaveable { mutableStateOf(false) }
         // 连续阅读换章会重建选区状态，手势、浮层和返回键必须使用当前章的关闭回调。
         val finishSelection: () -> Unit = remember(selectionDocument) {
@@ -1577,6 +1578,16 @@ import kotlinx.serialization.encodeToString
                     }
                 }
             }
+            if(panelsClosed && !leaving && !chapterLoad.loading && chapterLoad.error == null && !browsing && !sideSearch) {
+                c.referenceAiTask(ref)?.let { task ->
+                    ReferenceAiTaskEntry(task, Modifier.align(Alignment.BottomEnd).windowInsetsPadding(readingInsets)
+                        .padding(bottom = with(density) { (bottomOverlayHeight - readingInsets.getBottom(density)).coerceAtLeast(0).toDp() })
+                        .padding(12.dp).widthIn(max = 280.dp), compact = true) {
+                        openReferences()
+                        resumeReferenceAi = true
+                    }
+                }
+            }
             if(autoReading) Surface(Modifier.align(Alignment.TopEnd).windowInsetsPadding(bodyInsets).padding(12.dp)
                 .testTag("reader-auto-reading").clickable { autoReading = false },
                 color = toolbarBackground.copy(alpha = 1f), contentColor = foreground, shape = MaterialTheme.shapes.small) {
@@ -1730,7 +1741,10 @@ import kotlinx.serialization.encodeToString
                 }, onEdit = { note = it }, onDelete = { bookNotesOpen = false; deleteNote(it) }, onDismiss = { bookNotesOpen = false })
         }
         references?.let { at ->
-            ReaderReferenceSheet(c, ref, at, settings, tocState.toc.orEmpty()) { references = null }
+            ReaderReferenceSheet(c, ref, at, settings, tocState.toc.orEmpty(), resumeReferenceAi) {
+                references = null
+                resumeReferenceAi = false
+            }
         }
         panelParagraph?.let { paragraph ->
             val panelNotes = remember(versions, notesBySource, paragraph) {
