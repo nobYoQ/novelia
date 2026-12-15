@@ -85,6 +85,8 @@ class ReaderToolbarOverlayTest {
     @Test fun eInkScrollingKeepsToolbarHiddenAcrossChapters() = verifyChapterNavigation(ReaderSettings().withEInkMode(true).withPaginationMode("scroll"))
 
     @Test fun speechIsInTopToolbarAndPreferencesAreInBottomToolbar() = withReader(ReaderSettings()) { _, _ ->
+        compose.onNodeWithText("收起工具栏", substring = true).assertDoesNotExist()
+        cc.novelia.app.ui.saveTestScreenshot("reader-toolbar-compact.png")
         compose.onNode(hasContentDescription("朗读本章") and hasAnyAncestor(hasTestTag("reader-top-toolbar")))
             .assertIsDisplayed().performClick()
         compose.onNodeWithText("系统朗读").assertIsDisplayed()

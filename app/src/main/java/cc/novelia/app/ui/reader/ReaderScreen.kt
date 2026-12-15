@@ -1518,7 +1518,7 @@ import kotlinx.serialization.encodeToString
                     previousChapterEnabled = chapter.prevId != null && !leaving && !chapterLoad.loading,
                     nextChapterEnabled = (chapter.nextId != null || nextVolume != null) && !leaving && !chapterLoad.loading,
                     nextIsVolume = chapter.nextId == null && nextVolume != null,
-                    reading = barState, wide = wideDirectory, cached = cached, seekOrigin = seekOrigin?.seekFraction,
+                    reading = barState, wide = wideDirectory, seekOrigin = seekOrigin?.seekFraction,
                 ),
                 settings = settings, menu = menu && !search && !browsing && !sideSearch, reducedMotion = reducedMotion, toolbarBackground = toolbarBackground,
                 foreground = foreground, readingStatusBarHeight = readingStatusBarHeight, statusColumns = statusColumns, devices = devices, modifier = Modifier.align(Alignment.BottomCenter),

@@ -215,7 +215,6 @@ internal data class ReaderBottomToolbarState(
     val nextIsVolume: Boolean,
     val reading: ReaderBarState,
     val wide: Boolean,
-    val cached: Boolean,
     val seekOrigin: Float? = null,
 )
 
@@ -279,8 +278,6 @@ internal data class ReaderBottomToolbarState(
                             AppIconButton(onClick = onNextChapter, modifier = button, enabled = state.nextChapterEnabled) { Icon(Icons.Outlined.SkipNext, if(state.nextIsVolume) "下一分卷" else "下一章") }
                         }
                     }
-                    val toolbarHint = if(settings.tapPageTurn) "点击中间区域收起工具栏" else "点击正文收起工具栏"
-                    Text(if(settings.staticPagination) "${if(settings.eInkMode) "电子纸" else "分页阅读"} · $toolbarHint" else "${if(state.cached) "本地内容 · " else ""}$toolbarHint", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp), style = MaterialTheme.typography.labelSmall, color = foreground)
                 }
             }
         }
