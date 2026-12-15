@@ -100,6 +100,7 @@ internal val settingsIndex = listOf(
     SettingTarget("language", "显示语言", "双语对照中日文原文译文", tab = 0),
     SettingTarget("translation", "优先译文", "翻译sakuragpt有道", tab = 0),
     SettingTarget("parallel", "并列展示译文", "多种翻译", tab = 0),
+    SettingTarget("auto-refresh-translations", "自动刷新译文", "原站译文更新 自动更新译文 翻译更新", tab = 0),
     SettingTarget("traditional", "繁体显示", "简繁转换", tab = 0),
     SettingTarget("font-size", "字号", "字体大小文字大小", tab = 0),
     SettingTarget("font", "阅读字体", "字形导入", tab = 0),

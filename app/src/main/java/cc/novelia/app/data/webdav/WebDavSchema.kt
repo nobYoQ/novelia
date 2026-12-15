@@ -30,7 +30,7 @@ internal object WebDavSchema {
     // 字体与各语言的字体选择依赖本机字体库，两种同步模式均保留接收端的字体选择。
     val deviceReaderFields = setOf("keepScreenOn", "volumeKeys", "paged", "eInkMode", "monochrome", "scrollPageTurn",
         "horizontalPageTurn", "brightness", "paginationMode", "showPageButtons", "beforeEInk", "eInkPreferences", "prefetchChapters",
-        "prefetchWifiOnly", "speechNetworkContinuation", "showEInkScreenButtons", "hideStatusBar", "tapPageTurn", "tapZoneMap", "showWideToc", "orientation",
+        "prefetchWifiOnly", "autoRefreshTranslations", "speechNetworkContinuation", "showEInkScreenButtons", "hideStatusBar", "tapPageTurn", "tapZoneMap", "showWideToc", "orientation",
         "nightReading", "brightnessPreferences", "nightBrightness", "horizontalDualPage", "tapPageTurnFeedback",
         "horizontalRightToLeft", "rowRightToLeft", "dualPageMinWidthDp")
     val readerModeFields = (portableReaderFields + deviceReaderFields) - setOf("eInkMode", "beforeEInk", "eInkPreferences")

@@ -18,7 +18,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-internal class ScrollChapter(val id: String, val chapter: Chapter, val cached: Boolean) {
+internal class ScrollChapter(val id: String, chapter: Chapter, cached: Boolean) {
+    // 译文在后台准备好后再一起替换章节和段落，保留连续阅读窗口及当前排版锚点。
+    var source by mutableStateOf(chapter)
+    var chapter by mutableStateOf(chapter)
+    var fetchedAt by mutableStateOf(if(cached) null else System.currentTimeMillis())
+    var manualRefreshAt by mutableLongStateOf(0L)
     var paragraphs by mutableStateOf<List<ReadingParagraph>?>(null)
     // 标题独占一项，章末操作只放在整个列表的末端。
     val itemCount get() = 1 + paragraphs.orEmpty().size
@@ -107,12 +112,15 @@ private fun List<ScrollChapter>.indexOfScrollItem(key: String): Int? {
 }
 
 @Composable internal fun PrepareScrollChapter(section: ScrollChapter, settings: ReaderSettings) {
-    LaunchedEffect(section, settings.mode, settings.engines, settings.parallel, settings.traditional,
+    val source = section.source
+    LaunchedEffect(section, source, settings.mode, settings.engines, settings.parallel, settings.traditional,
         settings.textReplacements, settings.textReplacementsEnabled) {
-        section.paragraphs = withContext(Dispatchers.Default) {
+        val paragraphs = withContext(Dispatchers.Default) {
             val context = currentCoroutineContext()
-            prepareReadingParagraphs(section.chapter, settings) { context.ensureActive() }
+            prepareReadingParagraphs(source, settings) { context.ensureActive() }
         }
+        section.chapter = source
+        section.paragraphs = paragraphs
     }
 }
 

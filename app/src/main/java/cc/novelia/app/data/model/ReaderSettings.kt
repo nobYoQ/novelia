@@ -18,6 +18,7 @@ import java.util.Locale
     val mode: String? = null,
     val engines: List<String>? = null,
     val parallel: Boolean? = null,
+    val autoRefreshTranslations: Boolean? = null,
     val fontSize: Float? = null,
     val lineHeight: Float? = null,
     val weight: Boolean? = null,
@@ -90,6 +91,7 @@ import java.util.Locale
  */
 @Serializable data class ReaderSettings(
     val mode: String = "zh", val engines: List<String> = listOf("sakura", "gpt", "youdao"), val parallel: Boolean = false,
+    val autoRefreshTranslations: Boolean = true,
     val fontSize: Float = 19f, val lineHeight: Float = 1.8f, val weight: Boolean = false, val width: Float = 720f,
     val indent: Boolean = true, val theme: String = "system", val secondaryAlpha: Float = .65f, val underline: Boolean = false,
     val keepScreenOn: Boolean = false, val volumeKeys: Boolean = false, val paged: Boolean = false, val eInkMode: Boolean = false,
@@ -239,6 +241,7 @@ import java.util.Locale
         mode = mode,
         engines = engines,
         parallel = parallel,
+        autoRefreshTranslations = autoRefreshTranslations,
         fontSize = fontSize,
         lineHeight = lineHeight,
         weight = weight,
@@ -306,6 +309,7 @@ import java.util.Locale
         mode = state.mode ?: mode,
         engines = state.engines ?: engines,
         parallel = state.parallel ?: parallel,
+        autoRefreshTranslations = state.autoRefreshTranslations ?: autoRefreshTranslations,
         fontSize = state.fontSize ?: fontSize,
         typographyDp = state.typographyDp ?: typographyDp.takeIf { state.fontSize == null },
         lineHeight = state.lineHeight ?: lineHeight,

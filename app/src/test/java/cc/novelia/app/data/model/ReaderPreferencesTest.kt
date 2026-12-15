@@ -8,6 +8,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderPreferencesTest {
+    @Test fun translationRefreshDefaultsOnAndPreservesBookAndModeChoices() {
+        val defaults = appJson.decodeFromString<ReaderSettings>("{}")
+        assertTrue(defaults.autoRefreshTranslations)
+        val manual = defaults.copy(autoRefreshTranslations = false)
+        val book = manual.withEInkMode(true).copy(autoRefreshTranslations = true).withEInkMode(false)
+        val state = LibraryState(reader = defaults, bookSettings = mapOf("syosetu/example" to book))
+        val restored = appJson.decodeFromString<LibraryState>(appJson.encodeToString(state))
+        val custom = restored.bookSettings.getValue("syosetu/example")
+        assertTrue(restored.reader.autoRefreshTranslations)
+        assertFalse(custom.autoRefreshTranslations)
+        assertTrue(custom.withEInkMode(true).autoRefreshTranslations)
+        assertEquals("自动刷新译文", cc.novelia.app.reader.readerSettingsDifferences(manual, defaults).single().label)
+        val backup = SettingsBackup(reader = manual)
+        assertEquals(backup, appJson.decodeFromString<SettingsBackup>(appJson.encodeToString(backup)))
+    }
+
     @Test fun speechRatesKeepBothEndpointsAndTwoDecimalLabels() {
         assertEquals(.25f, ReaderSettings.resolveSpeechRate(.1f), 0f)
         assertEquals(4f, ReaderSettings.resolveSpeechRate(5f), 0f)

@@ -194,6 +194,12 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
                             PreferenceTarget("parallel") {
                                 TogglePreference("并列展示译文", "关闭时按优先顺序回退", value.parallel, defaultValue = defaults?.parallel) { onChange(value.copy(parallel = it)) }
                             }
+                            PreferenceTarget("auto-refresh-translations") {
+                                TogglePreference("自动刷新译文", "原站译文更新时，联网刷新当前章",
+                                    value.autoRefreshTranslations, defaultValue = defaults?.autoRefreshTranslations) {
+                                    onChange(value.copy(autoRefreshTranslations = it))
+                                }
+                            }
                             PreferenceTarget("traditional") {
                                 TogglePreference("繁体显示", "将简体译文转换为繁体", value.traditional, defaultValue = defaults?.traditional) { onChange(value.copy(traditional = it)) }
                             }

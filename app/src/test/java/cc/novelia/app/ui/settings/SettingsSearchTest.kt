@@ -11,6 +11,8 @@ class SettingsSearchTest {
             assertEquals(query, key, findSettings(query).first().key)
         }
         assertEquals("speed", findSettings("TTS 速度").single().key)
+        assertEquals("auto-refresh-translations", findSettings("原站译文更新").single().key)
+        assertEquals(0, findSettings("自动刷新译文", readerOnly = true).single().tab)
         assertTrue(findSettings("!").isEmpty())
     }
 

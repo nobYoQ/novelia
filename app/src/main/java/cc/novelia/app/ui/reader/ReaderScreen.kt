@@ -302,7 +302,6 @@ import kotlinx.serialization.encodeToString
         val section = window.current
         val chapterId = section.id
         val chapter = section.chapter
-        val cached = section.cached
         val loadedSections = if (continuous) window.chapters else listOf(section)
         for (loaded in loadedSections) key(loaded) { PrepareScrollChapter(loaded, settings) }
         val sections = loadedSections.filter { it.paragraphs != null }
@@ -348,9 +347,7 @@ import kotlinx.serialization.encodeToString
                 catch(_: Exception) { /* 预加载为可选操作，失败不得中断当前章节阅读。 */ }
             }
         }
-        var cachedWrittenAt by remember(ref, chapterId, chapter, version) { mutableLongStateOf(Long.MAX_VALUE) }
-        LaunchedEffect(ref, chapterId, chapter, version) { cachedWrittenAt = withContext(Dispatchers.IO) { chapterFreshness(c.store, ref, chapterId) } }
-        val translationUpdate = local.bookUpdates[ref.key]?.takeIf { update -> cached && !ref.isLocal && cachedWrittenAt < update.latestTranslationAt(settings.engines) }
+        val translationUpdatedAt = if(ref.isLocal) 0L else local.bookUpdates[ref.key]?.latestTranslationAt(settings.engines) ?: 0L
         key(ref, initialId, initial) {
         val chapterNotes = remember(local.notes, ref, coordinates) {
             local.notes.filter { it.key == ref.key && coordinates.contains(it.chapterId) }
@@ -842,6 +839,14 @@ import kotlinx.serialization.encodeToString
             positionState.initialAnchorRestored && !positionState.restoringAnchor && positionState.pendingScrollRestore == null &&
             positionState.previousLayoutGeneration === layoutGeneration && seekTarget == null &&
             (if(settings.staticPagination) eInk.ready && eInk.pages.isNotEmpty() else hasScrollItems) && c.nav.currentBackStackEntry == readerEntry
+        val translationPrompt = translationRefreshPrompt(section, translationUpdatedAt,
+            automatic = settings.autoRefreshTranslations && cacheGeneration == enteredCacheGeneration &&
+                bookCacheGeneration == enteredBookCacheGeneration,
+            ready = readingActivityEligible && lifecycleState.isAtLeast(Lifecycle.State.STARTED) &&
+                !scroll.isScrollInProgress && !whole.navigating && !bookSearch && !autoReading && bookSpeech?.playing != true,
+            freshness = { withContext(Dispatchers.IO) { chapterFreshness(c.store, ref, chapterId) } },
+            fetch = { c.chapter(ref, chapterId, forceNetwork = true).first },
+            onChanged = { if(whole.result != null || whole.busy) whole.invalidate() })
         val completeStatusCatalog = chapterProgress != null && !tocState.loading && tocState.error == null &&
             chapterProgress.second >= knownChapterCount
         // 读完判定使用整章末端的 spine 序号，精确续读位置仍指向屏顶所在的源文件。
@@ -948,6 +953,7 @@ import kotlinx.serialization.encodeToString
             }
         }
         fun refreshChapter() {
+            section.manualRefreshAt = translationUpdatedAt
             if(whole.result != null || whole.busy) whole.invalidate()
             pauseReadingAutomation()
             seekGeneration++; seekJob?.cancel(); seekTarget = null
@@ -1495,7 +1501,7 @@ import kotlinx.serialization.encodeToString
                     topModifier, { topOverlayHeight = it }, ::openBookMatch, { openBookSearch(returning = true) },
                     returnPoint?.let { point -> { returnToReadingPlace(point) } }, ::closeMatches)
             } else ReaderTopToolbar(
-                state = ReaderTopToolbarState(chapter.title, ref.isLocal, leaving, translationUpdate != null,
+                state = ReaderTopToolbarState(chapter.title, ref.isLocal, leaving, translationPrompt,
                     returnPoint != null, canNavigate, speechStatus),
                 search = ReaderChapterSearchState(search, query, finding, chapterMatches.indexOf(activeMatch), chapterMatches.size),
                 menu = menu, reducedMotion = reducedMotion, toolbarBackground = topBackground, foreground = foreground,

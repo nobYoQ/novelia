@@ -238,7 +238,7 @@ internal object WebDavValidation {
 
     private fun readerField(field: String, value: JsonElement) {
         if (field == "devicePreferences") {
-            require(value is JsonObject && value.keys.containsAll(deviceReaderFields - setOf("tapZoneMap", "showWideToc", "orientation",
+            require(value is JsonObject && value.keys.containsAll(deviceReaderFields - setOf("autoRefreshTranslations", "tapZoneMap", "showWideToc", "orientation",
                 "nightReading", "brightnessPreferences", "nightBrightness", "horizontalDualPage", "typographyDp", "tapPageTurnFeedback",
                 "horizontalRightToLeft", "rowRightToLeft", "dualPageMinWidthDp")) && value.keys.all { it in WebDavSchema.devicePreferenceFields }) { "设备偏好原子组字段不完整" }
             value.forEach { (deviceField, deviceValue) -> deviceReaderField(deviceField, deviceValue) }
@@ -289,7 +289,7 @@ internal object WebDavValidation {
     private fun deviceReaderField(field: String, value: JsonElement) {
         when (field) {
             "activeModeSettings" -> {
-                require(value is JsonObject && value.keys.containsAll(WebDavSchema.readerModeFields - setOf("indentSize", "rowShowPartialLines", "letterSpacing",
+                require(value is JsonObject && value.keys.containsAll(WebDavSchema.readerModeFields - setOf("autoRefreshTranslations", "indentSize", "rowShowPartialLines", "letterSpacing",
                     "nightPreset", "nightReading", "brightnessPreferences", "nightBrightness", "horizontalDualPage", "typographyDp",
                     "pullToNextChapter", "continuousChapters", "tapPageTurnFeedback", "horizontalRightToLeft", "rowRightToLeft", "dualPageMinWidthDp")) &&
                     value.keys.all { it in WebDavSchema.readerModeFields }) { "当前阅读模式配置不完整" }
