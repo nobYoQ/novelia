@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import cc.novelia.app.data.catalog.SiteUrls
 import cc.novelia.app.data.markdown.MarkdownLinks
 import cc.novelia.app.data.network.BookSource
 import cc.novelia.app.data.network.echRedirects
@@ -61,7 +62,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if(source.source != BookSource.XKVI) return null
                 val url = request.url.toString().toHttpUrlOrNull() ?: return null
-                if(url.host !in setOf("book.xkvi.top", "n.novelia.cc", "books.fishhawk.top")) return null
+                if(!url.isHttps || !SiteUrls.isInternal(url.toUri())) return null
                 // 网页补充阅读通过同一网络层加载，入口 Cookie 不放进 WebView 的持久 Cookie 库。
                 // 网页写操作统一回到已支持的原生页面；WebView 不提供请求体，不能安全重放 POST。
                 if(request.method != "GET") return WebResourceResponse("text/plain", "UTF-8", 405, "Use app controls", emptyMap(), ByteArrayInputStream(ByteArray(0)))

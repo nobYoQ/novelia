@@ -3,6 +3,7 @@ package cc.novelia.app.data.network
 import android.content.Context
 import cc.novelia.app.BuildConfig
 import cc.novelia.app.data.auth.SessionChangedException
+import cc.novelia.app.data.catalog.SiteUrls
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.HttpUrl
@@ -65,7 +66,7 @@ class BookSources internal constructor(
     fun route(url: HttpUrl, selection: SourceSelection): HttpUrl {
         if(!url.isHttps || url.port != 443 || url.username.isNotEmpty() || url.password.isNotEmpty()) return url
         val origin = when(url.host) {
-            "n.novelia.cc", "books.fishhawk.top" -> selection.source.origin
+            in SiteUrls.originalHosts -> selection.source.origin
             "book.xkvi.top" -> when {
                 isAuthApiPath(url.encodedPath) || isAuthAccountApiPath(url.encodedPath) -> selection.source.authOrigin
                 isForumApiPath(url.encodedPath) -> selection.source.forumOrigin

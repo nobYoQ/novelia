@@ -14,6 +14,15 @@ class BookSourceTest {
         .request(request).protocol(Protocol.HTTP_1_1).code(code).message("test").body("ok".toResponseBody())
         .apply { location?.let { header("Location", it) } }.build()
 
+    @Test fun legacyContentFollowsTheSelectedSource() {
+        val sources = sources()
+        val path = "/forum/abc123?q=a%2Fb#comment"
+        val url = Request.Builder().url("https://books1.fishhawk.top$path").build().url
+        assertEquals("https://n.novelia.cc$path", sources.route(url, sources.capture()).toString())
+        sources.select(BookSource.XKVI)
+        assertEquals("https://book.xkvi.top$path", sources.route(url, sources.capture()).toString())
+    }
+
     @Test fun mirrorRoutesAllAuthAndContentPathsAndPreservesEncodedQueries() {
         val sources = sources().apply { select(BookSource.XKVI) }
         val router = BookSourceInterceptor(sources)

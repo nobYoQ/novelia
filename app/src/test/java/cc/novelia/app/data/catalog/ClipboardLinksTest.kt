@@ -34,6 +34,7 @@ class ClipboardLinksTest {
         assertEquals("https://n.novelia.cc/novel/syosetu/n1234", link.url)
         assertEquals("book/syosetu/n1234", link.route)
         assertEquals(link, ClipboardLinks.find("http://n.novelia.cc/novel/syosetu/n1234"))
+        assertEquals(link, ClipboardLinks.find("https://books1.fishhawk.top/novel/syosetu/n1234"))
     }
 
     @Test fun queriesAndAnchorsArePreservedInTheInAppBrowser() {
