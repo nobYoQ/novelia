@@ -16,8 +16,11 @@ import cc.novelia.app.NoveliaApplication
 import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.EdgeToolbarSettings
+import cc.novelia.app.data.model.InlineContent
+import cc.novelia.app.data.model.InlineKind
 import cc.novelia.app.data.model.LocalChapter
 import cc.novelia.app.data.model.LocalDocument
+import cc.novelia.app.data.model.LocalReadingContent
 import cc.novelia.app.data.model.Position
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.data.storage.LocalStore
@@ -669,6 +672,41 @@ class ReaderToolbarOverlayTest {
         compose.onNodeWithTag("reader-top-toolbar").assertIsDisplayed()
     }
 
+    @Test fun continuousEpubPreparesNextChapterBeforeLastTwoParagraphsWithoutMovingText() = withReader(
+        ReaderSettings(continuousChapters = true, showWideToc = false, indentSize = 0),
+        listOf(
+            LocalChapter("first", "出发", List(100) { "旅人沿着河岸前进。第${it}段。" },
+                LocalReadingContent(inline = (0 until 100).associateWith {
+                    listOf(InlineContent(0, 2, InlineKind.Ruby, "たびびと"))
+                })),
+            LocalChapter("second", "归途", List(80) { "归途第${it}段。" }),
+            LocalChapter("third", "终点", listOf("已经到家了。"))
+        ), format = "epub"
+    ) { app, ref ->
+        val list = compose.onNodeWithTag("reader-scroll")
+        fun indexOf(key: String) = list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key)
+        list.performTouchInput { click(center) }
+        list.performScrollToKey("first|p30")
+        val rows = compose.onAllNodes(hasText("旅人沿着河岸前进", substring = true))
+            .fetchSemanticsNodes().count { it.boundsInRoot.height > 0f }
+        assertTrue(rows > 0)
+        assertEquals(-1, indexOf("second|title"))
+        // 统一行高，视口下方还留三段。此时不应等到滑到最后两段才开始读取。
+        val top = 100 - rows - 3
+        list.performScrollToKey("first|p$top")
+        compose.waitUntil(10_000) { indexOf("second|p0") >= 0 }
+        assertEquals(-1, indexOf("third|title"))
+        compose.onNodeWithText("旅人沿着河岸前进。第${top}段。", substring = true).assertIsDisplayed()
+        compose.waitUntil(10_000) { app.store.state.value.positions[ref.key]?.let {
+            it.chapterId == "first" && it.index == top + 1 && it.offset == 0
+        } == true }
+        list.performScrollToKey("second|p4")
+        compose.waitUntil(10_000) { app.store.state.value.positions[ref.key]?.let {
+            it.chapterId == "second" && it.index == 5
+        } == true }
+        compose.onNodeWithTag("reader-status-chapter-title").assertTextEquals("归途")
+    }
+
     @Test fun continuousChaptersShareTheViewportAndRestoreChapterLocalProgress() = withReader(
         ReaderSettings(), listOf(
             LocalChapter("first", "出发", listOf("旅人走出了小镇。")),
@@ -1252,7 +1290,7 @@ class ReaderToolbarOverlayTest {
         LocalChapter("first", "第一章 林间旅途", List(6) { paragraph ->
             (1..80).joinToString("") { "第${paragraph + 1}段第${it}句，旅人沿着森林小路前行，寻找远处的小镇。" }
         })
-    ), tapTutorialSeen: Boolean = true, fromShelfContinue: Boolean = false, block: (NoveliaApplication, BookRef) -> Unit) {
+    ), tapTutorialSeen: Boolean = true, fromShelfContinue: Boolean = false, format: String = "txt", block: (NoveliaApplication, BookRef) -> Unit) {
         compose.waitUntil(15_000) { compose.onAllNodesWithText("本地文件").fetchSemanticsNodes().isNotEmpty() }
         val app = compose.activity.application as NoveliaApplication
         val previous = app.store.state.value
@@ -1262,7 +1300,7 @@ class ReaderToolbarOverlayTest {
                 app.store.update { it.copy(reader = settings, reducedMotion = false, bookSettings = it.bookSettings - ref.key,
                     positions = if(fromShelfContinue) mapOf(ref.key to Position("first")) else it.positions - ref.key,
                     historyPaused = false, readerTapTutorialSeen = tapTutorialSeen) }
-                app.store.saveDocument(LocalDocument(ref.id, "工具栏覆盖测试", "txt", chapters))
+                app.store.saveDocument(LocalDocument(ref.id, "工具栏覆盖测试", format, chapters))
                 app.store.saveBook(BookCard(ref, "工具栏覆盖测试"))
             }
             if (fromShelfContinue) {

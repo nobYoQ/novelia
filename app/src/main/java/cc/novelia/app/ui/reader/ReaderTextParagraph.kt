@@ -51,18 +51,19 @@ import kotlin.math.roundToInt
         onLongClickLabel = "选择段落、分享或添加笔记", onLongClick = onSelect
     ), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         paragraph.parts.forEachIndexed { partIndex, part ->
-            val measurement = remember(layoutGeneration, paragraph) { ScrollPartMeasurement() }
+            val showLabel = settings.parallel && (part.source == "sakura" || part.source == "gpt" || part.source == "youdao")
+            // 首个片段前没有引擎标签时，段内纵坐标恒为零，无需逐帧查询全局坐标。
+            val atTop = partIndex == 0 && !showLabel
+            val measurement = remember(layoutGeneration, paragraph) { ScrollPartMeasurement(if(atTop) 0 else null) }
             fun reportLayout() {
                 val layout = measurement.layout ?: return
                 val top = measurement.top ?: return
-                if(measurement.reportedLayout === layout && measurement.reportedTop == top) return
-                measurement.reportedLayout = layout
-                measurement.reportedTop = top
+                if(!measurement.changed(layout, top)) return
                 latestLayout(partIndex, (0 until layout.lineCount).map { line ->
                     ReadingAnchorLine(starts[partIndex] + layout.getLineStart(line), starts[partIndex] + layout.getLineEnd(line), top + layout.getLineTop(line).roundToInt())
                 })
             }
-            if(settings.parallel && (part.source == "sakura" || part.source == "gpt" || part.source == "youdao")) Text(part.source.uppercase(), style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = .65f))
+            if(showLabel) Text(part.source.uppercase(), style = MaterialTheme.typography.labelSmall, color = foreground.copy(alpha = .65f))
             val styledPart = remember(part, settings.showEpubRuby, settings.epubFootnotePopup, settings.showEpubStyles) { part.withInlinePreferences(settings) }
             val terms = remember(references, partIndex) { references.filter { it.part == partIndex } }
             val partMarks = annotations.filter { it.match.part == partIndex }
@@ -70,8 +71,8 @@ import kotlin.math.roundToInt
             val offsets = remember(partIndex, indent) { mapOf(partIndex to indent.length) }
             if (styledPart.inline.isNotEmpty()) {
                 ReaderInlineText(styledPart, settings, foreground, onToggleMenu, onSelect, onNote,
-                    partMarks, highlightLayers.filter { it.match.part == partIndex }, onLink, fonts, paragraph, offsets, terms) { layout, top ->
-                    latestLayout(partIndex, (0 until layout.lineCount).map { line ->
+                    partMarks, highlightLayers.filter { it.match.part == partIndex }, onLink, fonts, paragraph, offsets, terms, atTop) { layout, top ->
+                    if(measurement.changed(layout, top)) latestLayout(partIndex, (0 until layout.lineCount).map { line ->
                         ReadingAnchorLine(starts[partIndex] + layout.getLineStart(line), starts[partIndex] + layout.getLineEnd(line), top + layout.getLineTop(line))
                     })
                 }
@@ -99,7 +100,10 @@ import kotlin.math.roundToInt
                     .drawWithContent {
                         drawContent()
                         measurement.layout?.let { drawMarks(it) }
-                    }.onGloballyPositioned { measurement.top = it.positionInParent().y.roundToInt(); reportLayout() },
+                    }.then(if(atTop) Modifier else Modifier.onGloballyPositioned {
+                        measurement.top = it.positionInParent().y.roundToInt()
+                        reportLayout()
+                    }),
                 onTextLayout = { measurement.layout = it; reportLayout() },
                 fontSize = with(density) { typography.partFontSize(part.secondary).dp.toSp() },
                 lineHeight = (1f + typography.lineSpacing / typography.partFontSize(part.secondary)).em,
@@ -113,9 +117,16 @@ import kotlin.math.roundToInt
     }
 }
 
-private class ScrollPartMeasurement {
+private class ScrollPartMeasurement(var top: Int?) {
     var layout: TextLayoutResult? = null
-    var top: Int? = null
-    var reportedLayout: TextLayoutResult? = null
-    var reportedTop: Int? = null
+    private var reportedLayout: Any? = null
+    private var reportedTop: Int? = null
+
+    // 普通正文和 EPUB 的行锚点只取决于排版结果与段内位置，整段滚动无需重建。
+    fun changed(layout: Any, top: Int): Boolean {
+        if(reportedLayout === layout && reportedTop == top) return false
+        reportedLayout = layout
+        reportedTop = top
+        return true
+    }
 }

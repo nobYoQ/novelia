@@ -60,7 +60,7 @@ class ReaderStatusBarUiTest {
     }
     @Test fun largeTextNarrowFooterKeepsAllItemsWithinItsBoundsAndHidesDisabledItems() {
         var settings by mutableStateOf(ReaderSettings(paginationMode = "auto", readingStatusItems = listOf("chapter", "book", "time", "battery", "pages", "progress")))
-        val state = ReaderBarState("长书名".repeat(30), "长章节标题".repeat(20), .5f, true, 20, 9)
+        val state = ReaderBarState("长书名".repeat(30), "长章节标题".repeat(20), { .5f }, true, 20, 9)
         compose.setContent { NoveliaTheme("light") {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
@@ -95,7 +95,7 @@ class ReaderStatusBarUiTest {
         val shortItems = listOf("time", "battery", "pages", "progress")
         var width by mutableStateOf(320.dp)
         var settings by mutableStateOf(ReaderSettings(paginationMode = "auto", readingStatusItems = listOf("chapter") + shortItems))
-        var state by mutableStateOf(ReaderBarState("书名", "长章节标题".repeat(20), 1f, true, 9999, 9998))
+        var state by mutableStateOf(ReaderBarState("书名", "长章节标题".repeat(20), { 1f }, true, 9999, 9998))
         compose.setContent { NoveliaTheme("light") {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 ReaderReadingStatusBar(state, settings, ReaderStatusItems.columns(width.value, 1f), Color.Black, Modifier.width(width))
@@ -132,7 +132,7 @@ class ReaderStatusBarUiTest {
 
     @Test fun crowdedFooterUsesAFullTitleRowAndOpensTheCompleteTitle() {
         val title = "第十二章　在漫长旅途尽头再次相逢".repeat(6)
-        val state = ReaderBarState("书名", title, .5f, true, 20, 9)
+        val state = ReaderBarState("书名", title, { .5f }, true, 20, 9)
         var showTitle by mutableStateOf(false)
         var tocOpened = false
         compose.setContent { NoveliaTheme("light") {

@@ -59,13 +59,16 @@ import kotlin.math.roundToInt
     onToggleMenu: () -> Unit, onSelect: () -> Unit, onNote: (String) -> Unit,
     annotations: List<ReaderAnnotation>, highlights: List<ReaderHighlightLayer>, onLink: (String) -> Unit = {},
     font: LanguageFontFaces = rememberReaderFont(settings), paragraph: ReadingParagraph = ReadingParagraph(0, listOf(part)),
-    partStarts: Map<Int, Int> = mapOf(0 to settings.resolvedIndentSize), references: List<InlineReference> = emptyList(), onLayout: (StaticLayout, Int) -> Unit) {
+    partStarts: Map<Int, Int> = mapOf(0 to settings.resolvedIndentSize), references: List<InlineReference> = emptyList(),
+    atTop: Boolean = false, onLayout: (StaticLayout, Int) -> Unit) {
     val monochrome = cc.novelia.app.ui.theme.LocalEInkMode.current || cc.novelia.app.ui.theme.isMonochromeTheme()
     val density = LocalDensity.current
     val typography = settings.readerTypography(density)
-    var top by remember { mutableIntStateOf(0) }
+    var top by remember(atTop) { mutableIntStateOf(0) }
     val latestLayout by rememberUpdatedState(onLayout)
-    BoxWithConstraints(Modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInParent().y.roundToInt() }) {
+    BoxWithConstraints(Modifier.fillMaxWidth().then(if(atTop) Modifier else Modifier.onGloballyPositioned {
+        top = it.positionInParent().y.roundToInt()
+    })) {
         val indent = settings.indentText
         val layout = remember(part, typography, indent, font, constraints.maxWidth, density.density) {
             val text = SpannableStringBuilder(indent + part.text)

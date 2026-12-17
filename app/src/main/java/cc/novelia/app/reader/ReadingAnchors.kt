@@ -73,7 +73,7 @@ internal fun paragraphPartStarts(paragraph: ReadingParagraph, settings: ReaderSe
 internal data class ReadingAnchorLine(val start: Int, val end: Int, val top: Int)
 /** 用已测量的行在字符偏移与纵向像素间转换；按文本顺序合并各片段后进行二分定位。 */
 internal data class ParagraphScrollLayout(val parts: Map<Int, List<ReadingAnchorLine>> = emptyMap()) {
-    private val lines = parts.toSortedMap().values.flatten()
+    private val lines = if(parts.size <= 1) parts.values.firstOrNull().orEmpty() else parts.toSortedMap().values.flatten()
     private inline fun lastBefore(value: Int, coordinate: (ReadingAnchorLine) -> Int): ReadingAnchorLine? {
         var low = 0
         var high = lines.size

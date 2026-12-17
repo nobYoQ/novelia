@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import cc.novelia.app.data.model.Chapter
 import cc.novelia.app.data.model.ReaderSettings
+import cc.novelia.app.reader.ChapterSeekIndex
 import cc.novelia.app.reader.ReadingParagraph
 import cc.novelia.app.reader.prepareReadingParagraphs
 import kotlinx.coroutines.CancellationException
@@ -18,13 +19,25 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
+/** 跨章时直接复用后台准备的字符索引。仅调整缩进时无需重新转换整章正文。 */
+internal class PreparedScrollChapter(val paragraphs: List<ReadingParagraph>, settings: ReaderSettings) {
+    private val indent = settings.resolvedIndentSize
+    private val parallel = settings.parallel
+    private val index = ChapterSeekIndex(paragraphs, settings)
+
+    fun seekIndex(settings: ReaderSettings) =
+        if (indent == settings.resolvedIndentSize && parallel == settings.parallel) index
+        else ChapterSeekIndex(paragraphs, settings)
+}
+
 internal class ScrollChapter(val id: String, chapter: Chapter, cached: Boolean) {
     // 译文在后台准备好后再一起替换章节和段落，保留连续阅读窗口及当前排版锚点。
     var source by mutableStateOf(chapter)
     var chapter by mutableStateOf(chapter)
     var fetchedAt by mutableStateOf(if(cached) null else System.currentTimeMillis())
     var manualRefreshAt by mutableLongStateOf(0L)
-    var paragraphs by mutableStateOf<List<ReadingParagraph>?>(null)
+    var prepared by mutableStateOf<PreparedScrollChapter?>(null)
+    val paragraphs get() = prepared?.paragraphs
     // 标题独占一项，章末操作只放在整个列表的末端。
     val itemCount get() = 1 + paragraphs.orEmpty().size
 }
@@ -115,12 +128,13 @@ private fun List<ScrollChapter>.indexOfScrollItem(key: String): Int? {
     val source = section.source
     LaunchedEffect(section, source, settings.mode, settings.engines, settings.parallel, settings.traditional,
         settings.textReplacements, settings.textReplacementsEnabled) {
-        val paragraphs = withContext(Dispatchers.Default) {
+        val prepared = withContext(Dispatchers.Default) {
             val context = currentCoroutineContext()
-            prepareReadingParagraphs(source, settings) { context.ensureActive() }
+            val paragraphs = prepareReadingParagraphs(source, settings) { context.ensureActive() }
+            PreparedScrollChapter(paragraphs, settings)
         }
         section.chapter = source
-        section.paragraphs = paragraphs
+        section.prepared = prepared
     }
 }
 
@@ -174,8 +188,11 @@ internal class ChapterBoundary {
             snapshotFlow {
                 val visible = scroll.layoutInfo.visibleItemsInfo
                 val item = if (previous) visible.firstOrNull() else visible.lastOrNull()
-                item != null && scrollChapterId(item.key) == edge.id &&
-                    (if (previous) item.index <= 2 else item.index >= edgeIndex - 2)
+                // 文库本常有成串的短对话。提前约两屏读取并整理下一章，仍只预备相邻一章。
+                // 网络章节沿用原阈值，避免提前发起额外请求。
+                val ahead = if (edge.chapter.localContent != null) (visible.size * 2).coerceIn(4, 24) else 2
+                item != null && (if (previous) item.index <= ahead else item.index >= edgeIndex - ahead) &&
+                    scrollChapterId(item.key) == edge.id
             }.first { it }
             try {
                 val (chapter, cached) = latestLoad(target)

@@ -321,8 +321,8 @@ import kotlinx.serialization.encodeToString
                 chapters.indexOf(chapterId).takeIf { it >= 0 }?.let { it to chapters.size }
             }
         }
-        val paragraphs = section.paragraphs
-        if(paragraphs == null) {
+        val prepared = section.prepared
+        if(prepared == null) {
             Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if(!reducedMotion) CircularProgressIndicator(color = foreground)
@@ -331,6 +331,7 @@ import kotlinx.serialization.encodeToString
             }
             return@AsyncContent
         }
+        val paragraphs = prepared.paragraphs
         val coordinates = remember(chapter, chapterId, paragraphs) { ReaderChapterCoordinates(chapter, chapterId, paragraphs) }
         val entryPart = if (coordinates.contains(chapterId)) coordinates.part(chapterId) else coordinates.first
         var illustration by rememberSaveable(ref.key, initialId) { mutableStateOf<Int?>(null) }
@@ -451,11 +452,15 @@ import kotlinx.serialization.encodeToString
         val positionState = positionLayout.state
         val layoutGeneration = positionLayout.layoutGeneration
         val scrollLayouts = positionLayout.scrollLayouts
-        val firstParagraph by remember(settings.staticPagination, eInk, scroll, chapterStart) { derivedStateOf {
+        val firstParagraphState = remember(settings.staticPagination, eInk, scroll, chapterStart) { derivedStateOf {
             if(settings.staticPagination) eInk.paragraph.coerceAtLeast(0) else (positionLayout.localItemIndex - 1).coerceAtLeast(0)
         } }
-        val currentPart = coordinates.at(paragraphs.getOrNull(firstParagraph.coerceAtMost(paragraphs.lastIndex))?.index)
-        val seekIndex = remember(paragraphs, settings.resolvedIndentSize, settings.parallel) { ChapterSeekIndex(paragraphs, settings) }
+        val firstParagraph by firstParagraphState
+        // EPUB 可能把多个源文件合并成一章。只有跨文件时才需要更新整页的阅读状态。
+        val currentPart by remember(coordinates, firstParagraphState) { derivedStateOf {
+            coordinates.at(paragraphs.getOrNull(firstParagraph.coerceAtMost(paragraphs.lastIndex))?.index)
+        } }
+        val seekIndex = remember(prepared, settings.resolvedIndentSize, settings.parallel) { prepared.seekIndex(settings) }
         var seekJob by remember { mutableStateOf<Job?>(null) }
         var seekGeneration by remember { mutableIntStateOf(0) }
         var seekOriginLayout by remember { mutableStateOf<Any?>(null) }
@@ -476,13 +481,6 @@ import kotlinx.serialization.encodeToString
         }
         val replacementsSkipped = remember(paragraphs) { paragraphs.any { it.replacementsSkipped } }
         LaunchedEffect(replacementsSkipped) { if(replacementsSkipped) c.message("部分段落替换后过长，已保留替换前的正文") }
-        val replacementSample by produceState("", replacementsSheet, chapter, firstParagraph, settings.mode, settings.traditional) {
-            if(replacementsSheet) value = withContext(Dispatchers.Default) {
-                val jobContext = currentCoroutineContext()
-                prepareReadingParagraphs(chapter, settings.copy(textReplacementsEnabled = false)) { jobContext.ensureActive() }
-                    .getOrNull(firstParagraph)?.parts?.firstOrNull()?.text.orEmpty().take(800)
-            }
-        }
         var selectedIndex by rememberSaveable(ref, initialId) { mutableStateOf<Int?>(null) }
         val selected = selectedIndex?.let { index -> paragraphs.getOrNull(paragraphs.binarySearchBy(index) { it.index }) }
         val selectionDocument = remember(paragraphs, coordinates) { SelectionDocument(paragraphs, coordinates) }
@@ -843,7 +841,7 @@ import kotlinx.serialization.encodeToString
         val translationPrompt = translationRefreshPrompt(section, translationUpdatedAt,
             automatic = settings.autoRefreshTranslations && cacheGeneration == enteredCacheGeneration &&
                 bookCacheGeneration == enteredBookCacheGeneration,
-            ready = readingActivityEligible && lifecycleState.isAtLeast(Lifecycle.State.STARTED) &&
+            ready = translationUpdatedAt > 0 && readingActivityEligible && lifecycleState.isAtLeast(Lifecycle.State.STARTED) &&
                 !scroll.isScrollInProgress && !whole.navigating && !bookSearch && !autoReading && bookSpeech?.playing != true,
             freshness = { withContext(Dispatchers.IO) { chapterFreshness(c.store, ref, chapterId) } },
             fetch = { c.chapter(ref, chapterId, forceNetwork = true).first },
@@ -918,7 +916,7 @@ import kotlinx.serialization.encodeToString
                 openChapter(id)
             }
         }
-        val tocSourceParagraph = if(ref.isLocal) paragraphs.getOrNull(firstParagraph)?.index?.minus(currentPart.start) else null
+        fun tocSourceParagraph() = if(ref.isLocal) paragraphs.getOrNull(firstParagraph)?.index?.minus(currentPart.start) else null
         fun returnToReadingPlace(target: ReadingReturnPoint?, fromSeek: Boolean = false) {
             if(target == null) return
             pauseReadingAutomation()
@@ -1295,7 +1293,7 @@ import kotlinx.serialization.encodeToString
                 AppTextButton(onClick = { setWideToc(false) }, modifier = Modifier.align(Alignment.End).testTag("reader-hide-wide-toc")) { Text("收起目录") }
                 ReaderTocPane(c, ref, tocState, { scope.launch { tocState.ensureLoaded(chapterId, knownChapterCount, refresh = true) } }, currentPart.id, tocScroll, tocQuery, { tocQuery = it }, tocReversed, { tocReversed = it }, tocLocateRequest, { tocLocateRequest = 0; tocLocated = true }, ::openTocEntry,
                     includeUnlisted = epubTocIncludeUnlisted, byReadingOrder = epubTocByReadingOrder,
-                    sourceParagraph = tocSourceParagraph, anchors = currentPart.anchors)
+                    sourceParagraph = tocSourceParagraph(), anchors = currentPart.anchors)
                 }
             }
             VerticalDivider(Modifier.fillMaxHeight())
@@ -1439,7 +1437,13 @@ import kotlinx.serialization.encodeToString
                             if(remember(displayedParagraphs) { displayedParagraphs.any { it.replacementsSkipped } }) Text("部分段落替换后过长，已保留替换前的正文。", style = MaterialTheme.typography.labelMedium, color = foreground.copy(alpha = .7f))
                         }
                     }
-                    itemsIndexed(displayedParagraphs, key = { _, p -> "${displayed.id}|p${p.index}" }, contentType = { _, p -> if(p.imageUrl != null || p.localImageId != null) "image" else "paragraph" }) { paragraphIndex, paragraph ->
+                    itemsIndexed(displayedParagraphs, key = { _, p -> "${displayed.id}|p${p.index}" }, contentType = { _, p ->
+                        when {
+                            p.imageUrl != null || p.localImageId != null -> "image"
+                            p.parts.any { it.inline.isNotEmpty() } -> "inline"
+                            else -> "paragraph"
+                        }
+                    }) { paragraphIndex, paragraph ->
                         if (isCurrent) DisposableEffect(paragraph.index, scrollLayouts) {
                             onDispose { scrollLayouts.remove(paragraph.index) }
                         }
@@ -1458,8 +1462,8 @@ import kotlinx.serialization.encodeToString
                                 onLink = { if(bodyInputEnabled) { tapNavigation.cancel(); displayed.chapter.localContent?.links?.get(it)?.let(::openEpubTarget) } },
                                 highlightLayers = highlightLayers.filter { isCurrent && it.match.paragraph == paragraphIndex }) { part, lines ->
                                 if (isCurrent) {
-                                    val existing = scrollLayouts[paragraph.index] ?: ParagraphScrollLayout()
-                                    if(existing.parts[part] != lines) scrollLayouts[paragraph.index] = existing.copy(parts = existing.parts + (part to lines))
+                                    val parts = scrollLayouts[paragraph.index]?.parts.orEmpty()
+                                    if(parts[part] != lines) scrollLayouts[paragraph.index] = ParagraphScrollLayout(parts + (part to lines))
                                 }
                             }
                         }
@@ -1484,7 +1488,8 @@ import kotlinx.serialization.encodeToString
             // 分区配置和教程只叠在正文上；暂时移除工具栏、翻页、朗读和进度浮层。
             // 保留已测得的高度，避免进出配置时改变正文视口或章末留白。
             if(!tapOverlayVisible) {
-            val barState = ReaderBarState(bookTitle.ifBlank { "未命名作品" }, chapter.title, seekTarget ?: readingProgress,
+            // 进度随行变化，只在进度条和百分比实际显示时读取，避免让正文随每一行重组。
+            val barState = ReaderBarState(bookTitle.ifBlank { "未命名作品" }, chapter.title, { seekTarget ?: readingProgress },
                 eInk.ready, eInk.pages.size, eInk.pageIndex, eInk.visiblePageCount)
             val devices = rememberReaderBarDevices(topItems + bottomItems)
             val showChapterTitle = { pauseReadingAutomation(); chapterTitleOpen = true }
@@ -1642,7 +1647,7 @@ import kotlinx.serialization.encodeToString
             ReaderTocPane(c, ref, tocState, { scope.launch { tocState.ensureLoaded(chapterId, knownChapterCount, refresh = true) } }, currentPart.id, tocScroll, tocQuery, { tocQuery = it }, tocReversed, { tocReversed = it }, tocLocateRequest, { tocLocateRequest = 0; tocLocated = true },
                 { item -> toc = false; openTocEntry(item) }, Modifier.fillMaxHeight(if (reducedMotion) 1f else .8f),
                 includeUnlisted = epubTocIncludeUnlisted, byReadingOrder = epubTocByReadingOrder,
-                sourceParagraph = tocSourceParagraph, anchors = currentPart.anchors)
+                sourceParagraph = tocSourceParagraph(), anchors = currentPart.anchors)
         }
         if(autoReadSheet) ReaderAutoReadSheet(storedSettings, settings.staticPagination || eInkInteraction,
             onDismiss = { autoReadSheet = false }, onSettings = { value ->
@@ -1655,14 +1660,22 @@ import kotlinx.serialization.encodeToString
                 ReadAloudService.pauseForAutomaticReading(context)
                 autoReadSheet = false; menu = false; autoReading = true
             })
-        if(replacementsSheet) ReaderReplacementsSheet(storedSettings,
-            sample = replacementSample,
-            initialSource = replacementSelection,
-            onDismiss = { replacementsSheet = false; if(replacementSelection == null) preferenceState = ReaderPreferencesState(); replacementSelection = null }, onChange = { value ->
-                pauseReadingAutomation()
-                ReadAloudService.pauseForAutomaticReading(context)
-                c.store.update { it.copy(bookSettings = it.bookSettings + (ref.key to value)) }
-            })
+        if(replacementsSheet) {
+            val sampleIndex = firstParagraph
+            val sample by produceState("", chapter, sampleIndex, settings.mode, settings.traditional) {
+                value = withContext(Dispatchers.Default) {
+                    val jobContext = currentCoroutineContext()
+                    prepareReadingParagraphs(chapter, settings.copy(textReplacementsEnabled = false)) { jobContext.ensureActive() }
+                        .getOrNull(sampleIndex)?.parts?.firstOrNull()?.text.orEmpty().take(800)
+                }
+            }
+            ReaderReplacementsSheet(storedSettings, sample = sample, initialSource = replacementSelection,
+                onDismiss = { replacementsSheet = false; if(replacementSelection == null) preferenceState = ReaderPreferencesState(); replacementSelection = null }, onChange = { value ->
+                    pauseReadingAutomation()
+                    ReadAloudService.pauseForAutomaticReading(context)
+                    c.store.update { it.copy(bookSettings = it.bookSettings + (ref.key to value)) }
+                })
+        }
         if(speechSheet) ReaderSpeechSheet(settings, speechStatus, onDismiss = { speechSheet = false },
             onStart = {
                 menu = false; speechSheet = false; speechRequestPending = true

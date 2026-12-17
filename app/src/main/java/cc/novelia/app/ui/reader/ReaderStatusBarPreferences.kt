@@ -85,7 +85,7 @@ private fun List<String>.moveItem(item: String, to: Int): List<String> =
 
 @Composable private fun ReaderBarsPreview(settings: ReaderSettings) {
     val colors = readerColors(settings, MaterialTheme.colorScheme, LocalThemePreset.current != null)
-    val example = remember { ReaderBarState("山海之间", "第三章 · 潮声", .42f, true, 12, 4) }
+    val example = remember { ReaderBarState("山海之间", "第三章 · 潮声", { .42f }, true, 12, 4) }
     val devices = remember { ReaderBarDevices(mutableStateOf("08:24"), mutableStateOf(ReaderBatteryLevel(86, true))) }
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("预览", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

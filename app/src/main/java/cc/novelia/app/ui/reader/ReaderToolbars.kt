@@ -249,7 +249,7 @@ internal data class ReaderBottomToolbarState(
         ReaderOverlayVisibility(menu, Modifier, enter = if(reducedMotion) EnterTransition.None else fadeIn(tween(AppMotion.Quick)) + slideInVertically(tween(AppMotion.Standard)) { it }, exit = if(reducedMotion) ExitTransition.None else fadeOut(tween(AppMotion.Exit)) + slideOutVertically(tween(AppMotion.Release)) { it }) {
             Surface(Modifier.monochromeDivider(atTop = true, color = foreground), color = toolbarBackground, contentColor = foreground) {
                 Column(if(persistentControls) Modifier else Modifier.navigationBarsPadding()) {
-                    if(settings.showProgressBar) ReaderSeekBar(state.reading.progress,
+                    if(settings.showProgressBar) ReaderSeekBar(state.reading.progress(),
                         pageCount = if(settings.staticPagination && state.reading.pageReady) state.reading.pageCount else null,
                         enabled = state.seekEnabled,
                         foreground = foreground, onSeek = onSeek, onUndoSeek = onUndoSeek,
