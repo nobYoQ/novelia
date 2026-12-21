@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
 @Composable internal fun ColumnScope.SettingsSearch(
     reader: ReaderSettings,
     readerOnly: Boolean = false,
-    perBook: Boolean = false,
+    perBook: Boolean? = null,
     replacements: Boolean = false,
     unlisted: Boolean = false,
     readingOrder: Boolean = false,
@@ -56,8 +56,9 @@ import kotlinx.coroutines.delay
         content()
         return
     }
-    val matches = remember(query, readerOnly, replacements, unlisted, readingOrder) {
-        findSettings(query, readerOnly, replacements, unlisted, readingOrder)
+    val bookOpen = perBook != null
+    val matches = remember(query, readerOnly, replacements, unlisted, readingOrder, bookOpen) {
+        findSettings(query, readerOnly, replacements, unlisted, readingOrder, bookOpen)
     }
     val list = rememberContentLazyListState()
     LaunchedEffect(query) { list.scrollToItem(0) }
@@ -68,8 +69,8 @@ import kotlinx.coroutines.delay
         }
         items(matches, key = { it.key }) { item ->
             val scope = when {
-                item.key == "replace" || item.key == "unlisted" || item.key == "reading-order" -> "本书"
-                item.tab != null && perBook -> "本书偏好"
+                item.key == BOOK_SCOPE_KEY || item.key == "replace" || item.key == "unlisted" || item.key == "reading-order" -> "本书"
+                item.tab != null && perBook == true -> "本书偏好"
                 item.tab != null -> "默认阅读偏好"
                 else -> "应用设置"
             }

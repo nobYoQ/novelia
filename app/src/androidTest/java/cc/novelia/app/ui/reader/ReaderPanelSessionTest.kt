@@ -27,6 +27,20 @@ import org.junit.runner.RunWith
 class ReaderPanelSessionTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun searchingForBookScopeKeepsTheCurrentTabAndDoesNotEnableOverrides() {
+        var settings by mutableStateOf(ReaderSettings())
+        compose.setContent {
+            MaterialTheme {
+                ReaderPreferences(settings, perBook = false, onPerBook = { fail("搜索不应修改单书开关") }) { settings = it }
+            }
+        }
+        compose.onNodeWithText("更多").performClick()
+        compose.onNodeWithTag("settings-query").performTextInput("单书设置")
+        compose.onNodeWithTag("setting-result-book-scope").performClick()
+        compose.onNodeWithText("仅应用于这本书").assertIsDisplayed().assertIsOff()
+        compose.onNodeWithText("更多").assertIsSelected()
+    }
+
     @Test fun independentBookSettingsExposeScopeDifferencesAndRestoreDefaultFollowing() {
         var independent by mutableStateOf(true)
         val defaults = ReaderSettings(fontSize = 16.629105f)

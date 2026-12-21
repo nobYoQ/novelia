@@ -46,6 +46,7 @@ import cc.novelia.app.ui.components.base.AppSwitch
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.ChoiceRow
 import cc.novelia.app.ui.components.base.TogglePreference
+import cc.novelia.app.ui.settings.BOOK_SCOPE_KEY
 import cc.novelia.app.ui.settings.SettingTarget
 import cc.novelia.app.ui.settings.SettingsSearch
 import cc.novelia.app.ui.settings.preferenceTabs
@@ -67,8 +68,11 @@ import kotlin.math.roundToInt
     internal var origin: LayoutCoordinates? = null
 
     internal fun locate(item: SettingTarget, reader: ReaderSettings) {
-        tab.intValue = requireNotNull(item.tab)
-        expandedGroup.value = item.group
+        // 单书开关固定在页签上方，定位它时保留原来的页签和展开分组。
+        item.tab?.let {
+            tab.intValue = it
+            expandedGroup.value = item.group
+        }
         locateSpeech = false
         target = item.destination(reader)
     }
@@ -149,10 +153,11 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
             Text("阅读偏好", Modifier.weight(1f).padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
             headerActions()
         }
-        SettingsSearch(storedValue, readerOnly = true, perBook = perBook == true,
+        SettingsSearch(storedValue, readerOnly = true, perBook = perBook,
             replacements = onTextReplacements != null, unlisted = epubTocIncludeUnlisted != null,
             readingOrder = epubTocByReadingOrder != null, onSelect = { state.locate(it, storedValue) }) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).heightIn(min = 48.dp),
+        Row(Modifier.fillMaxWidth().settingHighlight(state.target?.takeIf { it == BOOK_SCOPE_KEY })
+            .padding(horizontal = 20.dp).heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if(perBook == true) "仅修改本书" else "正在修改默认设置", Modifier.weight(1f).testTag("reader-preference-scope"),
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
