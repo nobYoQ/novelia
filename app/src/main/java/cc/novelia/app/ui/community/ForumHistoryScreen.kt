@@ -39,7 +39,7 @@ import java.time.format.DateTimeFormatter
     }) { padding ->
         AppLazyColumn(Modifier.fillMaxSize().padding(padding)) {
             if (history.isEmpty()) item {
-                EmptyState("暂无浏览记录", "打开帖子后，可以在这里找到最近浏览的内容。", Icons.Outlined.History)
+                EmptyState("暂无浏览记录", icon = Icons.Outlined.History)
             }
             items(history, key = { it.postId }) { entry ->
                 ForumPostRow(entry, onOpen = { c.go("article/${ForumLinks.localId(entry.postId)}") },

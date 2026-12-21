@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.*
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
@@ -12,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -42,15 +46,20 @@ import cc.novelia.app.ui.theme.appReducedMotion
     }
     ReaderSheet(onDismissRequest = { if(editor) closeEditor() else onDismiss() }) {
         BackHandler(editor) { closeEditor() }
-        Column(Modifier.fillMaxWidth().fillMaxHeight(if(appReducedMotion()) 1f else .88f).imePadding().testTag("reader-replacements-panel")) {
+        val fixedPanel = appReducedMotion()
+        val height = if(fixedPanel) Modifier.fillMaxHeight()
+            else Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * .9f)
+        // 列表随内容收放。编辑时为预览保留空间，输入过程中字段不随匹配结果跳动。
+        val editorHeight = if(editor && !fixedPanel) Modifier.heightIn(max = 460.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) else Modifier
+        Column(Modifier.fillMaxWidth().then(height).imePadding().then(editorHeight).testTag("reader-replacements-panel")) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if(editor) AppIconButton(onClick = ::closeEditor) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回替换规则") }
                 else Icon(Icons.Outlined.FindReplace, null, Modifier.padding(horizontal = 12.dp).size(28.dp), tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(if(editor) if(editingKey == null) "添加替换规则" else "编辑替换规则" else "本书文字替换", style = MaterialTheme.typography.titleLarge)
-                    Text("仅本书生效 · 正文、搜索与朗读共用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                AppTextButton(onClick = { if(editor) closeEditor() else onDismiss() }) { Text(if(editor) "取消" else "完成") }
+                Text(if(editor) if(editingKey == null) "添加替换规则" else "编辑替换规则" else "本书文字替换",
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                HelpButton("文字替换说明", "仅影响本书的显示、搜索和朗读，保留原文件和原站译文。关闭后仍保留规则。\n\n" +
+                    "精确匹配，区分大小写。长词优先，替换后的文字不再重复替换。\n\n正文长按选词后，可从“更多”选择“替换选文”。")
+                if(!editor && !fixedPanel) AppIconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭文字替换") }
             }
             if(editor) {
                 val from = source.trim()
@@ -62,64 +71,81 @@ import cc.novelia.app.ui.theme.appReducedMotion
                     source.length <= MAX_READER_REPLACEMENT_LENGTH && target.length <= MAX_READER_REPLACEMENT_LENGTH &&
                     source.none(Char::isISOControl) && target.none(Char::isISOControl)
                 val error = when {
-                    duplicate -> "已有这个原词，请返回列表编辑现有规则。"
-                    identical -> "新文字与原文字相同，无需替换。"
-                    source.length > MAX_READER_REPLACEMENT_LENGTH || target.length > MAX_READER_REPLACEMENT_LENGTH -> "每项最多 120 个字符。"
+                    duplicate -> "原词已存在，请编辑已有规则"
+                    identical -> "新词与原词相同"
+                    source.length > MAX_READER_REPLACEMENT_LENGTH || target.length > MAX_READER_REPLACEMENT_LENGTH -> "每项最多 $MAX_READER_REPLACEMENT_LENGTH 个字符"
                     source.any(Char::isISOControl) || target.any(Char::isISOControl) -> "请使用单行文字，不包含换行或控制字符。"
-                    rules.size > MAX_READER_REPLACEMENTS -> "已达到 1000 条规则上限，请先删除不再使用的规则。"
+                    rules.size > MAX_READER_REPLACEMENTS -> "已达 $MAX_READER_REPLACEMENTS 条上限，请先删除旧规则"
                     from.isNotBlank() && to.isNotBlank() && !valid -> "规则总长度已达上限，请精简后保存。"
                     else -> null
                 }
                 AppScrollColumn(Modifier.weight(1f), contentModifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    ReplacementStep("1", "找到原文字", "与正文一致，区分大小写")
-                    AppTextField(source, { source = it }, label = { Text("要替换的文字") }, placeholder = { Text("例如：爱丽丝") },
-                        singleLine = true, isError = duplicate || source.length > MAX_READER_REPLACEMENT_LENGTH,
-                        modifier = Modifier.fillMaxWidth().testTag("reader-replacement-source"), supportingText = { Text("${source.length} / 120") })
-                    ReplacementStep("2", "填写新文字", "保存后，用这个词替代原文字")
-                    AppTextField(target, { target = it }, label = { Text("显示为") }, placeholder = { Text("例如：艾莉丝") },
-                        singleLine = true, isError = identical || target.length > MAX_READER_REPLACEMENT_LENGTH,
-                        modifier = Modifier.fillMaxWidth().testTag("reader-replacement-target"), supportingText = { Text("${target.length} / 120") })
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val original: @Composable (Modifier) -> Unit = { modifier ->
+                            ReplacementField(source, { source = it }, "原词", duplicate, modifier.testTag("reader-replacement-source"))
+                        }
+                        val replacement: @Composable (Modifier) -> Unit = { modifier ->
+                            ReplacementField(target, { target = it }, "新词", identical, modifier.testTag("reader-replacement-target"))
+                        }
+                        if(maxWidth / LocalDensity.current.fontScale >= 400.dp) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                original(Modifier.weight(1f))
+                                Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = MaterialTheme.colorScheme.primary)
+                                replacement(Modifier.weight(1f))
+                            }
+                        } else {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                original(Modifier.fillMaxWidth())
+                                Icon(Icons.Outlined.ArrowDownward, null, tint = MaterialTheme.colorScheme.primary)
+                                replacement(Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
                     if(error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    val matchCount = remember(sample, from) { if(from.isEmpty()) 0 else Regex(Regex.escape(from)).findAll(sample).count() }
-                    val context = remember(sample, from) {
-                        val index = sample.indexOf(from).coerceAtLeast(0)
-                        val start = (index - 48).coerceAtLeast(0)
-                        val end = (index + from.length + 100).coerceAtMost(sample.length)
-                        if(sample.isBlank() || (from.isNotBlank() && !sample.contains(from))) from
-                        else (if(start > 0) "…" else "") + sample.substring(start, end) + if(end < sample.length) "…" else ""
+                    if(valid && from.isNotBlank() && to.isNotBlank()) {
+                        val matches = remember(sample, from) { Regex(Regex.escape(from)).findAll(sample).count() }
+                        val context = remember(sample, from) {
+                            val index = sample.indexOf(from)
+                            if(index < 0) from else {
+                                val start = (index - 48).coerceAtLeast(0)
+                                val end = (index + from.length + 100).coerceAtMost(sample.length)
+                                (if(start > 0) "…" else "") + sample.substring(start, end) + if(end < sample.length) "…" else ""
+                            }
+                        }
+                        val result = remember(context, from, to) { ReaderTextReplacer(mapOf(from to to)).replace(context) ?: context }
+                        ReplacementPreview(context, result, when {
+                            sample.isBlank() -> "词语预览"
+                            matches == 0 -> "当前段未匹配 · 词语预览"
+                            else -> "当前段 · $matches 处"
+                        })
                     }
-                    val result = remember(context, from, to, valid) {
-                        if(from.isBlank() || to.isBlank() || !valid) context else ReaderTextReplacer(mapOf(from to to)).replace(context) ?: context
-                    }
-                    ReplacementPreview(context.ifBlank { "爱丽丝来到小镇。" },
-                        if(from.isBlank() || to.isBlank()) "填写上方两项，即可预览替换效果" else result,
-                        if(matchCount > 0) "当前段落找到 $matchCount 处" else if(from.isBlank()) "效果预览" else "词语预览 · 当前段落未找到原词")
-                    Text("只调整本书的显示文字，原文件与原站译文会保留。也可以在正文长按选词，再点「替换选文」直接带入原词。",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if(!settings.textReplacementsEnabled) Text("文字替换已关闭，保存后可在列表中开启。", style = MaterialTheme.typography.bodySmall)
+                    if(!settings.textReplacementsEnabled) Text("替换已关闭，开启后生效", style = MaterialTheme.typography.bodySmall)
                     AppButton(onClick = { onChange(settings.copy(textReplacements = rules)); query = ""; closeEditor() },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = valid) { Text("保存到本书") }
                 }
             } else {
-                AppLazyColumn(Modifier.weight(1f).testTag("reader-replacements-list"),
+                AppLazyColumn(Modifier.weight(1f, fill = fixedPanel).testTag("reader-replacements-list"), fillHeight = fixedPanel,
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
                         Surface(shape = appRoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                            TogglePreference("启用文字替换", if(settings.textReplacementsEnabled) "已开启 · ${settings.textReplacements.size} 条规则" else "已关闭 · 规则仍会保留",
+                            TogglePreference("启用文字替换", "",
                                 settings.textReplacementsEnabled) { onChange(settings.copy(textReplacementsEnabled = it)) }
                         }
                     }
                     if(settings.textReplacements.isEmpty()) item {
                         Surface(shape = appRoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("把译名改成你熟悉的写法", style = MaterialTheme.typography.titleMedium)
-                                Text("爱丽丝  →  艾莉丝", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
-                                Text("添加原词和新词，预览后保存。本书中相同的文字会一起替换。", style = MaterialTheme.typography.bodyMedium)
-                                Text("快捷方法：正文长按选词 → 替换选文", style = MaterialTheme.typography.labelLarge)
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("示例", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("爱丽丝", style = MaterialTheme.typography.titleMedium)
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = MaterialTheme.colorScheme.primary)
+                                    Text("艾莉丝", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -129,7 +155,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
                     }
                     if(sample.isNotBlank() && settings.textReplacements.isNotEmpty()) item {
                         AppTextButton(onClick = { preview = !preview }) {
-                            Icon(Icons.Outlined.CompareArrows, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                            Icon(Icons.AutoMirrored.Outlined.CompareArrows, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
                             Text(if(preview) "收起预览" else "预览当前段")
                         }
                         if(preview) ReplacementPreview(sample,
@@ -137,7 +163,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
                             if(settings.textReplacementsEnabled) "当前段落效果" else "替换已关闭，显示原文")
                     }
                     if(entries.isEmpty() && settings.textReplacements.isNotEmpty()) item {
-                        Text("没有找到匹配的规则，试试原词或新词。", Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("没有匹配的规则", Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     items(entries, key = { it.key }) { rule ->
                         Surface(onClick = { edit(rule.key) }, shape = appRoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -156,12 +182,11 @@ import cc.novelia.app.ui.theme.appReducedMotion
                             }
                         }
                     }
-                    item { Text("精确匹配 · 长词优先 · 替换结果不再重复替换", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("${settings.textReplacements.size} / 1000 条", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${settings.textReplacements.size} / $MAX_READER_REPLACEMENTS 条", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     AppButton(onClick = { edit() }, modifier = Modifier.weight(1f).heightIn(min = 52.dp), enabled = settings.textReplacements.size < MAX_READER_REPLACEMENTS) {
                         Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text("添加规则")
                     }
@@ -174,16 +199,11 @@ import cc.novelia.app.ui.theme.appReducedMotion
     } }
 }
 
-@Composable private fun ReplacementStep(number: String, title: String, description: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(shape = appRoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { Text(number, style = MaterialTheme.typography.titleMedium) }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+@Composable private fun ReplacementField(value: String, onChange: (String) -> Unit, label: String, error: Boolean, modifier: Modifier) {
+    val limit = MAX_READER_REPLACEMENT_LENGTH
+    AppTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = modifier,
+        isError = error || value.length > limit,
+        supportingText = if(value.length < limit - 20) null else ({ Text("${value.length} / $limit") }))
 }
 
 @Composable private fun ReplacementPreview(before: String, after: String, title: String) {

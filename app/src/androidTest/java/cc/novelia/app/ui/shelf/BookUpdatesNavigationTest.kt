@@ -34,7 +34,9 @@ class BookUpdatesNavigationTest {
             compose.onNodeWithContentDescription("检查更新").assertDoesNotExist()
             compose.onNodeWithContentDescription("查看书架更新").performClick()
             compose.onNodeWithContentDescription("检查更新").assertIsNotEnabled()
-            compose.onNodeWithText("只检查已收藏的在线书籍，本地文件无需检查。").assertIsDisplayed()
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("没有可检查的在线书籍").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("没有可检查的在线书籍").assertIsDisplayed()
+            compose.onNodeWithText("暂时没有未读更新").assertDoesNotExist()
 
             val manager = WorkManager.getInstance(app)
             val queued = OneTimeWorkRequestBuilder<UpdateWorker>().setInitialDelay(2, TimeUnit.SECONDS).build()

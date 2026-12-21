@@ -76,8 +76,7 @@ import cc.novelia.app.ui.navigation.loginForFavorite
     AppLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
         items(state.orderedLocalFavoriteFolders(), key = { it }) { folder ->
             val selected = folder == currentFolder
-            MenuRow(folder, if(selected) "当前本地收藏夹" else "本地收藏",
-                if(selected) Icons.Outlined.FolderSpecial else Icons.Outlined.Folder, { c.addLocalFavorite(book, folder); dismiss() })
+            MenuRow(folder, Icons.Outlined.Folder, { c.addLocalFavorite(book, folder); dismiss() }, selected = selected)
         }
         if(currentFolder != null) item {
             MenuRow("取消本地收藏",
@@ -96,7 +95,7 @@ import cc.novelia.app.ui.navigation.loginForFavorite
                     }
                 })
         }
-        item { MenuRow("新建收藏夹", "创建并收藏这本书", Icons.Outlined.CreateNewFolder, create) }
+        item { MenuRow("新建收藏夹", Icons.Outlined.CreateNewFolder, create) }
     }
 }
 
@@ -123,17 +122,14 @@ import cc.novelia.app.ui.navigation.loginForFavorite
         val path = if(book.ref.isWenku) "user/favored-wenku" else "user/favored-web"
         val bookId = if(book.ref.isWenku) book.ref.id else book.ref.key
         AppLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
-            if(folders.isEmpty()) item { Text("创建一个收藏夹，继续收藏这本书。", Modifier.padding(20.dp)) }
             items(folders, key = { it.id }) { folder ->
-                val selected = folder.id == favoriteState.cloudFolder
-                MenuRow(folder.title, if(selected) "当前云端收藏夹" else "与原站同步",
-                    if(selected) Icons.Outlined.BookmarkAdded else Icons.Outlined.CloudQueue, {
-                        c.action {
-                            val queued = c.addCloudFavorite(book, folder, detailKey.binding)
-                            dismiss()
-                            if(!queued) c.message("已加入云端收藏")
-                        }
-                    })
+                MenuRow(folder.title, Icons.Outlined.Folder, {
+                    c.action {
+                        val queued = c.addCloudFavorite(book, folder, detailKey.binding)
+                        dismiss()
+                        if(!queued) c.message("已加入云端收藏")
+                    }
+                }, selected = folder.id == favoriteState.cloudFolder)
             }
             favoriteState.cloudFolder?.let { folder -> item {
                 MenuRow("取消云端收藏", "本地书架和阅读记录保留", Icons.Outlined.BookmarkRemove, { c.action {
@@ -142,7 +138,7 @@ import cc.novelia.app.ui.navigation.loginForFavorite
                     if(!queued) c.message("已取消云端收藏")
                 } })
             } }
-            item { MenuRow("新建云端收藏夹", "创建后可在这里选择", Icons.Outlined.CreateNewFolder, create) }
+            item { MenuRow("新建云端收藏夹", Icons.Outlined.CreateNewFolder, create) }
         }
     }
 }

@@ -407,8 +407,8 @@ import kotlinx.coroutines.withContext
                                 with(density) { continueHeight.toDp() } + 32.dp else 0.dp)) {
                             if(groups.isEmpty()) item {
                                 if(query.isNotBlank() || folder != "全部" || readingStatus != "全部" || reading.active || pageType != ShelfBookType.All)
-                                    EmptyState("没有符合条件的小说", if(filterCharacters) "可以放宽字数范围、包含未知作品或继续补全字数。" else "试试放宽筛选条件。", action = "清除筛选", onAction = { presets.select(presets.clear) })
-                                else EmptyState(if(page == 1) "把故事装进口袋" else "书架等你来填满", if(page == 1) "支持 EPUB、TXT 和 SRT，导入后即可离线阅读。" else "去发现喜欢的小说，或导入你已有的文件。", action = if(page == 1) "导入文件" else "去发现", onAction = { if(page == 1) importLocalFiles() else c.go("discover") }, sticker = Sticker.Welcome)
+                                    EmptyState("没有符合条件的小说", if(filterCharacters) "可补全字数或包含字数未知的作品" else null, action = "清除筛选", onAction = { presets.select(presets.clear) })
+                                else EmptyState(if(page == 1) "暂无本地文件" else "书架暂无书籍", if(page == 1) "EPUB · TXT · SRT" else null, action = if(page == 1) "导入文件" else "去发现", onAction = { if(page == 1) importLocalFiles() else c.go("discover") }, sticker = Sticker.Welcome)
                             }
                             if(showGrid) items(gridRows, key = { it.first().saved.book.ref.key }, contentType = { "cover-row" }) { groupRow ->
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -603,31 +603,31 @@ import kotlinx.coroutines.withContext
     } }
     selected?.let { saved -> AppSheet(onDismissRequest = { selected = null }) { AppScrollColumn(modifier = Modifier.navigationBarsPadding(), contentModifier = Modifier.padding(bottom = 28.dp)) {
         Text(saved.book.title, Modifier.padding(20.dp), language = saved.book.displayLanguage, style = MaterialTheme.typography.titleLarge, maxLines = 2)
-        if(saved.book.ref.isLocal) MenuRow("书籍详情", "查看阅读时长和管理封面", Icons.Outlined.Info, {
+        if(saved.book.ref.isLocal) MenuRow("书籍详情", Icons.Outlined.Info, {
             selected = null; c.showBookDetails(saved.book.ref)
         })
-        if(saved.book.ref.isLocalSeries) MenuRow("编辑总集", "修改资料和分卷", Icons.Outlined.Edit, {
+        if(saved.book.ref.isLocalSeries) MenuRow("编辑总集", Icons.Outlined.Edit, {
             selected = null; c.editLocalSeries(saved.book.ref)
         })
-        if(saved.hasUpdates) MenuRow("标记更新已读", "清除本书的更新提示", Icons.Outlined.DoneAll, { c.store.update { it.withAcknowledgedBookUpdates(saved.book.ref) }; selected = null })
-        MenuRow(if(saved.pinned) "取消置顶" else "置顶", "在书架顶部显示", Icons.Outlined.PushPin, { c.store.update { it.copy(books = it.books.map { b -> if(b.book.ref == saved.book.ref) b.copy(pinned = !b.pinned) else b }) }; selected = null })
+        if(saved.hasUpdates) MenuRow("标记更新已读", Icons.Outlined.DoneAll, { c.store.update { it.withAcknowledgedBookUpdates(saved.book.ref) }; selected = null })
+        MenuRow(if(saved.pinned) "取消置顶" else "置顶", Icons.Outlined.PushPin, { c.store.update { it.copy(books = it.books.map { b -> if(b.book.ref == saved.book.ref) b.copy(pinned = !b.pinned) else b }) }; selected = null })
         ChoiceRow("阅读状态", readingStatuses, readingStatuses.indexOf(saved.status)) { status -> c.store.update { it.withReadingStatus(setOf(saved.book.ref.key), readingStatuses[status]) }; selected = null }
-        if(saved.readingStatusControl?.automatic != true) MenuRow("恢复自动管理", "当前为手动设置或旧版保留状态，自动阅读不会覆盖", Icons.Outlined.Sync, {
+        if(saved.readingStatusControl?.automatic != true) MenuRow("恢复自动管理", "当前状态已固定", Icons.Outlined.Sync, {
             c.store.update { it.withAutomaticReadingStatus(setOf(saved.book.ref.key)) }; selected = null
-        }) else Text(if(state.autoReadingStatus) "阅读状态由自动管理；手动选择后将固定状态" else "自动记录已关闭，当前状态保留",
+        }) else Text(if(state.autoReadingStatus) "自动管理 · 手动选择后固定" else "自动记录已关闭",
             Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
         val parent = state.books.firstOrNull { it.book.ref.isVolumeParent && it.book.ref.key == saved.parentWenkuKey }
         if(parent != null) Text("所属收藏夹：${parent.folder}", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
         else if(!saved.book.ref.isLocalSeries) ChoiceRow("收藏夹", orderedFolders, orderedFolders.indexOf(saved.folder)) { index -> c.store.saveBook(saved.book, orderedFolders[index]); selected = null }
-        if(saved.book.ref.isWenku) MenuRow("管理挂载分卷", "选择已导入的书籍作为分卷", Icons.Outlined.LibraryAdd, { selected = null; volumeManager = saved })
+        if(saved.book.ref.isWenku) MenuRow("管理挂载分卷", Icons.Outlined.LibraryAdd, { selected = null; volumeManager = saved })
         if(saved.book.ref.isWenku && state.books.any { it.parentWenkuKey == saved.book.ref.key }) WenkuSiteOrderActions(c, saved.book.ref.key)
-        if(saved.book.ref.isLocal) MenuRow(if(parent == null) "挂载到文库或总集" else "更换或取消挂载", parent?.let { "当前挂载：${it.book.title}" } ?: "将本书添加为分卷", Icons.Outlined.DriveFileMove, { selected = null; volumeParentPicker = saved })
-        if(saved.book.ref.isLocal) MenuRow("重命名", "修改本地小说或分卷名称", Icons.Outlined.Edit, { selected = null; renamingDocument = saved })
-        if(saved.book.ref.isLocal) MenuRow("本地术语表", "管理本书的专有名词", Icons.Outlined.Translate, {
+        if(saved.book.ref.isLocal) MenuRow(if(parent == null) "挂载到文库或总集" else "更换或取消挂载", parent?.let { "当前挂载：${it.book.title}" } ?: "", Icons.Outlined.DriveFileMove, { selected = null; volumeParentPicker = saved })
+        if(saved.book.ref.isLocal) MenuRow("重命名", Icons.Outlined.Edit, { selected = null; renamingDocument = saved })
+        if(saved.book.ref.isLocal) MenuRow("本地术语表", Icons.Outlined.Translate, {
             selected = null
             c.openLocalGlossary(state.glossaryOwner(saved.book.ref))
         })
-        if(saved.book.ref.isLocal) MenuRow("导出原文件", "保留原格式；原件缺失时导出正文 TXT", Icons.Outlined.IosShare, { c.action {
+        if(saved.book.ref.isLocal) MenuRow("导出原文件", "原件缺失时导出 TXT", Icons.Outlined.IosShare, { c.action {
             val export = withContext(Dispatchers.IO) { prepareLocalBookExport(c.store, saved.book.ref.id) }
             localExportId = saved.book.ref.id
             localExportOriginal = export.original

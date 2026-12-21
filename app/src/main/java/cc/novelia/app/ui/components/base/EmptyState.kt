@@ -15,13 +15,13 @@ import cc.novelia.app.ui.feedback.Sticker
 import cc.novelia.app.ui.feedback.StickerAccent
 import cc.novelia.app.ui.theme.MotionContent
 
-@Composable fun EmptyState(title: String, message: String, icon: ImageVector = Icons.Outlined.AutoStories, action: String? = null, onAction: () -> Unit = {}, sticker: Sticker? = null) {
+@Composable fun EmptyState(title: String, message: String? = null, icon: ImageVector = Icons.Outlined.AutoStories, action: String? = null, onAction: () -> Unit = {}, sticker: Sticker? = null) {
     MotionContent(Unit, Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if(sticker != null) StickerAccent(sticker, modifier = Modifier.size(112.dp))
             else Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = appRoundedCornerShape(28.dp), modifier = Modifier.size(88.dp)) { Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) } }
             Text(title, style = MaterialTheme.typography.titleLarge)
-            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if(!message.isNullOrBlank()) Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if(action != null) AppFilledTonalButton(onClick = onAction) { Text(action) }
         }
     }

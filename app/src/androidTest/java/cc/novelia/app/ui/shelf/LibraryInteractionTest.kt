@@ -62,6 +62,8 @@ class LibraryInteractionTest {
                 }
             }
             compose.onNodeWithTag("book-local-favorite").performClick()
+            compose.onNodeWithText(app.store.state.value.books.first { it.book.ref == book.ref }.folder)
+                .performScrollTo().assertIsSelected()
             compose.onNodeWithText("取消本地收藏").performScrollTo().performClick()
             compose.waitUntil(5_000) { app.store.state.value.books.none { it.book.ref == book.ref } }
             compose.onNodeWithText("撤销").performClick()
@@ -92,6 +94,7 @@ class LibraryInteractionTest {
             compose.onNodeWithTag("notes-search").performScrollTo().performTextInput("不存在的内容")
             compose.waitUntil(5_000) { compose.onAllNodesWithText("没有匹配的笔记").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("没有匹配的笔记").assertIsDisplayed()
+            compose.onAllNodesWithText("清空筛选").assertCountEquals(1)
         } finally { app.store.update { before } }
     }
 

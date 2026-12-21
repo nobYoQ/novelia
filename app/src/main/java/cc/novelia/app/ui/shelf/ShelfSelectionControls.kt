@@ -108,9 +108,9 @@ import cc.novelia.app.ui.components.base.*
     if(more) AppSheet(onDismissRequest = { more = false }) {
         Column(Modifier.padding(bottom = 16.dp).testTag("local-selection-menu")) {
             Text("已选 $count 本", Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
-            if(onSingleBook != null) MenuRow("管理这本书", "置顶、导出、挂载分卷等单书操作", Icons.Outlined.Settings, { more = false; onSingleBook() })
+            if(onSingleBook != null) MenuRow("管理这本书", Icons.Outlined.Settings, { more = false; onSingleBook() })
             Box(Modifier.testTag("local-selection-remove")) {
-                MenuRow(if(localFiles) "删除本地副本" else "移出书架", "处理所选 $count 本，操作前再次确认", Icons.Outlined.RemoveCircleOutline,
+                MenuRow(if(localFiles) "删除本地副本" else "移出书架", Icons.Outlined.RemoveCircleOutline,
                     { more = false; onRemove() })
             }
             Box(Modifier.testTag("local-selection-delete")) {

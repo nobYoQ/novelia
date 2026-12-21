@@ -40,10 +40,13 @@ import kotlinx.coroutines.CancellationException
             val modes = if(book.ref.isWenku) listOf("zh", "zh-jp", "jp-zh") else listOf("zh", "jp", "zh-jp", "jp-zh")
             if(pending == null) {
                 ChoiceRow("内容", modes.map { mapOf("zh" to "中文", "jp" to "日文", "zh-jp" to "中日", "jp-zh" to "日中").getValue(it) }, modes.indexOf(mode)) { mode = modes[it] }
-                if(mode != "jp") { ChoiceRow("首选译文", listOf("Sakura", "GPT", "有道"), listOf("sakura", "gpt", "youdao").indexOf(engine)) { engine = listOf("sakura", "gpt", "youdao")[it] }; TogglePreference("并列保留译文", "关闭时按优先顺序选取已有译文", parallel) { parallel = it } }
+                if(mode != "jp") { ChoiceRow("首选译文", listOf("Sakura", "GPT", "有道"), listOf("sakura", "gpt", "youdao").indexOf(engine)) { engine = listOf("sakura", "gpt", "youdao")[it] }; TogglePreference("并列保留译文", "关闭时仅保留首个可用译文", parallel) { parallel = it } }
                 if(!book.ref.isWenku) ChoiceRow("文件格式", listOf("EPUB", "TXT"), if(type == "epub") 0 else 1) { type = if(it == 0) "epub" else "txt" }
             } else Text("已加入 $queued 个下载任务 · 剩余 ${pending.orEmpty().size} 个", Modifier.padding(20.dp))
-            Text(if(book.ref.isWenku) "由原站生成已有译文文件，格式沿用原始分卷；下载资格由服务器判断。" else "由原站生成已有内容文件，不会创建新的翻译任务。", Modifier.padding(20.dp), style = MaterialTheme.typography.bodySmall)
+            if(book.ref.isWenku || mode != "jp") {
+                Text(if(book.ref.isWenku) "沿用原分卷格式 · 需原站下载权限" else "仅使用已有译文，不触发翻译",
+                    Modifier.padding(20.dp), style = MaterialTheme.typography.bodySmall)
+            }
             failure?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
             AppButton(onClick = {
                 if(busy) return@AppButton

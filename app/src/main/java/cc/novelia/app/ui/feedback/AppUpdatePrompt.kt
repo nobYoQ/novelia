@@ -38,12 +38,12 @@ import cc.novelia.app.ui.navigation.downloadAppRelease
         title = { Text("发现新版本 ${release.tag}") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             downloadError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("app-update-error")) }
-            AppScrollColumn(Modifier.weight(1f, fill = false), contentModifier = Modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("当前版本 ${BuildConfig.VERSION_NAME}，可以更新啦。")
-            release.body?.takeIf(String::isNotBlank)?.let { MarkdownText(c, it, documentUrl = release.url) }
-            Text("检查最新版本后下载适合当前设备的安装包，完成后可在应用内安装。", style = MaterialTheme.typography.bodySmall)
-            AppTextButton(onClick = onIgnore) { Text("不再显示此版本") }
-        } } },
+            AppScrollColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("当前版本 ${BuildConfig.VERSION_NAME}")
+                release.body?.takeIf(String::isNotBlank)?.let { MarkdownText(c, it, documentUrl = release.url) }
+                AppTextButton(onClick = onIgnore) { Text("不再显示此版本") }
+            }
+        } },
         confirmButton = { AppTextButton(onClick = onUpdate, enabled = !preparing) { Text(if(preparing) "正在准备下载…" else "下载更新") } },
         dismissButton = { AppTextButton(onClick = onLater) { Text("稍后") } })
 }

@@ -286,7 +286,7 @@ import kotlinx.coroutines.withContext
                                 }
                             } }
                             item { MetaParagraph("译文进度", "原文 ${detail.jp} · Sakura ${detail.sakura} · GPT ${detail.gpt} · 有道 ${detail.youdao}") }
-                            detail.wenkuId?.let { id -> item { MenuRow("关联文库版", "查看分卷与出版信息", Icons.Outlined.LibraryBooks, { c.book(BookRef("wenku", id)) }) } }
+                            detail.wenkuId?.let { id -> item { MenuRow("关联文库版", Icons.Outlined.LibraryBooks, { c.book(BookRef("wenku", id)) }) } }
                             item { AppTextButton(onClick = refresh, Modifier.fillMaxWidth()) { Text("刷新书籍资料") } }
                         }
                         1 -> {
@@ -342,7 +342,7 @@ import kotlinx.coroutines.withContext
                                 BookDetailTitle(book.ref.key, book.title)
                                 Text("${document.format.uppercase()} · $chapterCount 章", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 BookReadingTime(state, ref)
-                                Text("已保存在此设备，可离线阅读。", style = MaterialTheme.typography.bodyMedium)
+                                Icon(Icons.Outlined.OfflinePin, "可离线阅读", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -358,14 +358,14 @@ import kotlinx.coroutines.withContext
                         destination?.let { Text(it.title, Modifier.padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium) }
                     }
                     val owner = state.glossaryOwner(ref)
-                    item { MenuRow("本地术语表", "管理本书的专有名词", Icons.Outlined.Bookmarks, {
+                    item { MenuRow("本地术语表", Icons.Outlined.Bookmarks, {
                         c.openLocalGlossary(owner, book.title.takeIf { owner == ref })
                     }) }
                     if (owner.isOnline) item {
                         if (ref in state.localGlossaryBooks()) MenuRow("此文件的本地术语表", book.title, Icons.Outlined.Bookmarks, {
                             c.openLocalGlossary(ref, book.title)
                         })
-                        MenuRow("原站术语表", "查看来源作品的术语表", Icons.Outlined.Translate, { c.go("glossary/${owner.key}") })
+                        MenuRow("原站术语表", Icons.Outlined.Translate, { c.go("glossary/${owner.key}") })
                     }
                 } else TocPanel(c, ref, toc, current,
                     locateChapter = navigationChapterId(readingOrder, toc, locateChapter) ?: locateChapter, onLocated = onLocated,
@@ -538,7 +538,7 @@ import kotlinx.coroutines.withContext
                     )
                 }
             }
-            if(list.isEmpty()) item { EmptyState("没有匹配的章节", "可以修改搜索词，或刷新书籍目录。") }
+            if(list.isEmpty()) item { EmptyState("没有匹配的章节", icon = Icons.Outlined.SearchOff) }
         }
     }
 }

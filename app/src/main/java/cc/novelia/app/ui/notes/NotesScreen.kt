@@ -62,8 +62,8 @@ import cc.novelia.app.ui.navigation.AppController
                 AppTextButton(onClick = { exporting = true }, enabled = notes.isNotEmpty() && !export.busy) { Text(if(export.busy) "正在导出…" else "导出筛选结果") }
             }
         }
-        if(allNotes.isEmpty()) item { ProfileEmptyState("记下喜欢的句子", "长按正文可划线或写批注，阅读工具栏的书签图标可添加当前位置书签。", Icons.Outlined.EditNote) }
-        else if(notes.isEmpty()) item { ProfileEmptyState("没有匹配的笔记", "调整关键词，或查看全部书籍的笔记。", Icons.Outlined.SearchOff, "清空筛选", { query = ""; bookKey = null }) }
+        if(allNotes.isEmpty()) item { ProfileEmptyState("暂无书签与笔记", "长按正文添加笔记", Icons.Outlined.EditNote) }
+        else if(notes.isEmpty()) item { ProfileEmptyState("没有匹配的笔记", icon = Icons.Outlined.SearchOff) }
         items(notes, key = { it.note.id }) { item -> val note = item.note; ProfileDetailCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(item.bookTitle, style = MaterialTheme.typography.titleSmall)
             Text("${item.chapterTitle} · ${note.paragraphLabel}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -107,7 +107,7 @@ import cc.novelia.app.ui.navigation.AppController
     if(exporting) AppSheet(onDismissRequest = { exporting = false }) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("导出书签与批注", style = MaterialTheme.typography.titleLarge)
-            Text("导出当前书籍与搜索筛选下的 ${notes.size} 条记录，包含摘录、批注和章节位置。")
+            Text("${notes.size} 条 · 摘录、批注与章节位置")
             AppTextButton(onClick = { exporting = false; export.export(notes, NoteExportFormat.Markdown) }, enabled = notes.isNotEmpty()) { Text("Markdown（.md）") }
             AppTextButton(onClick = { exporting = false; export.export(notes, NoteExportFormat.Text) }, enabled = notes.isNotEmpty()) { Text("纯文本（.txt）") }
         }

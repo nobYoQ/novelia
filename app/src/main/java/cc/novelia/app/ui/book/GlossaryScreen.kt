@@ -52,7 +52,7 @@ internal fun AppController.openLocalGlossary(book: BookRef, title: String? = nul
     ProfileDetailScreen("本地术语表", c::back) { padding ->
         ProfileDetailList(Modifier.fillMaxSize().padding(padding)) {
             if (tables.isEmpty()) item {
-                ProfileEmptyState("还没有保存本地术语表", "在阅读时选中原词，即可加入本书的术语表。", Icons.Outlined.Bookmarks)
+                ProfileEmptyState("暂无本地术语表", "可从阅读选文添加", Icons.Outlined.Bookmarks)
             }
             items(tables, key = { it.first.key }) { (book, title, count) ->
                 val detail = if (title in repeatedTitles) "$count 个词条 · ${book.key}" else "$count 个词条"
@@ -187,8 +187,7 @@ internal fun AppController.openLocalGlossary(book: BookRef, title: String? = nul
                     if (visible.isEmpty() && (local || remote != null || !loading && error == null)) item {
                         val empty = search.isBlank()
                         ProfileEmptyState(if (empty) "暂无词条" else "没有匹配的词条",
-                            if (!empty) "可以换一个原词或译名搜索。" else if (local) "点右上角加号，或从阅读选文添加。"
-                            else "这部作品的原站术语表目前为空。", Icons.Outlined.Translate)
+                            if (empty && local) "可从阅读选文添加" else null, Icons.Outlined.Translate)
                     }
                     if (visible.isNotEmpty() && !stacked) item { GlossaryColumnLabels(local || canPublish) }
                     items(visible, key = { it.first }) { (source, target) ->

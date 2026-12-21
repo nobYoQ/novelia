@@ -2,6 +2,7 @@
 
 package cc.novelia.app.ui.tools
 
+import cc.novelia.app.ui.components.base.HelpButton
 import cc.novelia.app.ui.components.base.AppTextField
 import cc.novelia.app.ui.components.base.AppLinearProgressIndicator
 import cc.novelia.app.ui.components.base.AppButton
@@ -59,17 +60,24 @@ import cc.novelia.app.files.exporting.PendingExportFiles
             }
         }
     }
-    ProfileDetailScreen("文件工具", c::back) { padding -> AppScrollColumn(modifier = Modifier.padding(padding).fillMaxSize(),
+    val tools = listOf("EPUB 转 TXT", "EPUB 图片压缩", "文本换行整理", "片假名统计")
+    ProfileDetailScreen("文件工具", c::back, actions = {
+        HelpButton("${tools[tool]}说明", when(tool) {
+            0 -> "按 EPUB 阅读顺序提取正文，导出为 TXT。"
+            1 -> "压缩 EPUB 中的图片，保留卷目与文件结构。"
+            2 -> "合并段内换行，按空行、句末和对话标点保留分段。请在导出前核对预览。"
+            else -> "统计片假名词组的出现频次，结果不代表人名。"
+        })
+    }) { padding -> AppScrollColumn(modifier = Modifier.padding(padding).fillMaxSize(),
         contentModifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProfileMenuRow("个人术语表", "查看设备上保存的所有术语表", Icons.Outlined.Translate, { c.go("local-glossaries") })
+        ProfileMenuRow("个人术语表", "", Icons.Outlined.Translate, { c.go("local-glossaries") })
         val previousText = libraryState.drafts["tool:local-ocr"].orEmpty()
         if (previousText.isNotBlank()) AppTextButton(onClick = {
             tool = 2; input = previousText; output = ""; resultBytes = null; error = null
         }, enabled = !busy, modifier = Modifier.padding(horizontal = 20.dp)) { Text("取回上次校对文本") }
-        ProfileChoiceRow("工具", listOf("EPUB 转 TXT", "EPUB 图片压缩", "文本换行整理", "片假名统计"), tool) { if (!busy) { tool = it; output = ""; resultBytes = null; error = null } }
+        ProfileChoiceRow("工具", tools, tool) { if (!busy) { tool = it; output = ""; resultBytes = null; error = null } }
         ProfileDetailCard {
-        Text(listOf("按 EPUB 阅读顺序提取正文并导出为文本。", "优化 EPUB 中的图片，保留卷目与原始文件结构。", "合并文本中多余的段内换行，按空行和部分句末、对话标点保留分段。支持选择文本文件或粘贴文本，请检查预览后再导出。", "提取片假名词组并统计频率，辅助整理术语。结果不等同于人名判定。")[tool], Modifier.padding(20.dp), style = MaterialTheme.typography.bodyMedium)
-        AppOutlinedButton(onClick = { picker.launch() }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), enabled = !busy) { Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(picked?.first ?: "选择文件") }
+        AppOutlinedButton(onClick = { picker.launch() }, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 20.dp), enabled = !busy) { Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(picked?.first ?: "选择文件") }
         DocumentPickerFallback(picker, enabled = !busy)
         if(tool >= 2) AppTextField(input, { input = it }, enabled = !busy, label = { Text("粘贴或编辑文本") }, minLines = 7, maxLines = 14, modifier = Modifier.fillMaxWidth().padding(20.dp))
         AppButton(onClick = {

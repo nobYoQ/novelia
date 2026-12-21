@@ -4,6 +4,10 @@ package cc.novelia.app.ui.components.base
 import cc.novelia.app.ui.theme.LocalInterfaceFaces
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.ui.semantics.selected
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -70,9 +74,34 @@ import cc.novelia.app.ui.theme.motionClickable
         }
     }
 }
-@Composable fun MenuRow(title: String, description: String, icon: ImageVector, onClick: () -> Unit, trailing: @Composable (() -> Unit)? = null) {
-    AppListItem(headlineContent = { Text(title) }, supportingContent = { if(description.isNotEmpty()) Text(description) }, leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) }, trailingContent = trailing, modifier = Modifier.motionClickable(onClick = onClick).heightIn(min = 64.dp))
+@Composable fun MenuRow(title: String, icon: ImageVector, onClick: () -> Unit, selected: Boolean? = null) {
+    MenuRow(title, "", icon, onClick, selected = selected)
 }
+
+@Composable fun MenuRow(title: String, description: String, icon: ImageVector, onClick: () -> Unit,
+    selected: Boolean? = null, trailing: @Composable (() -> Unit)? = null) {
+    val color = MaterialTheme.colorScheme.primary
+    val selection = if(selected == null) Modifier else Modifier.semantics { this.selected = selected }
+    AppListItem(
+        headlineContent = { Text(title) },
+        supportingContent = if(description.isBlank()) null else ({ Text(description) }),
+        leadingContent = { Icon(icon, null, tint = color) },
+        trailingContent = if(selected == true) ({ Icon(Icons.Outlined.Check, null, tint = color) }) else trailing,
+        modifier = Modifier.motionClickable(onClick = onClick).then(selection).heightIn(min = if(description.isBlank()) 52.dp else 64.dp),
+    )
+}
+
+@Composable internal fun HelpButton(title: String, message: String) {
+    var visible by remember { mutableStateOf(false) }
+    AppIconButton(onClick = { visible = true }) {
+        Icon(Icons.AutoMirrored.Outlined.HelpOutline, title)
+    }
+    if(visible) AppAlertDialog(onDismissRequest = { visible = false },
+        title = { Text(title) },
+        text = { AppScrollColumn { Text(message) } },
+        confirmButton = { AppTextButton(onClick = { visible = false }) { Text("知道了") } })
+}
+
 @Composable fun TextPrompt(title: String, label: String, initial: String = "", onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
     AppAlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { AppTextField(text, { text = it }, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 6) }, confirmButton = { AppTextButton(onClick = { onSave(text.trim()); onDismiss() }, enabled = text.isNotBlank()) { Text("保存") } }, dismissButton = { AppTextButton(onClick = onDismiss) { Text("取消") } })

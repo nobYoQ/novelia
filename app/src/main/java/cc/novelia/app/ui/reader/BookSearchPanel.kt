@@ -117,21 +117,19 @@ private class SearchDirectory(val toc: List<TocItem>, val complete: Boolean = tr
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
                             isError = session.through.isNotEmpty() && invalidEnd,
                             onKeyboardAction = { submit() })
-                        if(session.range == BookSearchRange.Read) Text("仅搜索到打开搜索时的屏首，不含屏首之后的文字。", style = MaterialTheme.typography.bodySmall)
+                        if(session.range == BookSearchRange.Read) Text("范围截止到打开搜索时的屏首", style = MaterialTheme.typography.bodySmall)
                         val coverage = when {
                             directory == null || cached == null -> if(error == null) "正在读取离线目录…" else "离线目录暂不可用"
                             ref.isLocal -> "本地文件 · ${directory.size} 章"
-                            !directory.complete -> "未找到离线目录，仅搜索当前缓存章节"
-                            else -> "已缓存 ${cached.size} / ${directory.size} 章 · 仅搜索已缓存章节"
+                            !directory.complete -> "缺少离线目录 · 仅搜当前缓存章节"
+                            else -> "仅搜已缓存 ${cached.size} / ${directory.size} 章"
                         }
                         Text(coverage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if(result != null) Text("已搜索 ${result.scannedChapters} 章 · 找到 ${result.matches.size} 处匹配" +
-                            if(session.busy) " · 搜索中…" else if(result.truncated) " · 达到结果或正文上限，请缩小搜索词" else "",
+                            if(session.busy) " · 搜索中…" else if(result.truncated) " · 已达搜索上限，请缩小范围" else "",
                             style = MaterialTheme.typography.labelLarge, modifier = Modifier.testTag("book-search-summary"))
                         else if(session.busy) Text("正在搜索…")
                         else {
-                            Text("仅检索当前显示的正文，最多 200 条。", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if(session.history.isNotEmpty()) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("本次阅读的搜索记录", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)

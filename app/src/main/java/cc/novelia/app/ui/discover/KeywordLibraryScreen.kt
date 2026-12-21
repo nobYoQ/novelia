@@ -29,7 +29,6 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.catalog.*
 import cc.novelia.app.ui.navigation.AppController
-import cc.novelia.app.ui.theme.LocalEInkMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import cc.novelia.app.ui.components.base.AppAlertDialog
@@ -42,6 +41,11 @@ import cc.novelia.app.ui.components.base.Screen
 import cc.novelia.app.ui.components.base.rememberDebouncedQuery
 import cc.novelia.app.ui.components.keywords.KeywordCategoryChips
 import cc.novelia.app.ui.components.keywords.KeywordEditorDialog
+
+@Composable internal fun KeywordSelectionLegend() {
+    Text("○ 未选 → ✓ 包含 → − 排除", style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
 
 class KeywordLibraryActions(
     val createCategory: (String) -> Unit,
@@ -154,7 +158,7 @@ class KeywordLibraryActions(
                         AppOutlinedButton(onClick = { onExcludeCategory(searchableMembers) }, enabled = searchableMembers.isNotEmpty(),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("keyword-category-exclude")) { Text("排除整类（${searchableMembers.size}）") }
                     }
-                    Text("加入“$activeCategory”的全部标签，不受搜索词限制。包含需全部满足，加入后可逐项调整。",
+                    Text("整类忽略搜索词 · 包含须全部匹配",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if(searchableMembers.size < categoryMembers.size) Text("${categoryMembers.size - searchableMembers.size} 个标签因原站搜索语法限制无法加入。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -169,21 +173,18 @@ class KeywordLibraryActions(
                     else if(included.isNotEmpty() || excluded.isNotEmpty()) Text("包含 ${included.size} · 排除 ${excluded.size}",
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
-                Text(when {
-                    onConfirmSelection != null -> "点按标签选中或取消。"
-                    onToggle != null -> "点按标签依次包含、排除、恢复未选择，返回后应用。"
-                    else -> "点按标签编辑译名与分类"
-                },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if(onToggle != null && onConfirmSelection == null && included.isEmpty() && excluded.isEmpty()) {
+                    KeywordSelectionLegend()
+                }
                 selectionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 persistenceError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
             HorizontalDivider()
-            if(results?.isEmpty() == true) EmptyState("没有匹配的标签", "换个关键词或分类试试。", Icons.Outlined.SearchOff)
+            if(results?.isEmpty() == true) EmptyState("没有匹配的标签", icon = Icons.Outlined.SearchOff)
             else key(settledQuery, activeCategory) {
                 KeywordTagCloud(results.orEmpty(), included, excluded,
                     { if(onToggle != null) onToggle(it) else editing = it }, Modifier.weight(1f).fillMaxWidth(),
-                    searchableOnly = onToggle != null && onConfirmSelection == null)
+                    searchableOnly = onToggle != null && onConfirmSelection == null, showState = onToggle != null)
             }
         }
     }
@@ -207,8 +208,6 @@ class KeywordLibraryActions(
     }
     AppSheet(onDismissRequest = onDismiss) {
         Text("分类管理", Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.titleLarge)
-        Text(if(LocalEInkMode.current) "点按左侧箭头调整分类顺序。" else "拖动左侧手柄调整顺序，点按手柄也可逐项移动。", Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         AppButton(onClick = { creating = true }, enabled = categories.size < KeywordLibrary.MAX_CATEGORIES,
             modifier = Modifier.padding(horizontal = 20.dp).heightIn(min = 48.dp)) { Icon(Icons.Outlined.Add, null); Text("新建分类") }
         error?.let { Text(it, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.error) }

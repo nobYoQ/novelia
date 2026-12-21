@@ -136,11 +136,11 @@ import cc.novelia.app.ui.components.book.bookRowStatus
         AppScrollColumn(contentModifier = Modifier.padding(bottom = 28.dp).testTag("cloud-selection-menu")) {
             Text("更多操作", Modifier.padding(20.dp), style = MaterialTheme.typography.titleLarge)
             Box(Modifier.testTag("cloud-import-all-web")) {
-                MenuRow("导入全部网络小说", "所有云端收藏夹中的网络小说，跨页加入本地", Icons.Outlined.LibraryAdd,
+                MenuRow("导入全部网络小说", Icons.Outlined.LibraryAdd,
                     { more = false; onImportAll(false) })
             }
             Box(Modifier.testTag("cloud-import-all-wenku")) {
-                MenuRow("导入全部文库小说", "所有云端收藏夹中的文库小说，跨页加入本地", Icons.Outlined.LibraryAdd,
+                MenuRow("导入全部文库小说", Icons.Outlined.LibraryAdd,
                     { more = false; onImportAll(true) })
             }
         }

@@ -29,18 +29,20 @@ import cc.novelia.app.ui.navigation.AppController
         Text("帖子草稿箱", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
         AppTextButton(onClick = onClose) { Text("关闭") }
     }
-    Text("新帖和修改草稿保存在此设备。旧站草稿按新帖续写，发布前需重新选择分类。", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall)
     AppFilledTonalButton(onClick = { onClose(); c.go("compose") }, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
         Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Text(" 新建草稿")
     }
     AppLazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-        if(drafts.isEmpty()) item { EmptyState("还没有帖子草稿", "新建帖子或修改已发布的帖子，输入会自动保存。", Icons.Outlined.Drafts) }
+        if(drafts.isEmpty()) item { EmptyState("还没有帖子草稿", icon = Icons.Outlined.Drafts) }
         items(drafts, key = { it.key }) { draft ->
             val articleId = ArticleDrafts.editedArticleId(draft.key)
-            val source = if(ArticleDrafts.isForumNewPostKey(draft.key) || articleId != null) "论坛" else "恢复的旧草稿"
-            val kind = if(articleId == null) "新帖" else "修改已发布帖子"
+            val kind = when {
+                articleId != null -> "编辑帖子"
+                ArticleDrafts.isForumNewPostKey(draft.key) -> "新帖"
+                else -> "旧草稿 · 需重选分类"
+            }
             val length = if(draft.content.isBlank()) "仅标题" else "${draft.content.length} 字"
-            MenuRow(draft.displayTitle, "$source · $kind · $length · 点击续写", Icons.Outlined.Description,
+            MenuRow(draft.displayTitle, "$kind · $length", Icons.Outlined.Description,
                 { onClose(); c.go(if(articleId == null) "compose?draft=${encodeSegment(draft.key)}" else "compose?article=${encodeSegment(articleId)}") },
                 trailing = { AppIconButton(onClick = { deleting = draft }) { Icon(Icons.Outlined.DeleteOutline, "删除草稿 ${draft.displayTitle}") } })
         }

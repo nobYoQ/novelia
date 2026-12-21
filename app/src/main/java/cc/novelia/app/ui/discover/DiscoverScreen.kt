@@ -233,7 +233,7 @@ import kotlinx.coroutines.sync.withPermit
                                     onNext = { setPage(section, page + 1) },
                                     onSettings = { c.go("settings?section=CONTENT") })
                             } else {
-                                EmptyState("没有找到匹配的作品", if(filterCount > 0) "先放宽筛选条件，搜索关键词会保留。" else if(submitted.isNotBlank()) "试试较短的关键词。" else "书源暂时没有返回作品。", Icons.Outlined.SearchOff,
+                                EmptyState("没有找到匹配的作品", if(filterCount > 0 && submitted.isNotBlank()) "放宽筛选会保留关键词" else null, Icons.Outlined.SearchOff,
                                     if(filterCount > 0) "放宽筛选" else if(submitted.isNotBlank()) "浏览全部作品" else "重新加载",
                                     { if(filterCount > 0) applyFilters(section, DiscoverFilters()) else if(submitted.isNotBlank()) { queryField.setTextAndPlaceCursorAtEnd(""); submitted = ""; resetPages() } else refresh() }, sticker = Sticker.Curious)
                             }
@@ -291,7 +291,7 @@ import kotlinx.coroutines.sync.withPermit
             if(if(recent) searches.isEmpty() else local.savedSearchPresets.isEmpty()) Text(if(recent) "还没有搜索记录" else "还没有保存的搜索", Modifier.padding(20.dp),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if(recent) searches.forEach { value ->
-                MenuRow(value, "点击搜索", Icons.Outlined.History, { queryField.setTextAndPlaceCursorAtEnd(value); searchListOpen = ""; search() })
+                MenuRow(value, Icons.Outlined.History, { queryField.setTextAndPlaceCursorAtEnd(value); searchListOpen = ""; search() })
             } else local.savedSearchPresets.forEach { value ->
                 MenuRow(value.name, value.summary(), Icons.Outlined.Bookmark,
                     { searchListOpen = ""; applyPreset(value) },

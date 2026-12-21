@@ -154,8 +154,7 @@ fun SearchAssistantPanel(
                                     supportingText = if(tagQuery.trim().length > KeywordCatalog.MAX_TEXT_LENGTH) ({ Text("最多 ${KeywordCatalog.MAX_TEXT_LENGTH} 个字符") }) else null,
                                     modifier = Modifier.fillMaxWidth().testTag("assistant-tag-input"))
                                 KeywordCategoryChips(listOf("全部") + categoryNames, category, { category = it }, Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp))
-                                if(candidates.isNotEmpty() || manual != null) Text("点一次包含，再点排除", style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if((candidates.isNotEmpty() || manual != null) && includedTags.isEmpty() && excludedTags.isEmpty()) KeywordSelectionLegend()
                                 AppChipFlowRow() {
                                     candidates.forEach { entry ->
                                         key(entry.original) {
@@ -175,10 +174,10 @@ fun SearchAssistantPanel(
                                 if(includedTags.isNotEmpty() || excludedTags.isNotEmpty()) {
                                     Text("已选标签", style = MaterialTheme.typography.titleSmall)
                                     AppChipFlowRow() {
-                                        (includedTags.map { it to true } + excludedTags.map { it to false }).forEach { (original, include) ->
+                                        (includedTags + excludedTags).forEach { original ->
                                             val entry = lookup[original] ?: KeywordEntry(original)
                                             key(original) {
-                                                KeywordSelectionChip("${if(include) "包含" else "排除"}：${entry.label}", selection.stateOf(original), { cycleTag(original) },
+                                                KeywordSelectionChip(entry.label, selection.stateOf(original), { cycleTag(original) },
                                                     modifier = Modifier.testTag("assistant-selected-$original"),
                                                     trailingIcon = { AppIconButton(onClick = { removeTag(original) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Close, "移除条件 $original", Modifier.size(16.dp)) } })
                                             }

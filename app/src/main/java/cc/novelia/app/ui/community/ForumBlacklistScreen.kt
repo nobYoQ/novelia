@@ -16,6 +16,7 @@ import cc.novelia.app.ui.components.base.AppLazyColumn
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.AsyncContent
 import cc.novelia.app.ui.components.base.EmptyState
+import cc.novelia.app.ui.components.base.HelpButton
 import cc.novelia.app.ui.components.base.Screen
 import cc.novelia.app.ui.components.base.TextPrompt
 import cc.novelia.app.ui.components.base.displayDate
@@ -43,21 +44,20 @@ import java.time.Instant
         }
     }
     Screen("账号黑名单", c::back, actions = {
+        if(profile != null) HelpButton("账号黑名单说明", "拉黑后，此账号在各设备上都会隐藏对方的帖子和评论。本机屏蔽请在“屏蔽管理”中调整。")
         if(profile != null) AppIconButton(enabled = !saving, onClick = { adding = true }) {
             Icon(Icons.Outlined.Add, "按用户 ID 拉黑")
         }
     }) { padding ->
         if(profile == null) Box(Modifier.padding(padding)) {
-            EmptyState("登录后管理账号黑名单", "拉黑设置保存在账号中，可在不同设备使用。", Icons.Outlined.PersonOff,
+            EmptyState("登录后管理账号黑名单", "跨设备同步", Icons.Outlined.PersonOff,
                 "登录论坛", { c.go("forum-login") })
         } else AsyncContent(listOf(binding, revision), load = { api.list(binding) }, modifier = Modifier.padding(padding)) { result, _ ->
             AppLazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Text("${profile?.username} · ${result.total} / 1000 人", style = MaterialTheme.typography.titleMedium)
-                    Text("拉黑后，该用户的帖子和评论将从当前账号的列表中隐藏。本地屏蔽可在设置中单独管理。",
-                        Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 }
-                if(result.items.isEmpty()) item { EmptyState("账号黑名单为空", "可以从帖子或评论中拉黑用户。", Icons.Outlined.PersonOff) }
+                if(result.items.isEmpty()) item { EmptyState("账号黑名单为空", icon = Icons.Outlined.PersonOff) }
                 items(result.items, key = { it.userId }) { entry ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {

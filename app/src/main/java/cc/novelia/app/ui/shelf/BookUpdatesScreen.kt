@@ -55,10 +55,10 @@ import cc.novelia.app.ui.navigation.AppController
     val status = when {
         manual?.active == true -> manual
         requested -> ShelfCheckStatus("正在提交书架检查…", active = true)
+        !hasOnlineBooks -> ShelfCheckStatus("没有可检查的在线书籍", finishedAt = last?.finishedAt ?: 0L)
         manual != null && (last == null || manual.finishedAt >= last.finishedAt) -> manual
         last != null -> ShelfCheckStatus(last.message, finishedAt = last.finishedAt)
-        hasOnlineBooks -> ShelfCheckStatus("尚未检查书架更新")
-        else -> ShelfCheckStatus("没有可检查的在线书籍")
+        else -> ShelfCheckStatus("尚未检查书架更新")
     }
     ProfileDetailScreen("书架更新", onBack, actions = {
         AppIconButton(onClick = onCheck, enabled = hasOnlineBooks && !status.active) { Icon(Icons.Outlined.Refresh, "检查更新") }
@@ -68,15 +68,14 @@ import cc.novelia.app.ui.navigation.AppController
                 Text(status.message, Modifier.semantics { if(!status.active) liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
                 status.progress?.let { progress -> AppLinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth()) }
                 if(status.finishedAt > 0) Text("最近检查：${syncTime(status.finishedAt)}" +
-                    (last?.takeIf { it.finishedAt == status.finishedAt }?.total?.let { " · 共 $it 本" } ?: ""), style = MaterialTheme.typography.bodySmall)
-                if(last != null && !status.active && manual?.finishedAt == 0L) {
+                    (last?.takeIf { it.finishedAt == status.finishedAt }?.total?.takeIf { it > 0 }?.let { " · 共 $it 本" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                if(hasOnlineBooks && last != null && !status.active && manual?.finishedAt == 0L) {
                     Text(manual.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 }
-                if(!hasOnlineBooks) Text("只检查已收藏的在线书籍，本地文件无需检查。", style = MaterialTheme.typography.bodyMedium)
             }
         } }
-        item { ProfileSectionTitle("待查看的更新 · ${books.size} 本") }
-        if(books.isEmpty()) item { ProfileEmptyState("暂时没有未读更新", "新增章节、译文和分卷会列在这里。", Icons.Outlined.AutoStories) }
+        if(books.isNotEmpty()) item { ProfileSectionTitle("待查看的更新 · ${books.size} 本") }
+        else if(hasOnlineBooks && !status.active) item { ProfileEmptyState("暂时没有未读更新", icon = Icons.Outlined.AutoStories) }
         items(books, key = { it.book.ref.key }) { saved ->
             val update = state.bookUpdates[saved.book.ref.key]
             ProfileDetailCard {

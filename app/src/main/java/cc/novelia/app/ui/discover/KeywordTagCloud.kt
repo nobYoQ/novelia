@@ -35,7 +35,7 @@ private data class MeasuredKeyword(val entry: KeywordEntry, val width: Int)
 @Composable internal fun KeywordTagCloud(
     entries: List<KeywordEntry>, included: List<String>, excluded: List<String>,
     onClick: (KeywordEntry) -> Unit, modifier: Modifier = Modifier,
-    searchableOnly: Boolean = false,
+    searchableOnly: Boolean = false, showState: Boolean = false,
 ) {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
@@ -48,9 +48,9 @@ private data class MeasuredKeyword(val entry: KeywordEntry, val width: Int)
     BoxWithConstraints(modifier) {
         val available = with(density) { (maxWidth - 40.dp).roundToPx().coerceAtLeast(1) }
         val spacing = with(density) { ChipSpacing.roundToPx() }
-        val horizontalPadding = with(density) { 32.dp.roundToPx() }
+        val horizontalPadding = with(density) { (if(showState) 48.dp else 32.dp).roundToPx() }
         val minimumWidth = with(density) { 48.dp.roundToPx() }
-        val rows by produceState<List<List<MeasuredKeyword>>?>(null, entries, available, density, direction, fonts, style, faces) {
+        val rows by produceState<List<List<MeasuredKeyword>>?>(null, entries, available, density, direction, fonts, style, faces, showState) {
             value = null
             value = withContext(Dispatchers.Default) {
                 // 每轮任务独享测量器，取消或替换的搜索不共享可变测量缓存。
@@ -86,7 +86,7 @@ private data class MeasuredKeyword(val entry: KeywordEntry, val width: Int)
                             }
                             KeywordSelectionChip(entry.label, state, { onClick(entry) },
                                 modifier = Modifier.width(with(density) { width.toDp() }).testTag("library-tag-${entry.original}"),
-                                enabled = !searchableOnly || KeywordCatalog.canSearch(entry.original), maxLines = 2)
+                                enabled = !searchableOnly || KeywordCatalog.canSearch(entry.original), maxLines = 2, showState = showState)
                         }
                     }
                 }

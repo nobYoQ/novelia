@@ -122,6 +122,11 @@ class ForumEditorUiTest {
         compose.onNodeWithTag("forum-rules-notice").assertDoesNotExist()
         compose.onNodeWithTag("article-title").performScrollTo().performTextReplacement("保留草稿")
         compose.onNodeWithTag("article-body").performScrollTo().performTextReplacement("提示不会遮挡正文输入")
+        compose.onNodeWithText("预览").performClick()
+        compose.onNodeWithTag("forum-publishing-notice").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("提问前先阅读", substring = true).assertExists()
+        compose.onNodeWithText("编辑").performClick()
+        compose.onNodeWithTag("article-body").performScrollTo().assertTextContains("提示不会遮挡正文输入")
         compose.onNodeWithTag("article-submit").performScrollTo().assertIsEnabled()
     }
 

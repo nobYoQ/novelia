@@ -97,16 +97,12 @@ import cc.novelia.app.ui.theme.LocalEInkMode
                     val plan = effective ?: task.plan
                     val done = if(effective != null) plan.ids.size - left else task.completed
                     val pending = (plan.ids.size - done - plan.failures.size).coerceAtLeast(0)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(remember(plan.ids, directory) { chapterRangeLabel(plan.ids, directory) },
-                            Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        Text("${done * 100 / plan.ids.size}%", style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary)
-                    }
+                    Text(remember(plan.ids, directory) { chapterRangeLabel(plan.ids, directory) },
+                        style = MaterialTheme.typography.titleSmall)
                     if(!LocalEInkMode.current) AppLinearProgressIndicator(
                         progress = { done.toFloat() / plan.ids.size }, modifier = Modifier.fillMaxWidth())
-                    if(busy) Text("正在缓存 $done / ${plan.ids.size} 章")
-                    Text("已缓存 $done 章 · 失败 ${plan.failures.size} 章 · 待处理 $pending 章",
+                    Text(if(busy) "正在缓存 $done / ${plan.ids.size} 章" + if(plan.failures.isEmpty()) "" else " · 失败 ${plan.failures.size} 章"
+                        else "已缓存 $done 章 · 失败 ${plan.failures.size} 章 · 待处理 $pending 章",
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("cache-task-counts"))
                     if(!busy && cached != null && left == 0) {
                         Text(if(effective == null) "原任务章节已不在当前目录中。" else "任务范围内的章节已全部缓存。")
@@ -123,12 +119,12 @@ import cc.novelia.app.ui.theme.LocalEInkMode
                     if(missingMode) {
                         if(coverage == null) Text("正在核对本机缓存…")
                         else {
-                            Text("共 $count 章，已缓存 ${coverage.cached} 章，缺失 ${coverage.missing} 章。")
+                            Text("已缓存 ${coverage.cached} / $count 章 · 缺失 ${coverage.missing} 章")
                             if(coverage.nextMissing.isNotEmpty()) Text(chapterRangeLabel(coverage.nextMissing, directory))
-                            if(coverage.missing > MAX_CACHE_BATCH) Text("本次按目录顺序补齐前 $MAX_CACHE_BATCH 个缺章，完成后可继续下一批。")
+                            if(coverage.missing > MAX_CACHE_BATCH) Text("本批补齐前 $MAX_CACHE_BATCH 个缺章")
                         }
                     } else {
-                        Text("共 $count 章，按目录正序编号。每批最多 $MAX_CACHE_BATCH 章，自动跳过已有缓存。")
+                        Text("共 $count 章 · 正序编号 · 每批最多 $MAX_CACHE_BATCH 章")
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             AppTextField(first, { first = it.filter(Char::isDigit).take(7) }, label = { Text("起始章") }, singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f).testTag("cache-first"))
@@ -136,7 +132,7 @@ import cc.novelia.app.ui.theme.LocalEInkMode
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f).testTag("cache-last"))
                         }
                     }
-                    Text("缓存预算 256 MB，超出时会自动清理较旧内容。", style = MaterialTheme.typography.bodySmall)
+                    Text("跳过已缓存章节，超过 256 MB 自动清理旧缓存。", style = MaterialTheme.typography.bodySmall)
                 }
                 if(!busy && !closeOnly) Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(wifi, role = Role.Switch, onValueChange = { wifiOverride = it }),

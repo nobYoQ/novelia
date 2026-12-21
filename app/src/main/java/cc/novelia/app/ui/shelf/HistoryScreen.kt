@@ -109,7 +109,7 @@ private fun rememberHistoryCatalogs(c: AppController, books: List<BookCard>, bin
         item { ProfileChoiceRow("历史来源", listOf("此设备", "原站云端"), tab) { tab = it } }
         item { ProfileToggle("暂停阅读历史", "时长统计同时暂停，续读位置仍会保存", state.historyPaused, onChange = ::pauseHistory) }
         if(tab == 0) {
-            if(history.isEmpty()) item { ProfileEmptyState("还没有阅读记录", "打开一本小说，最近阅读记录就会出现在这里。") }
+            if(history.isEmpty()) item { ProfileEmptyState("还没有阅读记录") }
             items(history, key = { it.key }, contentType = { "book" }) { (key, entry) ->
                 val saved = booksByKey[key]
                 val source = deviceBook(key, entry)
@@ -143,7 +143,7 @@ private fun rememberHistoryCatalogs(c: AppController, books: List<BookCard>, bin
             LaunchedEffect(cards) { c.store.update { it.withCloudReadingMetadata(cards, c.session.profile.value?.username) } }
             // 云端每页最多 20 条，共用外层滚动，放大文字时仍能滚过筛选区。
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if(cards.isEmpty()) ProfileEmptyState("暂无云端阅读历史", "登录后阅读的小说会出现在这里。")
+                if(cards.isEmpty()) ProfileEmptyState("暂无云端阅读历史")
                 cards.forEach { book -> key(book.ref.key) {
                     val saved = booksByKey[book.ref.key]?.book
                     val catalog = catalogs[book.ref]

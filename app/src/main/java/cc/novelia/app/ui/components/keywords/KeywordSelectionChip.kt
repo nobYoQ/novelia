@@ -4,6 +4,12 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material3.Icon
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +43,7 @@ import cc.novelia.app.ui.theme.isMonochromeTheme
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     maxLines: Int = Int.MAX_VALUE,
+    showState: Boolean = true,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -66,6 +73,14 @@ import cc.novelia.app.ui.theme.isMonochromeTheme
                 KeywordSelectionState.Excluded -> "已排除"
             }
         },
+        leadingIcon = if(!showState) null else ({
+            val icon = when(state) {
+                KeywordSelectionState.Included -> Icons.Outlined.Check
+                KeywordSelectionState.Excluded -> Icons.Outlined.Remove
+                KeywordSelectionState.Unselected -> Icons.Outlined.RadioButtonUnchecked
+            }
+            Icon(icon, null, Modifier.size(16.dp))
+        }),
         trailingIcon = trailingIcon, enabled = enabled,
         colors = FilterChipDefaults.filterChipColors(containerColor = background, selectedContainerColor = background,
             labelColor = foreground, selectedLabelColor = foreground,

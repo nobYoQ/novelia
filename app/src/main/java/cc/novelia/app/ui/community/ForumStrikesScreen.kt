@@ -35,13 +35,12 @@ import java.time.format.DateTimeFormatter
     var page by rememberSaveable(binding) { mutableIntStateOf(0) }
     Screen("处罚记录", c::back) { padding ->
         if(profile == null) Box(Modifier.padding(padding)) {
-            EmptyState("登录后查看处罚记录", "使用论坛账号查看处罚依据和撤销状态。", Icons.Outlined.Gavel, "登录论坛", { c.go("forum-login") })
+            EmptyState("登录后查看处罚记录", icon = Icons.Outlined.Gavel, action = "登录论坛", onAction = { c.go("forum-login") })
         } else AsyncContent(listOf(binding, page), load = { c.forumAccountApi.strikes(page, binding) }, modifier = Modifier.padding(padding)) { result, reload ->
             Column {
                 ForumStrikeReadConfirmation(result.latestStrikeId, binding, { c.forumAccountApi.markStrikesRead(it, binding) }, reload)
                 AppLazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    item { Text("查看账号处罚及其撤销状态", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    if(result.items.isEmpty()) item { EmptyState("暂无处罚记录", "你的账号目前没有处罚记录。", Icons.Outlined.Gavel) }
+                    if(result.items.isEmpty()) item { EmptyState("暂无处罚记录", icon = Icons.Outlined.Gavel) }
                     items(result.items, key = { it.id }) { ForumStrikeCard(it) }
                     item { PageControls(page, result.pageCount()) { page = it } }
                 }

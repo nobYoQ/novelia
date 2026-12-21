@@ -154,14 +154,14 @@ import cc.novelia.app.ui.theme.appReducedMotion
             }
             if(detail == null) {
                 if(files.downloadedIds.isEmpty() && files.other.isEmpty()) item {
-                    Text("本机暂无分卷，可通过“管理挂载”添加已导入的文件。", Modifier.padding(20.dp), style = MaterialTheme.typography.bodyMedium)
+                    Text("本机暂无分卷", Modifier.padding(20.dp), style = MaterialTheme.typography.bodyMedium)
                 }
                 return@VolumeList
             }
-            if(profile == null) item { EmptyState("登录后查看文库文件", "文库的资源目录与下载遵循原站权限。", action = "登录", onAction = { c.go("login") }) }
+            if(profile == null) item { EmptyState("登录后查看文库文件", action = "登录", onAction = { c.go("login") }) }
             if(detail.volumeZh.isNotEmpty() && profile?.role == "admin") item { SectionTitle("中文文件") }
             if(profile?.role == "admin") items(detail.volumeZh, key = { "zh-$it" }, contentType = { "chinese-volume" }) { name ->
-                MenuRow(name, "打开原站提供的中文资源", Icons.Outlined.Description, { c.external("https://n.novelia.cc/files-wenku/${book.ref.id}/${encodeSegment(name)}") })
+                MenuRow(name, Icons.Outlined.OpenInNew, { c.external("https://n.novelia.cc/files-wenku/${book.ref.id}/${encodeSegment(name)}") })
             }
             if(detail.volumes.isNotEmpty()) item { SectionTitle("出版卷目") }
             items(detail.volumes, key = { "published-${it.asin}" }, contentType = { "book" }) { volume ->
@@ -175,7 +175,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
                 AppOutlinedButton(onClick = onUpload, enabled = !uploadBusy, modifier = Modifier.fillMaxWidth().padding(20.dp)) { Text(if(uploadBusy) "正在上传…" else "上传日文分卷") }
             }
             if(files.downloadedIds.isEmpty() && files.other.isEmpty() && detail.volumes.isEmpty() && detail.volumeZh.isEmpty() && translated.isEmpty() && profile != null) item {
-                EmptyState("暂时没有可用分卷", "可刷新资料，或在具有编辑权限时上传资源。", action = "刷新", onAction = onRefresh)
+                EmptyState("暂时没有可用分卷", action = "刷新", onAction = onRefresh)
             }
         }
     }
@@ -195,7 +195,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
     AppListItem(
         headlineContent = { Text(id, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(listOfNotNull(volume?.let { "Sakura ${it.sakura} · GPT ${it.gpt} · 有道 ${it.youdao} / ${it.total}" },
-            if(readable) "已下载，点击阅读" else if(!complete) "译文尚未完成" else null).joinToString(" · ")) },
+            if(readable) "已下载" else if(!complete) "译文尚未完成" else null).joinToString(" · ")) },
         trailingContent = {
             if(selecting) AppCheckbox(checked, onCheckedChange = null, enabled = complete)
             else Row {

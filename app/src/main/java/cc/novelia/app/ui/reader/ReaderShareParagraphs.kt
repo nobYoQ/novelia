@@ -59,7 +59,7 @@ internal fun shareableParagraphs(versions: List<ReadingParagraph>, visible: List
     ReaderSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.8f).padding(horizontal = 20.dp)) {
             Text("选择要分享的段落", style = MaterialTheme.typography.titleLarge)
-            Text("勾选的段落会按正文顺序生成一张长图。", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(8.dp))
             if (paragraphs == null) {
                 Text("正在整理本章段落…", Modifier.weight(1f))
             } else {
@@ -87,7 +87,7 @@ internal fun shareableParagraphs(versions: List<ReadingParagraph>, visible: List
                 AppButton(onClick = {
                     val text = paragraphCardText(paragraphs.orEmpty()) { if (it.index in selected) it.text else null }
                     if (text.isNotBlank()) onPreview(text)
-                }, enabled = paragraphs?.any { it.index in selected } == true) { Text("预览 · ${selected.size} 段") }
+                }, enabled = paragraphs?.any { it.index in selected } == true) { Text("预览长图 · ${selected.size} 段") }
             }
         }
     }

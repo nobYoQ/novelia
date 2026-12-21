@@ -96,7 +96,7 @@ import kotlinx.coroutines.isActive
                 ProfileEmptyState("还没有阅读时长", when {
                     historyPaused -> "恢复阅读历史后开始记录。"
                     !stats.enabled -> "可在统计设置中开启记录。"
-                    else -> "开始阅读后，这里会显示阅读趋势。"
+                    else -> null
                 })
             }
             else if(scopeKey == null && pie) item(key = "pie") { key(scopeKey) { ReadingBookPie(report) } }

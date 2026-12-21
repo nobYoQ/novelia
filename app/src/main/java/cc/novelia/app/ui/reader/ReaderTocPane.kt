@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -149,7 +150,7 @@ import kotlinx.coroutines.launch
                         modifier = Modifier.fillMaxWidth().padding(start = indent).testTag("reader-toc-chapter-$id").semantics { selected = active }.motionClickable { onRead(item) }
                     )
                 }
-                if(entries.isEmpty()) item { EmptyState("没有匹配的章节", "修改搜索词或清空搜索后重试。") }
+                if(entries.isEmpty()) item { EmptyState("没有匹配的章节", icon = Icons.Outlined.SearchOff) }
             }
         }
     }

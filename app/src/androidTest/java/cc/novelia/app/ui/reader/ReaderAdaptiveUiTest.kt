@@ -217,7 +217,9 @@ class ReaderAdaptiveUiTest {
         compose.onNodeWithTag("reader-replacement-source").performTextInput("森林小路")
         compose.onNodeWithTag("reader-replacement-target").performTextInput("石板街道")
         compose.onNodeWithText("保存到本书").performClick()
-        compose.onNodeWithText("完成").performClick()
+        compose.onNodeWithText("添加规则").assertIsDisplayed()
+        compose.onNodeWithText("关闭面板").performClick()
+        compose.onNodeWithTag("reader-replacements-panel").assertDoesNotExist()
         compose.onNodeWithText("关闭面板").performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("石板街道", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         compose.runOnIdle {
@@ -1461,7 +1463,7 @@ class ReaderAdaptiveUiTest {
         compose.onNode(hasText("第三段正文。", substring = true) and isToggleable()).performClick().assertIsOn()
         compose.onNode(hasText("第一段正文。") and isToggleable()).performClick().assertIsOn()
         compose.onNode(hasText("第二段正文。") and isToggleable()).performClick().assertIsOff()
-        compose.onNodeWithText("预览 · 2 段").performClick()
+        compose.onNodeWithText("预览长图 · 2 段").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("分享图片预览").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("下一张").assertDoesNotExist()
         compose.onNodeWithContentDescription("分享图片预览").performTouchInput { swipeUp() }

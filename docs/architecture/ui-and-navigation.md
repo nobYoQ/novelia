@@ -39,6 +39,15 @@ c.openMarkdownLink(url, baseUrl)
 
 设置分类保留页内导航和 `rememberSaveable` 分类恢复，通过 `SeekableTransitionState` 驱动整页 `AnimatedContent`，标题与内容一起进出。设置与根导航复用 [AppPageMotion.kt](../../app/src/main/java/cc/novelia/app/ui/theme/AppPageMotion.kt) 的 24 dp 位移、220 ms 入场/位移及 120 ms 淡出；返回反向播放，不启用尺寸动画。退场页面隐藏无障碍入口；静态模式及转场中开启减少动效直接完成切换，不重建当前页面的记忆状态。
 
+## 操作与提示
+
+设置页可解释选项的作用和取舍。其他页面优先用图标、短标题和控件状态引导操作。
+
+- 菜单用 `MenuRow` 显示图标和动作。只有当前归属、处理范围或操作后果需要补充时才加副标题。当前选项用勾选标记，读屏同步报告选中状态。
+- 空列表用 `EmptyState` 或 `ProfileEmptyState` 显示图标和简短标题。已有清空、添加或重试入口时，避免重复按钮和操作说明。
+- 复杂规则可放进 `HelpButton` 或折叠区。输入错误就近显示，影响数据、权限、费用或隐私的提示放在确认操作之前。
+- 图标按钮提供明确的读屏名称，装饰图标无需重复朗读旁边的文字。电子纸和单色主题用形状、勾选或线条区分状态。
+
 ## 边缘工具栏覆盖层
 
 [EdgeToolbar.kt](../../app/src/main/java/cc/novelia/app/ui/toolbar/EdgeToolbar.kt) 挂在 `NavHost` 同级，观察工具栏偏好和活动下载数量的轻量投影。圆点与面板不改变正文视口；面板一次测量后按圆点中心定位并夹在可用区域内，内容超高时滚动。根导航报告实际底栏高度和侧栏宽度，阅读器按导航项 ID 报告菜单、阻挡浮层及上下工具栏高度，避免退出中的旧章节影响当前页面。

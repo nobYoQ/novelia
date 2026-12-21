@@ -108,7 +108,7 @@ import kotlinx.coroutines.flow.map
                 Box(Modifier.weight(1f).fillMaxHeight().testTag("library-detail-pane")) {
                     if(selectedKey != null) detailPane(selectedKey)
                     else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        EmptyState("选择一本书", "点击左侧书籍，在这里查看详情与目录。")
+                        EmptyState("选择一本书")
                     }
                 }
             }

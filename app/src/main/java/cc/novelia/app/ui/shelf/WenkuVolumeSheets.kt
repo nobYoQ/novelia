@@ -79,6 +79,10 @@ import cc.novelia.app.ui.components.book.bookRowStatus
     var chosen by rememberSaveable(parent.book.ref.key) { mutableStateOf(books.filter { it.book.ref.isLocal && it.parentWenkuKey == parent.book.ref.key }.map { it.book.ref.key }) }
     val localBooks = remember(books) { books.filter { it.book.ref.isLocal }.sortedBy { it.book.title } }
     val parents = remember(books) { books.filter { it.book.ref.isVolumeParent }.associateBy { it.book.ref.key } }
+    val chosenKeys = remember(chosen) { chosen.toSet() }
+    val moving = remember(localBooks, chosenKeys, parent.book.ref) {
+        localBooks.count { it.book.ref.key in chosenKeys && it.parentWenkuKey != null && it.parentWenkuKey != parent.book.ref.key }
+    }
     val filtered = remember(localBooks, query) { localBooks.filter { it.book.title.contains(query, true) } }
     AppSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxHeight(.85f).navigationBarsPadding().imePadding()) {
@@ -86,26 +90,28 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                 item("heading") {
                     Text("管理挂载分卷", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
                     Text(parent.book.title, Modifier.padding(horizontal = 20.dp), language = parent.book.displayLanguage, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                    Text("勾选已导入的书籍作为分卷，取消勾选可解除挂载。已挂载的书籍会移到当前作品。", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
                 }
                 item("search") {
                     AppTextField(query, { query = it }, label = { Text("搜索本地分卷") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
                         singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp))
                 }
-                if(localBooks.isEmpty()) item { Text("还没有可挂载的分卷，请先下载并导入阅读，或导入本地文件。", Modifier.padding(20.dp)) }
+                if(localBooks.isEmpty()) item { Text("请先导入本地文件或下载的分卷", Modifier.padding(20.dp)) }
                 else if(filtered.isEmpty()) item { Text("没有匹配的本地分卷", Modifier.padding(20.dp)) }
                 items(filtered, key = { it.book.ref.key }) { volume ->
                     val key = volume.book.ref.key
+                    val owner = parents[volume.parentWenkuKey]
                     AppListItem(headlineContent = { Text(volume.book.title, language = volume.book.displayLanguage, maxLines = 2) },
-                        supportingContent = { Text(parents[volume.parentWenkuKey]?.let { "已挂载：${it.book.title}" } ?: "未挂载") },
+                        supportingContent = if(owner == null) null else ({ Text("已挂载：${owner.book.title}") }),
                         leadingContent = { VolumeCover(volume) },
-                        trailingContent = { AppCheckbox(key in chosen, onCheckedChange = null) },
-                        modifier = Modifier.testTag("mount-volume-$key").toggleable(key in chosen, role = Role.Checkbox) { checked ->
+                        trailingContent = { AppCheckbox(key in chosenKeys, onCheckedChange = null) },
+                        modifier = Modifier.testTag("mount-volume-$key").toggleable(key in chosenKeys, role = Role.Checkbox) { checked ->
                             chosen = if(checked) (chosen + key).distinct() else chosen - key
                         })
                 }
             }
-            AppButton(onClick = { onSave(chosen.toSet().intersect(localBooks.map { it.book.ref.key }.toSet())) },
+            if(moving > 0) Text("保存后将从其他作品移入 $moving 卷", Modifier.padding(horizontal = 20.dp),
+                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+            AppButton(onClick = { onSave(chosenKeys.intersect(localBooks.map { it.book.ref.key }.toSet())) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) { Text("保存挂载（${chosen.size}）") }
         }
     }

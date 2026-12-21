@@ -111,14 +111,13 @@ internal fun appDownloadDescription(state: AppDownloadState, fallback: String): 
             state.candidate?.let { Text(it.label) }
             when(state.phase) {
                 AppDownloadPhase.PreviewConsent -> Text("预览版本不稳定，可能存在功能异常或数据问题。建议先备份阅读资料；测试签名可能无法覆盖正式版。确定后开始下载。")
-                AppDownloadPhase.Ready -> Text("安装包已下载并校验完成。点击“立即安装”打开系统安装界面；选择“稍后”会保留安装包，再次点击下载按钮将先检查更新，有更新则下载新包，否则安装已下载版本。")
-                AppDownloadPhase.Checking -> Text("正在检查当前版本和最新发行信息…")
+                AppDownloadPhase.Ready -> Text("安装包已校验，选择“稍后”会保留安装包。")
+                AppDownloadPhase.Checking -> if(!static) AppLinearProgressIndicator(Modifier.fillMaxWidth()) else Text("正在检查…")
                 AppDownloadPhase.Downloading -> {
                     if(state.progress != null) AppLinearProgressIndicator(progress = { state.progress!! }, modifier = Modifier.fillMaxWidth().testTag("app-apk-progress"))
                     else if(!static) AppLinearProgressIndicator(Modifier.fillMaxWidth().testTag("app-apk-progress"))
                     Text("${state.progress?.let { "${(it * 100).toInt()}% · " }.orEmpty()}${apkSize(state.bytes)} / ${if(state.total > 0) apkSize(state.total) else "未知大小"}")
-                    Text("可在后台继续下载，完成后会提示安装。")
-                }
+                    }
                 else -> Unit
             }
             state.message?.let { Text(it, modifier = Modifier.testTag("app-apk-message"),

@@ -139,10 +139,11 @@ class KeywordLibraryUiTest {
         compose.onNodeWithTag("library-tag-标签").performClick()
         compose.onNodeWithTag("keyword-translation").assertDoesNotExist()
         compose.onNodeWithTag("keyword-open-library").performClick()
-        compose.onNodeWithText("点按标签编辑译名与分类").assertIsDisplayed()
+        compose.onNodeWithTag("keyword-open-library").assertDoesNotExist()
+        compose.onNodeWithText("点按标签编辑译名与分类").assertDoesNotExist()
         compose.waitUntil { compose.onAllNodesWithTag("library-tag-标签").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("library-tag-标签").performClick()
-        compose.onNodeWithTag("keyword-translation").performTextReplacement("新译名")
+        compose.onNodeWithTag("keyword-translation").assertIsDisplayed().performTextReplacement("新译名")
         compose.onNodeWithText("保存翻译").performClick()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("keyword-open-library").assertIsDisplayed()

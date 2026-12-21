@@ -123,7 +123,7 @@ import cc.novelia.app.ui.components.base.Screen
     }
 }
 
-@Composable internal fun ProfileEmptyState(title: String, message: String, icon: ImageVector = Icons.Outlined.AutoStories,
+@Composable internal fun ProfileEmptyState(title: String, message: String? = null, icon: ImageVector = Icons.Outlined.AutoStories,
     action: String? = null, onAction: () -> Unit = {},
 ) {
     ProfileDetailCard { EmptyState(title, message, icon, action, onAction) }
