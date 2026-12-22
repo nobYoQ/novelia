@@ -90,7 +90,7 @@ import kotlinx.coroutines.CancellationException
             }
             fun saveFavorite(value: Boolean) {
                 if(favorite.saving || favorite.saved == value) return
-                c.action(if(value) "已收藏到云端" else "已取消收藏") {
+                c.action {
                     c.forumSession.ensureCurrent(binding)
                     favorite.setSaved(value) { c.forumApi.favorite(forumId, it) }
                 }

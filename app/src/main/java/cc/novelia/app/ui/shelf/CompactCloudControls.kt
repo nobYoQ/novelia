@@ -72,7 +72,7 @@ import cc.novelia.app.ui.components.book.WebSourceOptions
             if(kind == 0) ShelfSearchToggle(searchExpanded, filter.query.isNotBlank(), { searchExpanded = !searchExpanded; focus.clearFocus() }, "cloud")
             AppIconButton({ focus.clearFocus(); onExpanded(true) }, Modifier.size(48.dp).testTag("cloud-filter-toggle").semantics {
                 stateDescription = if(count == 0) "未设置筛选条件" else "$count 项筛选条件"
-            }) { BadgedBox(badge = { if(count > 0) Badge { Text(count.toString()) } }) { Icon(Icons.Outlined.Tune, "筛选云端收藏") } }
+            }) { FilterCountIcon(count, "筛选云端收藏") }
         }
         ShelfSearchField(searchExpanded && kind == 0, query, onQuery, onSubmit, onClearQuery, "搜索中 / 日标题或作者", "cloud")
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("cloud-results-header"), verticalAlignment = Alignment.CenterVertically) {
@@ -90,7 +90,7 @@ import cc.novelia.app.ui.components.book.WebSourceOptions
                     }
                 }
             }
-            if(grid != null) ShelfLayoutToggle(grid, onToggleLayout, "cloud")
+            if(grid != null) LayoutToggleButton(grid, onToggleLayout, Modifier.size(48.dp).testTag("cloud-layout-toggle"))
         }
         if(presets?.selected == null && kind == 0 && (count > 0 || (!searchExpanded && filter.query.isNotBlank()))) FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("cloud-filter-summary"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

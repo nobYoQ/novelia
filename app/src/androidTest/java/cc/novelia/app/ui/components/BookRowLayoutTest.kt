@@ -145,8 +145,9 @@ class BookRowLayoutTest {
                 CompositionLocalProvider(LocalBookListPresentation provides BookListPresentation(books = mapOf(parent.book.ref.key to parent))) {
                     Column {
                         BookRow(parent.book, {})
-                        // 进度按已到达的章节计；两章中的第一章才对应 50%。
-                        MountedVolumeRow(first, Position("one", index = 1, chapterIndex = 0, chapterCount = 2, paragraphCount = 8), onClick = {}, onLongClick = null, trailing = {})
+                        // 本地分卷按段落估算进度，读完两章中的第一章才是 50%。
+                        MountedVolumeRow(first, Position("one", index = 8, chapterIndex = 0, chapterCount = 2,
+                            paragraphCount = 8, chapterCompleted = true), onClick = {}, onLongClick = null, trailing = {})
                         MountedVolumeRow(second, null, onClick = {}, onLongClick = null, trailing = {})
                     }
                 }

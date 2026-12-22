@@ -84,7 +84,14 @@ import kotlinx.coroutines.ensureActive
         val current = result
         when {
             current?.isSuccess != true && unavailableContent != null -> unavailableContent(loading, retry)
-            current == null -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) { if(!appReducedMotion()) CircularProgressIndicator(); Text(loadingLabel, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            current == null -> Column(
+                Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if(!reducedMotion) AppLoadingIndicator()
+                Text(loadingLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             current.isFailure -> if(loading) { Text(loadingLabel, Modifier.align(Alignment.Center)) } else EmptyState("暂时无法加载", current.exceptionOrNull().friendlyMessage(), Icons.Outlined.CloudOff, "重试", retry, sticker = Sticker.Concerned)
             else -> {
                 // 刷新时保留原组合，使列表位置和编辑器状态得以延续。
@@ -93,8 +100,14 @@ import kotlinx.coroutines.ensureActive
                 }
                 if(showRefreshIndicator) {
                     if(canPull && !reducedMotion) {
-                        PullToRefreshDefaults.Indicator(isRefreshing = loading, state = pullState,
-                            modifier = Modifier.align(Alignment.TopCenter))
+                        if(loading) PullToRefreshDefaults.IndicatorBox(
+                            state = pullState, isRefreshing = true, modifier = Modifier.align(Alignment.TopCenter),
+                            containerColor = PullToRefreshDefaults.indicatorContainerColor,
+                        ) {
+                            RefreshDroplets()
+                        } else PullToRefreshDefaults.Indicator(
+                            isRefreshing = false, state = pullState, modifier = Modifier.align(Alignment.TopCenter),
+                        )
                     } else if(loading) {
                         if(reducedMotion) Text("正在刷新…", Modifier.align(Alignment.TopCenter))
                         else AppLinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))

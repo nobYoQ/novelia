@@ -71,7 +71,7 @@ internal fun WenkuEditorPage(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             AppButton(onSave, enabled = canSave && !saving,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("wenku-save")) {
-                                if(saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                if(saving) AppLoadingIndicator(Modifier.size(18.dp))
                                 else Icon(Icons.Outlined.CloudUpload, null, Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(if(saving) "保存中…" else "保存到原站")

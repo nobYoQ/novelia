@@ -17,9 +17,9 @@ import cc.novelia.app.ui.shelf.BookFavoriteState
 
 @Composable internal fun BookReadingActions(destination: ReadingDestination?, continuing: Boolean,
     favoriteState: BookFavoriteState, onLocalFavorite: () -> Unit, onCloudFavorite: () -> Unit,
-    onRead: () -> Unit, onDownload: () -> Unit) {
+    onRead: () -> Unit, onDownload: () -> Unit, feedback: BookFavoriteFeedback? = null) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BookFavoriteActions(favoriteState, onLocalFavorite, onCloudFavorite, onDownload = onDownload)
+        BookFavoriteActions(favoriteState, onLocalFavorite, onCloudFavorite, onDownload = onDownload, feedback = feedback)
         AppButton(onClick = onRead, enabled = destination != null,
             modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).testTag("book-read-action"),
             shape = DefaultShapes.large, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {

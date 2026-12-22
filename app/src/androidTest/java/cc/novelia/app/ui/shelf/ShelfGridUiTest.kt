@@ -1,5 +1,6 @@
 package cc.novelia.app.ui.shelf
 
+import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -91,6 +92,35 @@ class ShelfGridUiTest {
         compose.onNodeWithTag("local-layout-toggle").performClick()
         compose.onNodeWithTag("shelf-books-grid").assertIsDisplayed()
         compose.runOnIdle { assertTrue(app.store.state.value.shelfGrid); assertTrue(app.store.state.value.localFilesGrid); assertFalse(app.store.state.value.cloudShelfGrid) }
+    }
+
+    @Test fun fastLayoutChangesAnimateAndKeepTheSameBook() {
+        app.store.update { it.copy(shelfSort = 0, shelfBookOrder = emptyList(), shelfGridDensity = ShelfGridDensity.Two) }
+        show(reduced = false)
+        val grid = compose.onNodeWithTag("shelf-books-grid")
+        val list = compose.onNodeWithTag("shelf-books")
+        grid.performScrollToIndex(5)
+        book(10).assertIsDisplayed()
+        val fullWidth = grid.fetchSemanticsNode().boundsInRoot.width
+        val anchor = hasTestTag("shelf-book-${books[10].book.ref.key}")
+        compose.mainClock.autoAdvance = false
+        try {
+            repeat(4) { step ->
+                compose.onNodeWithTag("local-layout-toggle").performClick()
+                compose.mainClock.advanceTimeBy(80)
+                if (step == 0 && ValueAnimator.areAnimatorsEnabled()) {
+                    // 淡出时旧网格稍微缩小，新列表已经开始显示。
+                    assertTrue(grid.fetchSemanticsNode().boundsInRoot.width < fullWidth)
+                    list.assertIsDisplayed()
+                }
+                val target = if (step % 2 == 1) "shelf-books-grid" else "shelf-books"
+                compose.onNode(anchor and hasAnyAncestor(hasTestTag(target))).assertIsDisplayed()
+            }
+            compose.mainClock.advanceTimeBy(400)
+            list.assertDoesNotExist()
+            assertEquals(fullWidth, grid.fetchSemanticsNode().boundsInRoot.width, 1f)
+        } finally { compose.mainClock.autoAdvance = true }
+        book(10).assertIsDisplayed()
     }
 
     @Test fun fullCoverPlacesTheTitleAndProgressBelowTheImageAndBothOpenTheCollection() {

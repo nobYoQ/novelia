@@ -2,15 +2,12 @@ package cc.novelia.app.ui.shelf
 
 import cc.novelia.app.data.model.displayLanguage
 import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ViewList
-import androidx.compose.material.icons.outlined.*
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,13 +34,6 @@ import cc.novelia.app.ui.components.book.BookRowStatus
 import cc.novelia.app.ui.components.book.BookReadingProgressBar
 import cc.novelia.app.ui.theme.*
 import kotlin.math.abs
-
-@Composable internal fun ShelfLayoutToggle(grid: Boolean, onToggle: () -> Unit, prefix: String) {
-    AppIconButton(onToggle, Modifier.size(48.dp).testTag("$prefix-layout-toggle").semantics {
-        stateDescription = if(grid) "网格布局" else "列表布局"
-    }) { Icon(if(grid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
-        if(grid) "切换为列表布局" else "切换为网格布局") }
-}
 
 @Composable internal fun shelfGridColumns(width: Dp, density: ShelfGridDensity): Int {
     val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
@@ -91,16 +81,18 @@ internal class ShelfLayoutState(val list: LazyListState, val grid: LazyListState
     var previousColumns by remember { mutableIntStateOf(columns) }
     var listAnchor by remember(state) { mutableStateOf<String?>(null) }
     var listOffset by remember(state) { mutableIntStateOf(0) }
-    LaunchedEffect(grid, columns) {
+    // 在目标列表首次测量前设置位置，避免先布局旧位置的封面，再滚到锚点。
+    SideEffect {
         if(previousGrid != grid || (grid && previousColumns != columns)) {
             val source = state.current(previousGrid)
             val target = state.current(grid)
-            val first = source.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String
-            val index = keys.indexOf(first)
-            if(index >= 0) {
+            // visibleItemsInfo 还会包含上方留白里的半行和正在退场的条目。
+            val row = source.firstVisibleItemIndex
+            val index = row * if (previousGrid) previousColumns else 1
+            if(index in keys.indices) {
                 // 返回列表时，如果原作品仍在网格首行，恢复到该作品和原来的像素位置。
                 if(!previousGrid) {
-                    listAnchor = first
+                    listAnchor = keys[index]
                     listOffset = source.firstVisibleItemScrollOffset
                 }
                 val original = if(previousGrid) keys.indexOf(listAnchor) else -1

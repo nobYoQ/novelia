@@ -32,13 +32,18 @@ import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.navigation.addLocalFavorite
 import cc.novelia.app.ui.navigation.loginForFavorite
 
-@Composable fun FavoriteSheet(c: AppController, book: BookCard, initialCloud: Boolean = false, dismiss: () -> Unit) {
+@Composable fun FavoriteSheet(c: AppController, book: BookCard, initialCloud: Boolean = false,
+    onAdded: (cloud: Boolean) -> Unit = {}, dismiss: () -> Unit) {
     val state by c.store.state.collectAsStateWithLifecycle()
     val profile by c.session.profile.collectAsStateWithLifecycle()
     val account = profile?.username
     var cloud by rememberSaveable(book.ref.key, account, initialCloud) { mutableStateOf(initialCloud) }
     var create by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
+    fun saveLocal(folder: String) {
+        c.addLocalFavorite(book, folder) { onAdded(false) }
+        dismiss()
+    }
     AppSheet(onDismissRequest = dismiss) {
         // 面板按可用高度约束，只有下方内容滚动，避免切换或加载结果改变展开位置。
         Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).fillMaxHeight().testTag("favorite-choice-panel")) {
@@ -53,8 +58,8 @@ import cc.novelia.app.ui.navigation.loginForFavorite
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    !cloud -> LocalFavoriteOptions(c, book, state, dismiss) { create = true }
-                    account != null -> CloudFavoriteOptions(c, book, state, account, version, dismiss) { create = true }
+                    !cloud -> LocalFavoriteOptions(c, book, state, dismiss, ::saveLocal) { create = true }
+                    account != null -> CloudFavoriteOptions(c, book, state, account, version, dismiss, { onAdded(true) }) { create = true }
                     else -> AppScrollColumn(Modifier.fillMaxSize()) {
                         EmptyState("登录后继续收藏", "登录成功后会回到这本书的云端收藏选择。", action = "登录后继续", onAction = {
                             dismiss()
@@ -67,16 +72,17 @@ import cc.novelia.app.ui.navigation.loginForFavorite
     }
     if(create) TextPrompt(if(cloud) "新建云端收藏夹" else "新建收藏夹", "名称", onDismiss = { create = false }) { name ->
         if(cloud) c.action { c.api.post(if(book.ref.isWenku) "user/favored-wenku" else "user/favored-web", mapOf("title" to name)); version++ }
-        else { c.addLocalFavorite(book, name); dismiss() }
+        else saveLocal(name)
     }
 }
 
-@Composable private fun LocalFavoriteOptions(c: AppController, book: BookCard, state: LibraryState, dismiss: () -> Unit, create: () -> Unit) {
+@Composable private fun LocalFavoriteOptions(c: AppController, book: BookCard, state: LibraryState, dismiss: () -> Unit,
+    save: (String) -> Unit, create: () -> Unit) {
     val currentFolder = state.books.firstOrNull { it.book.ref == book.ref }?.folder
     AppLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
         items(state.orderedLocalFavoriteFolders(), key = { it }) { folder ->
             val selected = folder == currentFolder
-            MenuRow(folder, Icons.Outlined.Folder, { c.addLocalFavorite(book, folder); dismiss() }, selected = selected)
+            MenuRow(folder, Icons.Outlined.Folder, { save(folder) }, selected = selected)
         }
         if(currentFolder != null) item {
             MenuRow("取消本地收藏",
@@ -100,7 +106,8 @@ import cc.novelia.app.ui.navigation.loginForFavorite
 }
 
 @Composable private fun CloudFavoriteOptions(
-    c: AppController, book: BookCard, state: LibraryState, account: String, version: Int, dismiss: () -> Unit, create: () -> Unit,
+    c: AppController, book: BookCard, state: LibraryState, account: String, version: Int, dismiss: () -> Unit,
+    onAdded: () -> Unit, create: () -> Unit,
 ) {
     val detailKey = c.detailKey(if(book.ref.isWenku) "wenku/${book.ref.id}" else "novel/${book.ref.key}")
     val cachedFolders = c.uiResults.folders.snapshot(c.foldersKey())?.takeIf { it.fresh }
@@ -127,7 +134,10 @@ import cc.novelia.app.ui.navigation.loginForFavorite
                     c.action {
                         val queued = c.addCloudFavorite(book, folder, detailKey.binding)
                         dismiss()
-                        if(!queued) c.message("已加入云端收藏")
+                        if(!queued) {
+                            if(favored.isNullOrBlank()) onAdded()
+                            c.message("已加入云端收藏")
+                        }
                     }
                 }, selected = folder.id == favoriteState.cloudFolder)
             }

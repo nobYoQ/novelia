@@ -88,7 +88,7 @@ import cc.novelia.app.ui.components.base.*
                 modifier = Modifier.size(48.dp).testTag("local-filter-toggle").semantics {
                     stateDescription = if(count == 0) "未设置筛选条件" else "$count 项筛选条件"
                 }) {
-                BadgedBox(badge = { if(count > 0) Badge { Text(count.toString()) } }) { Icon(Icons.Outlined.Tune, "筛选书架") }
+                FilterCountIcon(count, "筛选书架")
             }
         }
         ShelfSearchField(searchExpanded, query, onQuery, {}, { onQuery("") }, "搜索书名或作者", "local")
@@ -105,7 +105,7 @@ import cc.novelia.app.ui.components.base.*
                         trailingIcon = if(sort == index) ({ Icon(Icons.Outlined.Check, null) }) else null) }
                 }
             }
-            if(grid != null) ShelfLayoutToggle(grid, onToggleLayout, "local")
+            if(grid != null) LayoutToggleButton(grid, onToggleLayout, Modifier.size(48.dp).testTag("local-layout-toggle"))
         }
         if(sort == CUSTOM_SHELF_SORT) Text("长按书籍后拖动调整顺序", Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

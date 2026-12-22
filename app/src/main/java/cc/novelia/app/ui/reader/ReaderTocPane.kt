@@ -1,6 +1,7 @@
 package cc.novelia.app.ui.reader
 
 import cc.novelia.app.data.model.translatedTitleLanguage
+import cc.novelia.app.ui.components.base.AppLoadingIndicator
 import cc.novelia.app.ui.components.base.AppTextField
 import cc.novelia.app.ui.components.base.AppListItem
 import cc.novelia.app.ui.components.base.AppTextButton
@@ -80,7 +81,7 @@ import kotlinx.coroutines.launch
         if(toc == null) {
             if(state.error != null && !state.loading) EmptyState("暂时无法加载目录", state.error.friendlyMessage(), action = "重试", onAction = onRetry)
             else Column(Modifier.align(Alignment.Center).testTag("reader-toc-loading"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if(!reducedMotion) CircularProgressIndicator()
+                if(!reducedMotion) AppLoadingIndicator()
                 Text("正在加载目录…", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             return@Box

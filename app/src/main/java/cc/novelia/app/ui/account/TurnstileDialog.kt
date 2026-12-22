@@ -22,7 +22,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import cc.novelia.app.data.auth.AuthTarget
 import cc.novelia.app.data.auth.verificationPageUrl
 import cc.novelia.app.data.auth.verificationSnapshotScript
+import cc.novelia.app.ui.components.base.AppLoadingIndicator
 import cc.novelia.app.ui.components.base.AppTextButton
+import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.DefaultShapes
 import cc.novelia.app.ui.theme.appPanelShape
 import kotlinx.coroutines.delay
@@ -94,7 +96,10 @@ import kotlin.coroutines.resume
                     }
                     if(failure) Text(if(expired) "人机验证已过期，请重新加载" else "人机验证加载失败，请重试",
                         Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-                    else if(!ready) CircularProgressIndicator(Modifier.size(28.dp))
+                    else if(!ready) {
+                        if(appReducedMotion()) Text("正在加载验证…")
+                        else AppLoadingIndicator(Modifier.size(28.dp))
+                    }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
                     AppTextButton(onClick = { attempt++ }) { Text("重新加载") }

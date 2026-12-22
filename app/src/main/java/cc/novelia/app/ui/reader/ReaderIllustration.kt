@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package cc.novelia.app.ui.reader
 
+import cc.novelia.app.ui.components.base.AppLoadingIndicator
 import cc.novelia.app.ui.components.base.AppTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -44,7 +45,10 @@ import coil.request.ImageRequest
                 onLongClickLabel = "放大查看插图", onLongClick = { if (onExpand != null) onExpand() else expanded = true }), contentAlignment = Alignment.Center) {
             AsyncImage(request, description ?: "小说插图", Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
                 onLoading = { loading = true; failed = false }, onSuccess = { loading = false; failed = false }, onError = { loading = false; failed = true })
-            if(loading) { if(!animate) Text("正在加载插图…", color = foreground) else CircularProgressIndicator(Modifier.size(28.dp), color = foreground.copy(alpha = .65f), strokeWidth = 2.dp) }
+            if(loading) {
+                if(!animate) Text("正在加载插图…", color = foreground)
+                else AppLoadingIndicator(Modifier.size(28.dp), color = foreground.copy(alpha = .65f))
+            }
             if(failed) IllustrationLoadError(model, foreground) {
                 AppTextButton(onClick = { retry++ }) { Text("重新加载插图", color = foreground) }
             }

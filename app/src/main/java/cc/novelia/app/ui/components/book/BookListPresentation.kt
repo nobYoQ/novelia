@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.data.model.CloudFolders
+import cc.novelia.app.data.model.LibraryState
 import cc.novelia.app.data.model.Position
 import cc.novelia.app.data.model.SavedBook
 import cc.novelia.app.data.model.PendingAction
@@ -93,28 +94,32 @@ internal data class BookListPresentation(
 
 internal val LocalBookListPresentation = compositionLocalOf { BookListPresentation() }
 
+private data class BookListInputs(
+    val books: List<SavedBook>, val positions: Map<String, Position>,
+    val updates: Map<String, BookUpdateInfo>, val pending: List<PendingAction>,
+)
+
+private fun LibraryState.bookListInputs() = BookListInputs(books, positions, bookUpdates, pending)
+
 @Composable internal fun rememberBookListPresentation(c: AppController): BookListPresentation {
     val profile by c.session.profile.collectAsStateWithLifecycle()
     val cloudFolders = rememberCloudFavoriteFolders(c)
-    val source = remember(c.store) {
-        c.store.state.map { BookListPresentation(it.books.associateBy { saved -> saved.book.ref.key }, it.positions, it.bookUpdates, pending = it.pending) }
-            .distinctUntilChanged()
-    }
-    val presentation by source.collectAsStateWithLifecycle(initialValue = remember(c.store) {
-        c.store.state.value.let { BookListPresentation(it.books.associateBy { saved -> saved.book.ref.key }, it.positions, it.bookUpdates, pending = it.pending) }
-    })
-    val legacyLocalPositions = remember(c.store, presentation.books, presentation.positions) {
+    // 先筛掉布局偏好等无关变动，避免切换视图或仅更新进度时重新索引整个书库。
+    val source = remember(c.store) { c.store.state.map { it.bookListInputs() }.distinctUntilChanged() }
+    val inputs by source.collectAsStateWithLifecycle(initialValue = remember(c.store) { c.store.state.value.bookListInputs() })
+    val books = remember(inputs.books) { inputs.books.associateBy { it.book.ref.key } }
+    val legacyLocalPositions = remember(c.store, books, inputs.positions) {
         c.store.state.value.localReadingProgressCandidates()
     }
     LaunchedEffect(c.store, legacyLocalPositions) {
         c.store.restoreLocalReadingProgress(legacyLocalPositions)
     }
-    LaunchedEffect(c.store, presentation.books, presentation.positions, presentation.updates, profile?.username) {
+    LaunchedEffect(c.store, books, inputs.positions, inputs.updates, profile?.username) {
         withContext(Dispatchers.IO) {
             c.store.update { it.acknowledgeCompletedBookUpdates(profile?.username) }
         }
     }
-    return remember(presentation, profile?.username, cloudFolders) {
-        presentation.copy(account = profile?.username, cloudFolders = cloudFolders)
+    return remember(inputs, profile?.username, cloudFolders) {
+        BookListPresentation(books, inputs.positions, inputs.updates, profile?.username, inputs.pending, cloudFolders)
     }
 }

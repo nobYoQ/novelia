@@ -11,6 +11,7 @@ import cc.novelia.app.sharing.excerptCard
 import cc.novelia.app.sharing.paragraphCard
 
 import cc.novelia.app.ui.components.base.AppButton
+import cc.novelia.app.ui.components.base.AppLoadingIndicator
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.AppOutlinedButton
 import cc.novelia.app.ui.components.base.AppIconButton
@@ -325,7 +326,7 @@ import kotlinx.serialization.encodeToString
         if(prepared == null) {
             Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if(!reducedMotion) CircularProgressIndicator(color = foreground)
+                    if(!reducedMotion) AppLoadingIndicator(color = foreground)
                     Text("正在整理正文…", color = foreground)
                 }
             }

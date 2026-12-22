@@ -127,6 +127,7 @@ import kotlinx.coroutines.withContext
     var menu by remember { mutableStateOf(false) }; var favorite by remember { mutableStateOf<Pair<BookCard, Boolean>?>(null) }; var download by remember { mutableStateOf<BookCard?>(null) }; var version by remember { mutableIntStateOf(0) }
     val state by c.store.state.collectAsStateWithLifecycle(); val profile by c.session.profile.collectAsStateWithLifecycle()
     val localSaved = remember(state.books, ref) { state.books.firstOrNull { it.book.ref == ref } }
+    val favoriteFeedback = remember(ref, profile?.username) { BookFavoriteFeedback() }
     val favoritePresentation = LocalBookListPresentation.current
     val cloudFolders = favoritePresentation.cloudFolders?.takeIf { favoritePresentation.account == profile?.username }
     val cacheGeneration by c.store.cacheGeneration.collectAsStateWithLifecycle()
@@ -183,6 +184,7 @@ import kotlinx.coroutines.withContext
                             }
                             item { BookHero(book, "${detail.level} · ${detail.volumes.size} 卷", state, coverActions.cover) {
                                 BookFavoriteActions(favoriteState, { favorite = book to false }, { favorite = book to true },
+                                    feedback = favoriteFeedback,
                                     onRelatedWeb = if(relatedWebRefs.isEmpty()) null else ({ relatedWeb = true }))
                             } }
                             detail.latestPublishAt?.takeIf { it > 0 }?.let { item { MetaParagraph("最近出版", displayDate(it)) } }
@@ -265,6 +267,7 @@ import kotlinx.coroutines.withContext
                                 "离线资料".takeIf { showingOfflineDetail }).joinToString(" · "), state, coverActions.cover, bottomPadding = 0.dp) }
                             item { BookReadingActions(destination, continuing,
                                 favoriteState = favoriteState, onLocalFavorite = { favorite = book to false }, onCloudFavorite = { favorite = book to true },
+                                feedback = favoriteFeedback,
                                 onRead = continueReading,
                                 onDownload = { download = book }) }
                             item { BookUpdateSummary(detail) { id -> read(id) } }
@@ -300,7 +303,9 @@ import kotlinx.coroutines.withContext
             }
         }
     }
-    favorite?.let { (book, cloud) -> FavoriteSheet(c, book, initialCloud = cloud) { favorite = null } }
+    favorite?.let { (book, cloud) ->
+        FavoriteSheet(c, book, initialCloud = cloud, onAdded = favoriteFeedback::added) { favorite = null }
+    }
     download?.let { book -> DownloadSheet(c, book, emptyList()) { download = null } }
     progressChoice?.let { (localChapter, cloudChapter) -> AppAlertDialog(onDismissRequest = { progressChoice = null }, title = { Text("选择继续阅读的位置") }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Text("本机与原站记录的章节不同，请选择这次从哪里继续。"); Text("本机：${localChapter.label}"); Text("原站：${cloudChapter.label}") } }, confirmButton = { AppTextButton(onClick = { progressChoice = null; read(cloudChapter.chapterId) }) { Text("原站进度") } }, dismissButton = { AppTextButton(onClick = { progressChoice = null; read(localChapter.chapterId) }) { Text("本机进度") } }) }
 }
@@ -386,22 +391,26 @@ import kotlinx.coroutines.withContext
     panel: @Composable (Int) -> Unit,
 ) {
     val latestPanel by rememberUpdatedState(panel)
-    // 若两个调用位置各建普通状态提供器，调整尺寸的同一次组合中，
-    // 新注册表会先于旧注册表销毁而创建，导致实时状态丢失；
-    // 因此移动面板现有的组合，连同滚动位置和输入字段状态一起保留。
-    val panels = remember(state, titles.size) {
-        List(titles.size) { index -> movableContentOf { state.SaveableStateProvider(index) { latestPanel(index) } } }
+    // 保持面板内 rememberSaveable 的键与栏位无关。每个宿主单独持有组合，
+    // 跨栏只恢复同一面板的状态，避免复用已被旧分页器停用的节点。
+    val savedPanel: @Composable (Int) -> Unit = { index ->
+        state.SaveableStateProvider(index) {
+            val body = remember(index) { movableContentOf { latestPanel(index) } }
+            body()
+        }
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         if(maxWidth >= 840.dp) Row(Modifier.fillMaxSize().testTag("book-detail-dual-pane")) {
-            Box(Modifier.weight(.44f).fillMaxHeight().testTag("book-detail-summary")) { panels[0]() }
+            // 和右侧分页器一样，在测量时再创建左栏，让旧分页器先释放并保存简介状态。
+            @Suppress("UnusedBoxWithConstraintsScope")
+            BoxWithConstraints(Modifier.weight(.44f).fillMaxHeight().testTag("book-detail-summary")) { savedPanel(0) }
             VerticalDivider()
             Column(Modifier.weight(.56f).fillMaxHeight()) {
                 val rightPanel = selected.coerceIn(1, titles.lastIndex)
-                BookDetailPager(rightPanel, onSelect, titles.drop(1), firstPanel = 1) { panels[it]() }
+                BookDetailPager(rightPanel, onSelect, titles.drop(1), firstPanel = 1, panel = savedPanel)
             }
         } else Column(Modifier.fillMaxSize().testTag("book-detail-single-pane")) {
-            BookDetailPager(selected, onSelect, titles) { panels[it]() }
+            BookDetailPager(selected, onSelect, titles, panel = savedPanel)
         }
     }
 }

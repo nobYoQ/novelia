@@ -2,6 +2,7 @@ package cc.novelia.app.ui.components.media
 
 import cc.novelia.app.ui.theme.MonochromeColors
 
+import cc.novelia.app.ui.components.base.AppLoadingIndicator
 import cc.novelia.app.ui.components.base.AppFilledTonalButton
 import cc.novelia.app.ui.components.base.AppIconButton
 import androidx.compose.foundation.background
@@ -153,7 +154,10 @@ internal fun IllustrationViewer(model: Any, imageLabel: String = "插图", descr
                         },
                         onError = { loading = false; failed = true },
                     ) }
-                    if(loading) { if(reducedMotion) Text("正在加载${imageLabel}…") else CircularProgressIndicator(Modifier.size(32.dp), color = Color.White) }
+                    if(loading) {
+                        if(reducedMotion) Text("正在加载${imageLabel}…")
+                        else AppLoadingIndicator(Modifier.size(32.dp), color = Color.White)
+                    }
                     if(busy && ready) Text("正在处理插图…", Modifier.align(Alignment.BottomCenter).background(Color.Black).padding(8.dp))
                     if(failed) IllustrationLoadError(model, Color.White, imageLabel) {
                         AppFilledTonalButton(onClick = { retry++ }) { Text("重试") }

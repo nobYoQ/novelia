@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.network.BookSource
 import cc.novelia.app.data.network.SourceSelection
 import cc.novelia.app.ui.components.base.AppChipFlowRow
+import cc.novelia.app.ui.components.base.AppLoadingIndicator
 import cc.novelia.app.ui.components.base.AppScrollColumn
 import cc.novelia.app.ui.components.base.FilterPanelExpandIcon
 import cc.novelia.app.ui.feedback.StickerCompanion
@@ -177,7 +178,7 @@ import cc.novelia.app.ui.theme.appRoundedCornerShape
     val color = if(error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if(loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        if(loading) AppLoadingIndicator(Modifier.size(18.dp), color = color)
         else Icon(if(error) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle, null, Modifier.size(18.dp), tint = color)
         Text(message, style = MaterialTheme.typography.bodyMedium, color = color)
     }

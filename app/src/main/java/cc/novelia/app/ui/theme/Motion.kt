@@ -31,6 +31,8 @@ internal object AppMotion {
     const val Release = 180
     const val Exit = 120
     const val Page = 150
+    const val LoadingBounce = 2400
+    const val RefreshDroplets = 2200
     const val Sticker = 900
     const val StickerRest = 1600
     const val StickerPress = 75

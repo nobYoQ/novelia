@@ -14,6 +14,7 @@ import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import cc.novelia.app.ui.components.book.bookmarkMotion
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.appReducedMotion
 
@@ -34,9 +35,11 @@ internal class ForumFavoriteState(initialSaved: Boolean) {
 
 @Composable internal fun ForumFavoriteButton(favorite: ForumFavoriteState, onClick: () -> Unit) {
     val reducedMotion = appReducedMotion()
-    AppOutlinedButton(enabled = !favorite.saving, onClick = onClick) {
+    val motion = key(favorite) { bookmarkMotion(favorite.saved, onClick) }
+    AppOutlinedButton(enabled = !favorite.saving, onClick = motion.onClick) {
         Crossfade(favorite.saved, animationSpec = tween(if(reducedMotion) 0 else AppMotion.Quick), label = "articleBookmark") { saved ->
-            Icon(if(saved) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null, Modifier.size(18.dp))
+            Icon(if(saved) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null,
+                Modifier.size(18.dp).then(if(saved) motion.icon else Modifier))
         }
         Spacer(Modifier.width(8.dp))
         Text(if(favorite.saving) "正在同步…" else if(favorite.saved) "取消收藏" else "收藏文章")

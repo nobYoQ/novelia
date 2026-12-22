@@ -2,6 +2,8 @@ package cc.novelia.app.ui.reader
 
 import cc.novelia.app.ui.notes.NoteColorDot
 import cc.novelia.app.ui.notes.NoteColorMenu
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import cc.novelia.app.ui.components.base.appHorizontalScroll
 import androidx.compose.foundation.layout.*
@@ -25,6 +27,9 @@ import cc.novelia.app.ui.components.base.AppDropdownMenu
 import cc.novelia.app.ui.components.base.AppLazyColumn
 import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.components.base.AppTextButton
+import cc.novelia.app.ui.components.book.bookmarkMotion
+import cc.novelia.app.ui.theme.AppMotion
+import cc.novelia.app.ui.theme.appReducedMotion
 
 @Composable internal fun ReaderBookNotes(notes: List<Note>, currentChapter: String, toc: List<TocItem>,
     bookmarked: Boolean, canBookmark: Boolean, onBookmark: () -> Unit, onOpen: (Note) -> Unit,
@@ -52,13 +57,17 @@ import cc.novelia.app.ui.components.base.AppTextButton
             AppIconButton({ expand(!expanded) }) { ReaderSheetExpandIcon(expanded) }
             AppIconButton(onDismiss) { Icon(Icons.Outlined.Close, "继续阅读") }
         }
-        AppTextButton(onBookmark, enabled = canBookmark && !bookmarked, modifier = Modifier.padding(horizontal = 12.dp)) {
-            Icon(if (bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null)
+        val static = appReducedMotion()
+        val motion = bookmarkMotion(bookmarked, onBookmark)
+        AppTextButton(motion.onClick, enabled = canBookmark && !bookmarked, modifier = Modifier.padding(horizontal = 12.dp)) {
+            Crossfade(bookmarked, animationSpec = tween(if (static) 0 else AppMotion.Quick), label = "readerBookmark") { saved ->
+                Icon(if (saved) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null,
+                    if (saved) motion.icon else Modifier)
+            }
             Text(if (bookmarked) "已保存当前位置" else "添加当前位置书签")
         }
         Row(Modifier.appHorizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val static = cc.novelia.app.ui.theme.appReducedMotion()
             key(static && chapterOnly) { FilterChip(chapterOnly, { chapterOnly = !chapterOnly }, label = { Text("仅本章") }) }
             key(static && bookmarksOnly) { FilterChip(bookmarksOnly, { bookmarksOnly = !bookmarksOnly }, label = { Text("只看书签") }) }
             NoteColorMenu(color, { color = it }, filter = true)

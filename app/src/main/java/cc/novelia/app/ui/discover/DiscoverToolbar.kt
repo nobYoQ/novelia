@@ -5,7 +5,6 @@ import cc.novelia.app.ui.components.base.AppIconButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ManageSearch
-import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.*
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
@@ -16,10 +15,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.ui.components.base.AppDropdownMenu
+import cc.novelia.app.ui.components.base.FilterCountIcon
+import cc.novelia.app.ui.components.base.FilterCountLabel
+import cc.novelia.app.ui.components.base.LayoutToggleButton
 import cc.novelia.app.ui.components.base.QuickFilter
 import cc.novelia.app.ui.components.base.QuickFilterButton
 
@@ -53,19 +54,11 @@ import cc.novelia.app.ui.components.base.QuickFilterButton
                 else filters.take(visibleCount).forEach { filter ->
                     QuickFilterButton(filter, Modifier.weight(1f), compact = true)
                 }
-                if(wenkuGrid != null) AppIconButton(onClick = onToggleLayout,
-                    modifier = Modifier.testTag("discover-layout-toggle").semantics {
-                        stateDescription = if(wenkuGrid) "网格布局" else "列表布局"
-                    }) {
-                    Icon(if(wenkuGrid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
-                        if(wenkuGrid) "切换为列表布局" else "切换为网格布局")
-                }
+                if(wenkuGrid != null) LayoutToggleButton(wenkuGrid, onToggleLayout, Modifier.testTag("discover-layout-toggle"))
                 if(compact) AppIconButton(onClick = onFilter) {
-                    BadgedBox(badge = { if(filterCount > 0) Badge { Text(filterCount.toString()) } }) {
-                        Icon(Icons.Outlined.Tune, "筛选${if(filterCount == 0) "" else " $filterCount"}")
-                    }
+                    FilterCountIcon(filterCount, if(filterCount == 0) "筛选" else "筛选 $filterCount")
                 } else AppTextButton(onClick = onFilter, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text(if(filterCount == 0) "筛选" else "筛选 $filterCount", maxLines = 1)
+                    FilterCountLabel(filterCount)
                 }
                 if(onAssistant != null) {
                     if(compact) AppIconButton(onClick = onAssistant, Modifier.testTag("open-search-assistant")) {

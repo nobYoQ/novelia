@@ -25,13 +25,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 
-internal fun AppController.addLocalFavorite(book: BookCard, folder: String) {
+internal fun AppController.addLocalFavorite(book: BookCard, folder: String, onAdded: () -> Unit = {}) {
     val binding = session.capture()
     action {
         require(store.recoveryIssue.value == null) { "本地资料已保护，请先前往资料备份与恢复。" }
+        val adding = store.state.value.books.none { it.book.ref == book.ref }
         store.update { state ->
             (if(folder in state.folders) state else state.createShelfFolder(folder)).withSavedBook(book, folder)
         }
+        if (adding && store.state.value.books.any { it.book.ref == book.ref }) onAdded()
         val saved = "已加入本地「$folder」"
         try {
             val result = store.state.value.copyLocalFavoriteToCloud(book.ref, folder, binding.account, currentFolder = {

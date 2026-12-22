@@ -42,6 +42,7 @@ import cc.novelia.app.ui.components.book.bookRowStatus
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val density = LocalDensity.current
     val keys = remember(books) { books.map { it.ref.key } }
+    val savedByRef = remember(local.books) { local.books.associateBy { it.book.ref } }
     val columns = shelfGridColumns(maxWidth, local.shelfGridDensity)
     val compactGridCards = compactShelfGridCards(maxWidth, columns)
     val gridRows = remember(books, columns) { books.chunked(columns) }
@@ -77,7 +78,7 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                     row.forEach { book -> key(book.ref.key) {
                         val displayed = metadata(book)
                         val open = { if(!dragSelection.dragging && !busy) { if(managing) toggle(displayed) else onOpenBook(book.ref) } }
-                        ShelfCoverCard(displayed, bookRowStatus(displayed, local.books.firstOrNull { it.book.ref == book.ref },
+                        ShelfCoverCard(displayed, bookRowStatus(displayed, savedByRef[book.ref],
                             local.positions[book.ref.key], local.bookUpdates[book.ref.key], account, preferCloud = true), open,
                             Modifier.weight(1f).testTag("cloud-book-${book.ref.key}").semantics {
                                 selected = if(managing) book.ref.key in selection else book.ref.key == selectedBookKey
@@ -102,7 +103,7 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                         onClick(if(managing) "切换选择" else if(onRead != null) "继续阅读" else "打开书籍") { (onRead ?: open)(); true }
                         if(active && !busy) onLongClick("选择${book.title}") { dragSelection.selectOne(book.ref.key); true }
                     }.then(if(chosen) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier),
-                    status = bookRowStatus(displayed, local.books.firstOrNull { it.book.ref == book.ref }, local.positions[book.ref.key], local.bookUpdates[book.ref.key], account, preferCloud = true),
+                    status = bookRowStatus(displayed, savedByRef[book.ref], local.positions[book.ref.key], local.bookUpdates[book.ref.key], account, preferCloud = true),
                     compactMetadata = true,
                     onRead = onRead,
                     trailing = {

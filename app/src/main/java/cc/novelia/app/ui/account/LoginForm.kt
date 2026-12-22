@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.network.SourceSelection
 import cc.novelia.app.data.sync.CloudSyncWorker
 import cc.novelia.app.ui.components.base.AppButton
+import cc.novelia.app.ui.components.base.AppLoadingIndicator
 import cc.novelia.app.ui.components.base.AppIconButton
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.Screen
@@ -204,7 +205,7 @@ private enum class LoginMode { LOGIN, REGISTER, RESET_PASSWORD }
             AppButton(enabled = canSubmit, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("login-submit"),
                 shape = RoundedCornerShape(24.dp), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp), onClick = ::submit) {
                 if(busy) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                    AppLoadingIndicator(Modifier.size(18.dp), color = LocalContentColor.current)
                     Spacer(Modifier.width(10.dp))
                 }
                 Text(if(busy) "正在提交…" else if(register) "注册并登录" else if(resetting) "重置密码" else "登录",

@@ -8,6 +8,7 @@ import cc.novelia.app.ui.components.base.AppSwitch
 import cc.novelia.app.data.model.SquareCornerTarget
 import cc.novelia.app.ui.theme.useSquareCorners
 import cc.novelia.app.ui.components.base.AppButton
+import cc.novelia.app.ui.components.base.AppLoadingIndicator
 import cc.novelia.app.ui.components.base.AppIconButton
 import cc.novelia.app.ui.theme.appShape
 import androidx.compose.foundation.BorderStroke
@@ -62,7 +63,7 @@ internal fun WebDavPage(
                         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).heightIn(min = 56.dp),
                         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
                     ) {
-                        if(working && !LocalEInkMode.current) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        if(working && !LocalEInkMode.current) AppLoadingIndicator(Modifier.size(22.dp))
                         else Icon(actionIcon, null, Modifier.size(24.dp))
                         Spacer(Modifier.width(12.dp))
                         Text(action, style = MaterialTheme.typography.titleMedium)
