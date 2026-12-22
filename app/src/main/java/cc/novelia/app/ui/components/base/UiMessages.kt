@@ -1,6 +1,7 @@
 package cc.novelia.app.ui.components.base
 
 import cc.novelia.app.data.network.ApiException
+import cc.novelia.app.data.auth.SessionStorageException
 import cc.novelia.app.data.network.EchIOException
 import cc.novelia.app.data.appupdate.AppReleaseException
 import cc.novelia.app.files.downloads.DownloadStorageException
@@ -10,6 +11,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 fun Throwable?.friendlyMessage(): String = when(this) {
+    is SessionStorageException -> message
     is ApiException -> message
     is AppReleaseException -> message
     is DownloadStorageException -> message

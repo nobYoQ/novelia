@@ -8,8 +8,8 @@
 
 | 数据 | 当前存储 |
 | --- | --- |
-| 小说原站、镜像、论坛访问令牌 | Android Keystore AES-GCM 加密后写私有首选项 |
-| 镜像刷新 Cookie | 对应来源的加密首选项 |
+| 小说原站、镜像、论坛访问令牌 | 默认使用 Android Keystore AES-GCM 加密，手动关闭[登录凭据保护](../network/authentication.md#凭据保存与退出)后以明文写入应用私有首选项 |
+| 镜像刷新 Cookie | 与访问令牌使用同一个保护开关，按线路和客户端隔离 |
 | 原站/论坛统一认证 Cookie | WebView CookieManager |
 | WebDAV 密码 | 独立设备密钥和配置 |
 | 小说、笔记、草稿、书库 JSON | 应用私有目录，无整库应用层加密 |

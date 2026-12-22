@@ -25,33 +25,50 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-/** 小说和论坛使用独立应用令牌，并按原站／镜像分别加密保存；线路变化使旧请求失效。 */
-class Session(context: Context, private val client: OkHttpClient = OkHttpClient.Builder().followRedirects(false).build(),
-    sources: BookSources? = null,
+/** 小说和论坛使用独立应用令牌，按原站／镜像分别保存；线路变化使旧请求失效。 */
+class Session internal constructor(
+    private val storage: SessionStorage,
+    private val client: OkHttpClient,
+    private val sources: BookSources,
     override val target: AuthTarget = AuthTarget.NOVEL,
+    private val followsBookSources: Boolean = true,
 ) : ApiSession {
+    constructor(context: Context, client: OkHttpClient = OkHttpClient.Builder().followRedirects(false).build(),
+        sources: BookSources? = null, target: AuthTarget = AuthTarget.NOVEL,
+    ) : this(SessionStorage(context), client,
+        sources ?: if (target == AuthTarget.NOVEL) BookSources.load(context) else BookSources(),
+        target, target == AuthTarget.NOVEL || sources != null)
+
     constructor(context: Context, authTarget: AuthTarget,
         client: OkHttpClient = OkHttpClient.Builder().followRedirects(false).build(),
     ) : this(context, client, target = authTarget)
 
-    private val followsBookSources = target == AuthTarget.NOVEL || sources != null
-    // 独立构造的论坛会话默认原站；应用装配时显式传入共同的线路选择。
-    private val sources = sources ?: if(target == AuthTarget.NOVEL) BookSources.load(context) else BookSources()
-    private val preferences = BookSource.entries.associateWith {
-        context.getSharedPreferences(if(it == BookSource.ORIGINAL) target.preferencesName else "${target.preferencesName}-${it.id}", Context.MODE_PRIVATE)
-    }
-    private val cipher = DeviceCipher(if(target == AuthTarget.NOVEL) "novelia.session" else "novelia.forum.session")
-    private fun stored(source: BookSource, key: String): String? = runCatching {
-        preferences.getValue(source).getString(key, null)?.let(cipher::decrypt)
-    }.getOrNull()
+    private fun slot(source: BookSource) = SessionSlot(target, source)
+    internal val credentialProtection get() = storage.protection
     private val state = SessionState()
     override val token: String? get() = sources.withCurrent { state.token }
     val profile = state.profile
     private val refreshLock = Mutex()
     init {
         this.sources.observe { selected ->
-            val value = stored(selected.source, "value")
+            // 旧密钥不可用时仍可进入设置，保留原件，直到用户明确同意清理。
+            val value = try { storage.token(slot(selected.source)) } catch (_: SessionStorageException) { null }
             state.replace(value, value?.let { runCatching { parse(it) }.getOrNull() })
+        }
+    }
+    /** 与切线、登录提交和退出使用同一把锁。仅让已确认丢弃的当前会话失效。 */
+    internal suspend fun changeCredentialProtection(forum: Session, protect: Boolean,
+        discard: Set<SessionSlot> = emptySet(),
+    ): Set<SessionSlot> = withContext(Dispatchers.IO) {
+        require(target == AuthTarget.NOVEL && forum.target == AuthTarget.FORUM &&
+            sources === forum.sources && storage === forum.storage)
+        sources.withCurrent { selected ->
+            val unreadable = storage.migrate(protect, discard)
+            if (storage.protection.value == protect) {
+                if (slot(selected.source) in unreadable) state.clear()
+                if (forum.slot(selected.source) in unreadable) forum.state.clear()
+            }
+            unreadable
         }
     }
     // JWT 解码只用于展示；签名和权限由服务端校验。
@@ -86,20 +103,27 @@ class Session(context: Context, private val client: OkHttpClient = OkHttpClient.
         if(current == null) return@withLock false
         refreshRequest(binding, allowAccountChange = false)
     }
+    private inline fun <T> originalCookies(action: (CookieManager) -> T): T = try {
+        action(CookieManager.getInstance())
+    } catch (_: Exception) {
+        throw SessionStorageException("无法访问原站登录 Cookie，请检查系统 WebView 是否可用，或切换到镜像重试")
+    }
     private fun cookie(source: BookSource, url: String): String? = if(source == BookSource.ORIGINAL)
-        CookieManager.getInstance().getCookie(url) else MirrorAuthCookies(stored(source, "cookies")).header(url.toHttpUrl()).ifEmpty { null }
-    private fun acceptCookies(source: BookSource, url: String, headers: List<String>, borrowedCookies: String? = null) {
-        if(headers.isEmpty() && borrowedCookies == null) return
+        originalCookies { it.getCookie(url) } else MirrorAuthCookies(storage.cookies(slot(source))).header(url.toHttpUrl()).ifEmpty { null }
+    private fun acceptCookies(source: BookSource, url: String, headers: List<String>, borrowedCookies: String? = null): String? {
+        if(headers.isEmpty() && borrowedCookies == null) return null
         if(source == BookSource.ORIGINAL) {
-            headers.forEach { CookieManager.getInstance().setCookie(url, it) }
-            CookieManager.getInstance().flush()
-        } else {
-            val saved = MirrorAuthCookies(borrowedCookies ?: stored(source, "cookies")).accept(url.toHttpUrl(), headers)
-            preferences.getValue(source).edit().putString("cookies", cipher.encrypt(saved)).apply()
+            originalCookies { manager ->
+                headers.forEach { manager.setCookie(url, it) }
+                manager.flush()
+            }
+            return null
         }
+        return MirrorAuthCookies(borrowedCookies ?: storage.cookies(slot(source))).accept(url.toHttpUrl(), headers)
     }
     private suspend fun refreshRequest(binding: SessionBinding, allowAccountChange: Boolean,
         sharedAuth: Pair<Session, SessionBinding>? = null,
+        afterLogin: Boolean = false,
     ): Boolean {
         val context = currentCoroutineContext()
         context.ensureActive()
@@ -110,12 +134,12 @@ class Session(context: Context, private val client: OkHttpClient = OkHttpClient.
             // 成功后独立保存到论坛，供论坛令牌续期使用。
             val borrowedCookies = if(ownCookie == null && selected.source == BookSource.XKVI) sharedAuth?.let { (main, mainBinding) ->
                 main.current(mainBinding) { mainSelection ->
-                    if(mainSelection.source == selected.source) main.stored(selected.source, "cookies") else null
+                    if(mainSelection.source == selected.source) main.storage.cookies(main.slot(selected.source)) else null
                 }
             } else null
             val cookie = ownCookie ?: borrowedCookies?.let { MirrorAuthCookies(it).header(url.toHttpUrl()).ifEmpty { null } } ?: run {
                 if(profile.value?.expiresAt?.let { it < System.currentTimeMillis() / 1000 } == true)
-                    state.clear(local(binding)) { preferences.getValue(selected.source).edit().remove("value").apply() }
+                    state.clear(local(binding)) { storage.removeToken(slot(selected.source)) }
                 return@current null
             }
             Request.Builder().url(url).header("Cookie", cookie)
@@ -131,8 +155,10 @@ class Session(context: Context, private val client: OkHttpClient = OkHttpClient.
                 if(response.code == 401) current(binding) { selected ->
                     // 匿名认证失败不改变会话代次，避免同时进行的公开读取被无故作废。
                     if(state.tokenFor(local(binding)) != null)
-                        state.clear(local(binding)) { preferences.getValue(selected.source).edit().remove("value").apply() }
+                        state.clear(local(binding)) { storage.removeToken(slot(selected.source)) }
                 }
+                if (afterLogin) throw ApiException(response.code,
+                    "获取登录会话失败（${response.code}），请稍后重试或切换书源")
                 return@awaitBody false
             }
             val value = response.body?.string()?.trim() ?: return@awaitBody false
@@ -141,9 +167,8 @@ class Session(context: Context, private val client: OkHttpClient = OkHttpClient.
             val commit = {
                 current(binding) { selected ->
                     state.commit(local(binding), value, user, allowAccountChange) {
-                        preferences.getValue(selected.source).edit().putString("value", cipher.encrypt(value))
-                            .remove(AUTO_LOGIN_DISABLED).apply()
-                        acceptCookies(selected.source, request.url.toString(), response.headers.values("Set-Cookie"), borrowedCookies)
+                        val cookies = acceptCookies(selected.source, request.url.toString(), response.headers.values("Set-Cookie"), borrowedCookies)
+                        storage.save(slot(selected.source), value, cookies)
                     }
                 }
             }
@@ -167,7 +192,7 @@ class Session(context: Context, private val client: OkHttpClient = OkHttpClient.
             val selected = sources.capture()
             // 点击登录也不能仅凭残留 Cookie 恢复上一个账号；小说游客必须使用登录表单。
             if(mainBinding.source != selected.source.id || mainBinding.account == null) return@withLock false
-            if(!explicit && preferences.getValue(selected.source).getBoolean(AUTO_LOGIN_DISABLED, false)) return@withLock false
+            if(!explicit && storage.autoLoginDisabled(slot(selected.source))) return@withLock false
             main.ensureCurrent(mainBinding)
             refreshRequest(binding, allowAccountChange = true, sharedAuth = main to mainBinding)
         } }
@@ -186,7 +211,7 @@ class Session(context: Context, private val client: OkHttpClient = OkHttpClient.
         require(username.isNotBlank() && password.isNotEmpty()) { "请填写用户名或邮箱和密码" }
         val binding = capture()
         return withContext(Dispatchers.IO) { refreshLock.withLock {
-            val value = authenticate(binding, if(email == null) AuthOperation.LOGIN else AuthOperation.REGISTER, buildJsonObject {
+            val (value, cookies) = authenticate(binding, if(email == null) AuthOperation.LOGIN else AuthOperation.REGISTER, buildJsonObject {
                 put("app", target.appId); put("username", username.trim()); put("password", password)
                 if(email != null) { put("email", email.trim()); put("otp", otp.orEmpty().trim()) }
             })
@@ -194,9 +219,12 @@ class Session(context: Context, private val client: OkHttpClient = OkHttpClient.
             val user = runCatching { parse(value) }.getOrNull()
             if(user != null) current(binding) { selected ->
                 state.commit(local(binding), value, user, allowAccountChange = true) {
-                    preferences.getValue(selected.source).edit().putString("value", cipher.encrypt(value)).remove(AUTO_LOGIN_DISABLED).apply()
+                    storage.save(slot(selected.source), value, cookies)
                 }
-            } else refreshRequest(binding, allowAccountChange = true)
+            } else {
+                if (cookies != null) current(binding) { storage.save(slot(it.source), cookies = cookies) }
+                refreshRequest(binding, allowAccountChange = true, afterLogin = true)
+            }
         } }
     }
     /** 人机验证令牌仅用于本次发码；认证请求仍复用所选线路的原生网络层。 */
@@ -221,7 +249,7 @@ class Session(context: Context, private val client: OkHttpClient = OkHttpClient.
             })
         }
     }
-    private suspend fun authenticate(binding: SessionBinding, operation: AuthOperation, payload: JsonObject): String {
+    private suspend fun authenticate(binding: SessionBinding, operation: AuthOperation, payload: JsonObject): Pair<String, String?> {
         val request = current(binding) { selected ->
             val url = "${selected.source.authOrigin}/api/v1/auth/${operation.path}"
             Request.Builder().url(url)
@@ -243,8 +271,11 @@ class Session(context: Context, private val client: OkHttpClient = OkHttpClient.
             val value = response.body?.string()?.trim().orEmpty()
             context.ensureActive()
             current(binding) { selected ->
-                acceptCookies(selected.source, request.url.toString(), response.headers.values("Set-Cookie"))
-                value
+                val cookies = acceptCookies(selected.source, request.url.toString(), response.headers.values("Set-Cookie"))
+                // 直接返回令牌时将镜像 Cookie 和令牌一次写入，避免只保存半个会话。
+                if (cookies != null && operation != AuthOperation.LOGIN && operation != AuthOperation.REGISTER)
+                    storage.save(slot(selected.source), cookies = cookies)
+                value to cookies
             }
         }
     }
@@ -261,11 +292,9 @@ class Session(context: Context, private val client: OkHttpClient = OkHttpClient.
     // clear 会立即使当前会话的旧登录、刷新请求失效。
     suspend fun logout() = withContext(Dispatchers.IO) { clear() }
     fun clear() { val selected = sources.capture(); sources.withSelection(selected) { state.clear {
-        preferences.getValue(selected.source).edit().clear()
-            .apply { if(target == AuthTarget.FORUM) putBoolean(AUTO_LOGIN_DISABLED, true) }.apply()
+        storage.clear(slot(selected.source))
     } } }
     companion object {
         const val AUTH_URL = "https://auth.novelia.cc"
-        private const val AUTO_LOGIN_DISABLED = "auto-login-disabled"
     }
 }

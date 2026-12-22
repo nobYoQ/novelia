@@ -10,6 +10,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AuthErrorsTest {
+    @Test fun loginErrorsAreSpecificAndDoNotEchoExceptionDetails() {
+        val detail = "sensitive-request-detail"
+        val cases = listOf(
+            java.net.UnknownHostException(detail) to "解析",
+            java.net.SocketTimeoutException(detail) to "超时",
+            javax.net.ssl.SSLException(detail) to "安全连接",
+            java.io.IOException(detail) to "请求中断",
+            IllegalArgumentException(detail) to "处理登录信息",
+            IllegalStateException(detail) to "处理登录信息",
+        )
+        cases.forEach { (error, expected) ->
+            val message = error.authenticationMessage()
+            assertTrue(message.contains(expected))
+            assertFalse(message.contains(detail))
+            assertFalse(message.contains("文件"))
+        }
+        val denied = failure(AuthOperation.LOGIN, 401, "密码错误")
+        assertEquals(denied.message, denied.authenticationMessage())
+        assertEquals("无法保存登录凭据", SessionStorageException("无法保存登录凭据").authenticationMessage())
+    }
+
     private fun response(operation: AuthOperation, status: Int, body: String, contentType: String?) = Response.Builder()
         .request(Request.Builder().url("https://auth.example.invalid/api/v1/auth/${operation.path}")
             .post("{}".toRequestBody()).build())

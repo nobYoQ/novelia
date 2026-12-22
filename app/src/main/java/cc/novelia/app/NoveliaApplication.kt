@@ -7,6 +7,7 @@ import cc.novelia.app.data.community.ForumCommunityRulesRepository
 import cc.novelia.app.data.cache.MetadataCache
 import android.app.Application
 import cc.novelia.app.data.auth.Session
+import cc.novelia.app.data.auth.SessionStorage
 import cc.novelia.app.data.catalog.KeywordStore
 import cc.novelia.app.data.catalog.ClipboardLinkHistory
 import cc.novelia.app.data.chapters.ChapterOffline
@@ -80,8 +81,9 @@ class NoveliaApplication : Application(), ImageLoaderFactory {
     private val httpTransport by lazy { forumTransport.newBuilder().apply {
         interceptors().add(0, BookSourceInterceptor(bookSources))
     }.echCallTimeout().build() }
-    val session by lazy { Session(this, client = httpTransport, sources = bookSources) }
-    val forumSession by lazy { Session(this, client = httpTransport, sources = bookSources, target = AuthTarget.FORUM) }
+    private val loginStorage by lazy { SessionStorage(this) }
+    val session by lazy { Session(loginStorage, httpTransport, bookSources) }
+    val forumSession by lazy { Session(loginStorage, httpTransport, bookSources, AuthTarget.FORUM) }
     val keywords by lazy { KeywordStore(this) { store.state.value.keywordLimit } }
     val stickerPacks by lazy { cc.novelia.app.data.stickers.StickerPackStore(File(filesDir, "sticker-packs")) }
     val webDavConfig by lazy { WebDavConfigStore(this) }

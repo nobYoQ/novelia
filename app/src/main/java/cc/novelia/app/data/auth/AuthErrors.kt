@@ -1,7 +1,24 @@
 package cc.novelia.app.data.auth
 
 import cc.novelia.app.data.network.ApiException
+import cc.novelia.app.data.network.EchIOException
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import okhttp3.Response
+
+/** 表单只展示固定文案，不回显底层异常、响应内容或请求参数。 */
+internal fun Exception.authenticationMessage(): String = when (this) {
+    is SessionStorageException -> message
+    is ApiException -> message
+    is EchIOException -> message ?: "认证服务的 ECH 连接失败，请运行网络诊断"
+    is UnknownHostException -> "无法解析认证服务地址，请检查网络或切换书源"
+    is InterruptedIOException -> "认证请求超时，请稍后重试或切换书源"
+    is SSLException -> "无法与认证服务建立安全连接，请检查设备时间和网络环境"
+    is IOException -> "认证请求中断，请重试或切换书源。若仍失败，请在“网络诊断与日志”中记录问题"
+    else -> "处理登录信息时出错，请重启应用后重试。若仍失败，请反馈应用版本和设备型号"
+}
 
 internal enum class AuthOperation(val path: String) {
     LOGIN("login"),

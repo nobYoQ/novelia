@@ -81,6 +81,12 @@ import cc.novelia.app.ui.navigation.AppController
                 }
             }
             item(key = "automatic-sync") { ProfileToggle("联网自动同步", "自动重试当前账号的收藏和阅读进度", state.autoSync) { enabled -> c.store.update { it.copy(autoSync = enabled) } } }
+            item(key = "login-protection") {
+                val protection by c.session.credentialProtection.collectAsStateWithLifecycle()
+                LoginProtectionPreference(protection) { protect, discard ->
+                    c.session.changeCredentialProtection(c.forumSession, protect, discard)
+                }
+            }
             item { ProfileSectionTitle("多设备同步") }
             item(key = "webdav") { ProfileMenuRow("WebDAV 多设备同步", when {
                 webDavStatus.running -> "正在同步…"

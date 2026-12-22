@@ -22,6 +22,7 @@ class SettingsSearchTest {
             "黑白" to "theme", "毛玻璃" to "custom", "悬浮球" to "edge", "剪切板" to "clipboard",
             "完整封面" to "grid", "书架 3 列" to "columns", "追更" to "updates", "下载并发" to "concurrent",
             "切换线路" to "book-source", "导出日志" to "network-diagnostics", "检查更新" to "app-updates",
+            "keystore" to "login-protection", "登录失败" to "login-protection",
             "拉黑" to "blocked", "关闭评论" to "comments", "标签数量上限" to "limit", "导出标签库" to "transfer",
             "清缓存" to "cache", "按书清理" to "chapters", "换机" to "backup", "备份设置" to "export",
         )) assertEquals(query, key, findSettings(query).firstOrNull()?.key)

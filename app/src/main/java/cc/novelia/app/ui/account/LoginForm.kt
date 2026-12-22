@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import cc.novelia.app.data.auth.authenticationMessage
 import cc.novelia.app.data.network.SourceSelection
 import cc.novelia.app.data.sync.CloudSyncWorker
 import cc.novelia.app.ui.components.base.AppButton
@@ -92,9 +93,12 @@ private enum class LoginMode { LOGIN, REGISTER, RESET_PASSWORD }
     }
     fun complete() {
         password = ""; otp = ""
-        if(!forum && c.store.state.value.autoSync) session.profile.value?.username?.let { CloudSyncWorker.enqueue(c.app, it) }
+        val syncFailed = try {
+            if(!forum && c.store.state.value.autoSync) session.profile.value?.username?.let { CloudSyncWorker.enqueue(c.app, it) }
+            false
+        } catch (_: Exception) { true }
         finishLoginNavigation(c, forum)
-        c.message("已登录")
+        c.message(if (syncFailed) "已登录，自动同步未能启动，请在“网络与同步”中重试" else "已登录")
     }
     fun submit() {
         if(!canSubmit) return
@@ -119,9 +123,9 @@ private enum class LoginMode { LOGIN, REGISTER, RESET_PASSWORD }
                     username = email.trim(); changeMode(LoginMode.LOGIN)
                     notice = "密码已重置，请使用新密码登录"
                 } else if(session.login(username, password, email.takeIf { register }, otp.takeIf { register })) complete()
-                else error = "认证成功，但未取得登录会话，请稍后重试"
+                else error = "认证服务未提供可用的登录会话，请重试或切换书源"
             } catch(cancelled: CancellationException) { throw cancelled }
-            catch(e: Exception) { error = e.friendlyMessage() }
+            catch(e: Exception) { error = e.authenticationMessage() }
             finally { busy = false }
         }
     }
@@ -139,7 +143,7 @@ private enum class LoginMode { LOGIN, REGISTER, RESET_PASSWORD }
                     now = SystemClock.elapsedRealtime()
                     cooldownUntil = now + 60_000
                 } catch(cancelled: CancellationException) { throw cancelled }
-                catch(e: Exception) { error = e.friendlyMessage() }
+                catch(e: Exception) { error = e.authenticationMessage() }
                 finally { sending = false }
             }
         })

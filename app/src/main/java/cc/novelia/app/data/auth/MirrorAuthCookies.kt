@@ -7,7 +7,7 @@ import okhttp3.Cookie
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-/** 镜像 Cookie 独立序列化，再由 Session 用 Keystore 加密保存。 */
+/** 镜像 Cookie 独立序列化，按本机登录凭据保护设置保存。 */
 internal class MirrorAuthCookies(saved: String? = null) {
     private val origin = BookSource.XKVI.authOrigin.toHttpUrl()
     private val cookies = runCatching {

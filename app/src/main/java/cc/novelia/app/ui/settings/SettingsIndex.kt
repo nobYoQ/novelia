@@ -129,6 +129,8 @@ internal val settingsIndex = listOf(
     SettingTarget("account-status", "同步状态",
         "原站账号同步 账户同步 待同步操作 同步失败 同步记录 立即重试 手动同步 重新登录", SettingsSection.NETWORK),
     SettingTarget("automatic-sync", "联网自动同步", "自动重试 进度同步 同步阅读进度 收藏同步 同步收藏 自动上传进度", SettingsSection.NETWORK),
+    SettingTarget("login-protection", "使用 Android Keystore 保护登录凭据",
+        "登录失败 登录保护 凭证加密 登录凭证 密钥存储 登录令牌 账号安全 明文存储", SettingsSection.NETWORK),
     SettingTarget("webdav", "WebDAV 多设备同步",
         "坚果云 云备份 网盘 云盘 云同步 跨设备同步 同步服务器 服务器地址 同步目录 同步内容 同步冲突 后台检查间隔 同步书签 同步笔记", SettingsSection.NETWORK),
     SettingTarget("book-source", "书源与线路",
