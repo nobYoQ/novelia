@@ -2,6 +2,7 @@
 package cc.novelia.app.ui.discover
 
 import cc.novelia.app.ui.components.base.AppTextField
+import cc.novelia.app.ui.components.base.searchClearIcon
 import cc.novelia.app.ui.components.base.AppButton
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.AppIconButton
@@ -145,7 +146,7 @@ fun SearchAssistantPanel(
                             if(conflicts.isNotEmpty()) Text("${conflicts.joinToString("、")} 的包含与排除冲突，请调整或替换条件。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             if(!sheetMode || !keywordTab) {
                                 AppTextField(tagQuery, { tagQuery = it }, label = { Text("原文或中文标签") }, singleLine = true,
-                                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                                    leadingIcon = { searchClearIcon(tagQuery, { tagQuery = "" })?.invoke() ?: Icon(Icons.Outlined.Search, null) },
                                     trailingIcon = { AppTextButton(onClick = { browsingLibrary = true }, modifier = Modifier.testTag("assistant-open-library")
                                         .semantics { contentDescription = "浏览全部 ${entries.size} 个标签" }) {
                                         Text("标签库")

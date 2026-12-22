@@ -3,6 +3,7 @@
 package cc.novelia.app.ui.notes
 
 import cc.novelia.app.ui.components.base.AppTextField
+import cc.novelia.app.ui.components.base.searchClearIcon
 import androidx.compose.foundation.shape.RoundedCornerShape
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.account.ProfileDetailCard
@@ -51,6 +52,7 @@ import cc.novelia.app.ui.navigation.AppController
     ProfileDetailScreen("书签与笔记", c::back) { padding -> ProfileDetailList(Modifier.padding(padding)) {
         item(key = "note-search") {
             AppTextField(query, { query = it }, label = { Text("搜索书名、章节、摘录或笔记") }, singleLine = true,
+                trailingIcon = searchClearIcon(query, { query = "" }),
                 leadingIcon = { Icon(Icons.Outlined.Search, null) }, shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth().testTag("notes-search"))
         }

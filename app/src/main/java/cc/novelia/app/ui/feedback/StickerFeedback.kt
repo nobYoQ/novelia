@@ -6,7 +6,10 @@ import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.AppIconButton
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -31,18 +35,32 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import cc.novelia.app.BuildConfig
 import cc.novelia.app.data.model.DownloadEntry
+import cc.novelia.app.ui.downloads.DownloadStatusIcon
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.appReducedMotion
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-/** 一次交互只播放一轮有限动画，结束后静止，不续播被中断的动画。 */
+// 横分量是绕脚底的转角，纵分量是轻微起伏的 dp 值。
+private const val SwayDuration = 800
+private val emptyStickerSway = keyframes<Offset> {
+    durationMillis = SwayDuration
+    Offset.Zero at 0 using EaseInOut
+    Offset(-3.2f, .6f) at 112 using EaseInOut
+    Offset(6.9f, -2.1f) at 256 using EaseInOut
+    Offset(-4.7f, -1.5f) at 416 using EaseInOut
+    Offset(2.5f, -.7f) at 568 using EaseInOut
+    Offset(-.85f, 0f) at 696 using EaseInOut
+}
+
+/** 默认仅播放一次事件反馈。空状态贴纸可在持续可见时偶尔轻晃。 */
 @Composable
-fun StickerAccent(sticker: Sticker, trigger: Any? = Unit, modifier: Modifier = Modifier) {
+fun StickerAccent(sticker: Sticker, trigger: Any? = Unit, modifier: Modifier = Modifier, swayWhenIdle: Boolean = false) {
     val motion = stickerMotionEnabled()
     var resumed by remember { mutableStateOf(false) }
     var played by remember(sticker, trigger) { mutableStateOf(false) }
@@ -64,6 +82,18 @@ fun StickerAccent(sticker: Sticker, trigger: Any? = Unit, modifier: Modifier = M
             progress.animateTo(1f, tween(if(sticker == Sticker.Sleep) AppMotion.StickerRest else AppMotion.Sticker, easing = LinearEasing))
         }
     }
+    val sway = if(swayWhenIdle && motion && resumed) {
+        val movement = remember(sticker, trigger) { Animatable(Offset.Zero, Offset.VectorConverter) }
+        LaunchedEffect(movement) {
+            // 等待期间不请求动画帧。离屏或进入后台会丢弃进度，返回后重新计时。
+            delay(12_000L)
+            while(true) {
+                if(!progress.isRunning) movement.animateTo(Offset.Zero, emptyStickerSway)
+                delay(Random.nextLong(11_000L, 15_001L) - SwayDuration)
+            }
+        }
+        movement
+    } else null
     StickerIllustration(sticker, modifier.graphicsLayer {
         val p = if(motion && resumed) progress.value else 1f
         val arc = sin(p * PI).toFloat()
@@ -85,6 +115,11 @@ fun StickerAccent(sticker: Sticker, trigger: Any? = Unit, modifier: Modifier = M
                 scaleX = 1f + arc * .09f
                 scaleY = scaleX
             }
+        }
+        if(sway?.isRunning == true) {
+            transformOrigin = TransformOrigin(.5f, .88f)
+            rotationZ = sway.value.x
+            translationY = sway.value.y.dp.toPx()
         }
     })
 }
@@ -122,6 +157,7 @@ internal data class StickerSnackbarVisuals(
     override val actionLabel: String? = null,
     override val withDismissAction: Boolean = true,
     override val duration: SnackbarDuration = SnackbarDuration.Short,
+    val downloadComplete: Boolean = false,
 ) : SnackbarVisuals
 
 @Composable
@@ -137,7 +173,13 @@ fun StickerSnackbarHost(state: SnackbarHostState) {
                 shape = appPanelShape(DefaultShapes.extraSmall)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StickerAccent(visuals.sticker, data, Modifier.size(56.dp))
+                    if(visuals.downloadComplete) key(data) {
+                        Box(Modifier.size(56.dp)) {
+                            StickerIllustration(visuals.sticker, Modifier.fillMaxSize())
+                            DownloadStatusIcon("已完成", Modifier.align(Alignment.BottomEnd).size(28.dp),
+                                animateInitialCompletion = true)
+                        }
+                    } else StickerAccent(visuals.sticker, data, Modifier.size(56.dp))
                     Text(visuals.message, Modifier.weight(1f))
                 }
             }
@@ -174,7 +216,7 @@ fun ObserveDownloadCelebrations(c: AppController, route: String?) {
             // 后台完成结果留在下载历史中，返回页面时不补播庆祝动画。
             if(finished.isNotEmpty() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && latestRoute?.startsWith("reader/") != true) {
                 c.celebrate(if(finished.size == 1) "「${finished.single().title}」下载完成" else "${finished.size} 个文件下载完成",
-                    Sticker.Celebrate, actionLabel = "查看下载") { c.go("downloads", replaceTop = true) }
+                    Sticker.Celebrate, actionLabel = "查看下载", downloadComplete = true) { c.go("downloads", replaceTop = true) }
             }
         }
     }

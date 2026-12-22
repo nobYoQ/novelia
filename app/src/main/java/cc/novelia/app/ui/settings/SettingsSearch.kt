@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,9 +46,7 @@ import kotlinx.coroutines.delay
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).testTag("settings-query"),
         placeholder = { Text(if(readerOnly) "搜索阅读偏好" else "搜索设置") },
         leadingIcon = { Icon(Icons.Outlined.Search, null) },
-        trailingIcon = if(query.isEmpty()) null else ({
-            AppIconButton(onClick = ::clear) { Icon(Icons.Outlined.Close, "清空设置搜索") }
-        }),
+        trailingIcon = searchClearIcon(query, ::clear, description = "清空设置搜索"),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         onKeyboardAction = { focus.clearFocus() })
     if(query.isBlank()) {

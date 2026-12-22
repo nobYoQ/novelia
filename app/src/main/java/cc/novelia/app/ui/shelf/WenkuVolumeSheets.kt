@@ -3,6 +3,7 @@ package cc.novelia.app.ui.shelf
 
 import cc.novelia.app.data.model.displayLanguage
 import cc.novelia.app.ui.components.base.AppTextField
+import cc.novelia.app.ui.components.base.searchClearIcon
 import cc.novelia.app.ui.theme.motionClickable
 import cc.novelia.app.ui.components.base.AppListItem
 import cc.novelia.app.ui.components.base.AppCheckbox
@@ -93,6 +94,7 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                 }
                 item("search") {
                     AppTextField(query, { query = it }, label = { Text("搜索本地分卷") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                        trailingIcon = searchClearIcon(query, { query = "" }),
                         singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp))
                 }
                 if(localBooks.isEmpty()) item { Text("请先导入本地文件或下载的分卷", Modifier.padding(20.dp)) }
@@ -129,6 +131,7 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                 }
                 item("search") {
                     AppTextField(query, { query = it }, label = { Text("搜索文库或总集") }, singleLine = true,
+                        trailingIcon = searchClearIcon(query, { query = "" }),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp))
                 }
                 if(volume.parentWenkuKey != null) item {

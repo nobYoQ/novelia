@@ -21,6 +21,7 @@ import cc.novelia.app.data.catalog.providers
 import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.ui.account.*
 import cc.novelia.app.ui.components.base.AppIconButton
+import cc.novelia.app.ui.components.base.searchClearIcon
 import cc.novelia.app.ui.components.base.AppTextField
 import cc.novelia.app.ui.components.base.friendlyMessage
 import cc.novelia.app.ui.components.base.rememberContentLazyListState
@@ -65,9 +66,7 @@ import kotlinx.coroutines.withContext
         Column(Modifier.fillMaxSize().padding(padding)) {
             AppTextField(query, ::search, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 label = { Text("搜索缓存书籍") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = if (query.isEmpty()) null else ({
-                    AppIconButton(onClick = { search("") }) { Icon(Icons.Outlined.Close, "清空搜索") }
-                }),
+                trailingIcon = searchClearIcon(query, { search("") }),
                 singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 onKeyboardAction = { focus.clearFocus() })
             ProfileDetailList(Modifier.weight(1f), state = listState) {

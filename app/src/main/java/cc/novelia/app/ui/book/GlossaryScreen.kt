@@ -182,6 +182,7 @@ internal fun AppController.openLocalGlossary(book: BookRef, title: String? = nul
                     error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
                     item {
                         AppTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                            trailingIcon = searchClearIcon(query, { query = "" }),
                             leadingIcon = { Icon(Icons.Outlined.Search, null) }, label = { Text("查找原文或译名") })
                     }
                     if (visible.isEmpty() && (local || remote != null || !loading && error == null)) item {

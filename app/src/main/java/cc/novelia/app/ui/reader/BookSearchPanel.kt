@@ -86,7 +86,7 @@ private class SearchDirectory(val toc: List<TocItem>, val complete: Boolean = tr
             }
             AppTextField(session.query, { session.change(text = it) },
                 placeholder = { Text("搜索整本正文", maxLines = 1) }, singleLine = true,
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                leadingIcon = { searchClearIcon(session.query, { session.change(text = "") })?.invoke() ?: Icon(Icons.Outlined.Search, null) },
                 trailingIcon = {
                     AppFilledTonalButton(onClick = { if(session.busy) session.reset() else submit() },
                         enabled = session.busy || ready, contentPadding = PaddingValues(horizontal = 14.dp),

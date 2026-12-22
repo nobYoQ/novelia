@@ -151,6 +151,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
                     }
                     if(settings.textReplacements.isNotEmpty()) item {
                         AppTextField(query, { query = it }, label = { Text("查找原词或替换词") }, singleLine = true,
+                            trailingIcon = searchClearIcon(query, { query = "" }),
                             leadingIcon = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.fillMaxWidth())
                     }
                     if(sample.isNotBlank() && settings.textReplacements.isNotEmpty()) item {

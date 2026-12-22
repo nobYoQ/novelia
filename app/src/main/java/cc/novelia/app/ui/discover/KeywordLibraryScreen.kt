@@ -2,6 +2,7 @@
 package cc.novelia.app.ui.discover
 
 import cc.novelia.app.ui.components.base.AppTextField
+import cc.novelia.app.ui.components.base.searchClearIcon
 import cc.novelia.app.ui.components.base.AppListItem
 import cc.novelia.app.ui.theme.wallpaperCardColor
 import cc.novelia.app.ui.components.base.AppButton
@@ -147,6 +148,7 @@ class KeywordLibraryActions(
     }) { padding ->
         Column(Modifier.padding(padding)) {
             AppTextField(query, { query = it }, placeholder = { Text("搜索原文、译名或别名") }, singleLine = true,
+                trailingIcon = searchClearIcon(query, { query = "" }),
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 8.dp).testTag("keyword-library-search"))
             KeywordCategoryChips(listOf("全部") + categories, activeCategory, { category = it }, Modifier.fillMaxWidth().testTag("keyword-library-categories"))

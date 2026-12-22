@@ -3,6 +3,7 @@ package cc.novelia.app.ui.book
 
 import cc.novelia.app.data.model.translatedTitleLanguage
 import cc.novelia.app.ui.components.base.AppTextField
+import cc.novelia.app.ui.components.base.searchClearIcon
 import cc.novelia.app.ui.theme.appControlShape
 import cc.novelia.app.ui.theme.DefaultShapes
 import cc.novelia.app.ui.components.base.AppListItem
@@ -508,7 +509,8 @@ import kotlinx.coroutines.withContext
         onLocated()
     }
     Column(Modifier.fillMaxSize()) {
-        AppTextField(search, { search = it }, label = { Text("搜索章节") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) })
+        AppTextField(search, { search = it }, label = { Text("搜索章节") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) }, trailingIcon = searchClearIcon(search, { search = "" }))
         FlowRow(Modifier.padding(horizontal = 12.dp)) {
             ChapterOrderButton(reversed, { reversed = !reversed })
             AppTextButton(onClick = { scope.launch { if(reducedMotion || abs(currentIndex - scroll.firstVisibleItemIndex) > 100) scroll.scrollToItem(currentIndex) else scroll.animateScrollToItem(currentIndex) } }, enabled = currentIndex >= 0) { Text("定位当前") }

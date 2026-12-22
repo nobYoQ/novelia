@@ -3,6 +3,7 @@ package cc.novelia.app.ui.reader
 import cc.novelia.app.data.model.translatedTitleLanguage
 import cc.novelia.app.ui.components.base.AppLoadingIndicator
 import cc.novelia.app.ui.components.base.AppTextField
+import cc.novelia.app.ui.components.base.searchClearIcon
 import cc.novelia.app.ui.components.base.AppListItem
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.book.ChapterOrderButton
@@ -119,11 +120,11 @@ import kotlinx.coroutines.launch
         Column {
             Text("目录", Modifier.padding(start = 20.dp, top = 16.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             AppTextField(query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("reader-toc-query"),
+                trailingIcon = searchClearIcon(query, { onQuery("") }),
                 label = { Text("搜索章节") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true)
             Row(Modifier.padding(horizontal = 8.dp)) {
                 ChapterOrderButton(reversed, { onReversed(!reversed) }, Modifier.heightIn(min = 48.dp))
                 AppTextButton(onClick = { scope.launch(Dispatchers.Main.immediate) { locate() } }, enabled = currentIndex >= 0, modifier = Modifier.heightIn(min = 48.dp)) { Text("定位当前") }
-                if(query.isNotBlank()) AppTextButton(onClick = { onQuery("") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("清空") }
             }
             state.error?.let {
                 AppTextButton(onClick = onRetry, enabled = !state.loading, modifier = Modifier.padding(horizontal = 8.dp)) { Text("目录更新失败，点击重试") }

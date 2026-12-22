@@ -176,6 +176,20 @@ class DiscoverLayoutTest {
     private var editing by mutableStateOf(false)
     private var searches = 0
 
+    @Test fun clearingSearchKeepsFocusAndDoesNotSubmitTheDraft() {
+        showSearch()
+        compose.onNodeWithTag("discover-search-bar").performClick()
+        compose.onNodeWithTag("discover-search-clear").performClick()
+        compose.onNodeWithTag("discover-search-clear").assertDoesNotExist()
+        compose.onNodeWithTag("discover-search-input").assertIsFocused().performTextInput("旅行")
+        compose.onNodeWithTag("discover-search-clear").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals("旅行", query)
+            assertEquals("魔法", submitted)
+            assertEquals(0, searches)
+        }
+    }
+
     @Test fun inlineSearchAppendsOnEntryAndAfterSubmissionButRespectsManualSelection() {
         showSearch()
         compose.onNodeWithTag("discover-search-bar").performClick()

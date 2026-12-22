@@ -243,7 +243,7 @@ private data class ReferenceRows(val category: ReferenceCategory, val items: Lis
         AppTextField(query, { search(it.take(100)) }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
             .testTag("reference-search"), singleLine = true, placeholder = { Text("搜索名称、原文或别名") },
             leadingIcon = { Icon(Icons.Outlined.Search, null) },
-            trailingIcon = if(query.isNotEmpty()) ({ AppIconButton({ search("") }) { Icon(Icons.Outlined.Close, "清空关键词") } }) else null)
+            trailingIcon = searchClearIcon(query, { search("") }, description = "清空关键词"))
         if(!attaching && filter.isBlank()) {
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("reference-categories"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {

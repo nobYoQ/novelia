@@ -246,11 +246,10 @@ import cc.novelia.app.files.importing.importDownloadedDocument
                 Text(entry.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2)
                 if(selecting) AppCheckbox(entry.id in selected, onCheckedChange = null, enabled = !operating && entry.id in available)
             }
-            MotionContent(entry.status, animateInitial = false) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val statusIcon = when(entry.status) { "已完成" -> Icons.Outlined.CheckCircle; "已暂停" -> Icons.Outlined.PauseCircle; "失败" -> Icons.Outlined.ErrorOutline; DownloadEntry.QUEUED -> Icons.Outlined.Schedule; DownloadEntry.WAITING_FOR_SOURCE -> Icons.Outlined.HourglassEmpty; "需要登录" -> Icons.Outlined.AccountCircle; else -> Icons.Outlined.Downloading }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                DownloadStatusIcon(entry.status, Modifier.size(22.dp))
+                MotionContent(entry.status, animateInitial = false) {
                     val statusColor = if(entry.status == "失败") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    Icon(statusIcon, null, Modifier.size(18.dp), tint = statusColor)
                     val label = when(entry.status) {
                         DownloadEntry.QUEUED -> "排队中"
                         DownloadEntry.RECEIVING -> if(entry.progress >= 0) "下载中 · ${entry.progress}%" else

@@ -131,7 +131,8 @@ import cc.novelia.app.ui.components.keywords.KeywordEditorDialog
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun BookRow(book: BookCard, onClick: () -> Unit, modifier: Modifier = Modifier, status: BookRowStatus? = null, showReadingProgress: Boolean = true, showBookMetadata: Boolean = true, showCharacterCount: Boolean = false, compactMetadata: Boolean = false, trailing: @Composable (() -> Unit)? = null,
     /** 非封面区域点击时直接继续阅读；为空则整行都走 onClick（进详情）。 */
-    onRead: (() -> Unit)? = null, useCustomCover: Boolean = true, showLocalAuthors: Boolean = false) {
+    onRead: (() -> Unit)? = null, useCustomCover: Boolean = true, showLocalAuthors: Boolean = false,
+    coverModifier: Modifier = Modifier) {
     val presentation = LocalBookListPresentation.current
     val saved = presentation.books[book.ref.key]
     val reading = status ?: bookRowStatus(book, saved, presentation.positions[book.ref.key], presentation.updates[book.ref.key], presentation.account)
@@ -161,7 +162,8 @@ import cc.novelia.app.ui.components.keywords.KeywordEditorDialog
     Row(modifier.fillMaxWidth().monochromeDivider().motionClickable(onClick = onRead ?: onClick)
         .padding(horizontal = 20.dp, vertical = if(compactMetadata) 10.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(if(compactMetadata) 12.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        BookCover(book, if(onRead == null) Modifier else Modifier.motionClickable(onClick = onClick), useCustomCover = useCustomCover)
+        val coverClick = if(onRead == null) Modifier else Modifier.motionClickable(onClick = onClick)
+        BookCover(book, coverClick.then(coverModifier), useCustomCover = useCustomCover)
         BoxWithConstraints(Modifier.weight(1f)) {
             val showDate = showBookMetadata && updated != null
             // 分屏列表远窄于整屏，日期应换行显示而非直接隐藏。

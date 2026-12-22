@@ -13,6 +13,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Search
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.ui.components.base.rememberCloudFilterCollapse
+import cc.novelia.app.ui.components.base.searchClearIcon
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.monochromeBorder
@@ -77,7 +79,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
                     border = monochromeBorder()) {
                     Row(Modifier.heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Search, null, Modifier.size(20.dp))
+                        if(!editing) Icon(Icons.Outlined.Search, null, Modifier.size(20.dp))
                         if(editing) {
                             LaunchedEffect(query) {
                                 query.edit { selection = TextRange(length) }
@@ -86,6 +88,8 @@ import cc.novelia.app.ui.theme.monochromeBorder
                             }
                             DiscoverSearchInput(query, ::submit,
                                 Modifier.weight(1f).focusRequester(focus).testTag("discover-search-input"))
+                            searchClearIcon(query.text, { query.clearText() },
+                                Modifier.testTag("discover-search-clear"), compact = true)?.invoke()
                             AppIconButton(onClick = ::submit, modifier = Modifier.size(40.dp)) {
                                 Icon(Icons.AutoMirrored.Outlined.ArrowForward, "搜索", Modifier.size(20.dp))
                             }

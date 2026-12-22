@@ -4,7 +4,6 @@ package cc.novelia.app.ui.shelf
 import cc.novelia.app.data.model.displayLanguage
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import cc.novelia.app.ui.components.base.AppCheckbox
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.AppIconButton
 import cc.novelia.app.data.updates.withAcknowledgedBookUpdates
@@ -485,8 +484,9 @@ import kotlinx.coroutines.withContext
                                         if(active && selectable && !batchWorking) onLongClick("选择${saved.book.title}") { dragSelection.selectOne(saved.book.ref.key); true }
                                         customActions = dragSelection.reorderActions(saved.book.ref.key)
                                     }
+                                val motion = shelfSelectionMotion(pageManaging && saved.book.ref.key in selection)
                                 val trailing: @Composable () -> Unit = {
-                                    if(pageManaging) AppCheckbox(saved.book.ref.key in selection, { checked ->
+                                    if(pageManaging) motion.Checkbox({ checked ->
                                         if(!dragSelection.dragging) selection = if(checked) selection + saved.book.ref.key else selection - saved.book.ref.key
                                     }, enabled = selectable && !batchWorking) else AppIconButton(onClick = { if(!dragSelection.dragging) selected = saved }) { Icon(Icons.Outlined.MoreVert, "管理 ${saved.book.title}") }
                                 }
@@ -503,7 +503,7 @@ import kotlinx.coroutines.withContext
                                     BookRow(book, onOpen,
                                         status = bookRowStatus(saved.book, saved, state.positions[saved.book.ref.key], state.bookUpdates[saved.book.ref.key], profile?.username),
                                         showCharacterCount = filterCharacters, compactMetadata = page == 0, trailing = trailing,
-                                        showLocalAuthors = true,
+                                        showLocalAuthors = true, coverModifier = motion.cover,
                                         onRead = onRead)
                                     if(saved.book.ref.isVolumeParent && !pageManaging) AppTextButton(onOpen, Modifier.padding(start = 12.dp)) {
                                         Text(volumeLabel(group))

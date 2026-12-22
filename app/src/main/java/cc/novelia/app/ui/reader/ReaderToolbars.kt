@@ -2,6 +2,7 @@
 package cc.novelia.app.ui.reader
 
 import cc.novelia.app.ui.components.base.AppTextField
+import cc.novelia.app.ui.components.base.searchClearIcon
 import cc.novelia.app.ui.components.base.appTextFieldColors
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.AppOutlinedButton
@@ -180,7 +181,9 @@ internal data class ReaderChapterSearchState(
                 Column {
                 Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppTextField(search.query, onQueryChange, label = { Text("搜索本章段落") }, singleLine = true, modifier = Modifier.weight(1f), enabled = search.visible,
+                        trailingIcon = searchClearIcon(search.query, { onQueryChange("") }, enabled = search.visible),
                         colors = appTextFieldColors().copy(
+                            focusedTrailingIconColor = foreground, unfocusedTrailingIconColor = foreground,
                             focusedTextColor = foreground, unfocusedTextColor = foreground,
                             focusedContainerColor = foreground.copy(alpha = .14f),
                             unfocusedContainerColor = foreground.copy(alpha = .07f),

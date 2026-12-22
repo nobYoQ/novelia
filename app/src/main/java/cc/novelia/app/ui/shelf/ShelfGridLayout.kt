@@ -143,25 +143,28 @@ internal class ShelfLayoutState(val list: LazyListState, val grid: LazyListState
     val monochrome = isMonochromeTheme()
     val fullCover = style == ShelfGridStyle.FullCover
     val coverShape = appBookCoverShape()
+    val motion = shelfSelectionMotion(selecting && selected)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Column(Modifier.fillMaxWidth().motionClickable(enabled = enabled, onClick = onOpen)) {
-            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(coverShape).testTag("shelf-grid-cover-${book.ref.key}")
-                .then(if(selected && !selecting) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, coverShape) else Modifier)) {
-                BookCover(book, Modifier.matchParentSize().clearAndSetSemantics {}, showFallbackTitle = false,
-                    contentScale = if(fullCover) ContentScale.Fit else ContentScale.Crop)
-                if(!fullCover) {
-                    val solidLabel = LocalEInkMode.current || monochrome
-                    val backdrop = if(solidLabel) Modifier.background(Color.Black) else Modifier.background(
-                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .9f))))
-                    ShelfGridCaption(book, status, compact, fullCover = false,
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(backdrop)
-                            .padding(start = if(compact) 6.dp else 10.dp, end = if(compact) 6.dp else 10.dp,
-                                top = if(compact) 4.dp else if(solidLabel) 8.dp else 32.dp, bottom = if(compact) 4.dp else 10.dp))
+            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).testTag("shelf-grid-cover-${book.ref.key}")) {
+                Box(Modifier.matchParentSize().then(motion.cover).clip(coverShape)
+                    .then(if(selected && !selecting) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, coverShape) else Modifier)) {
+                    BookCover(book, Modifier.matchParentSize().clearAndSetSemantics {}, showFallbackTitle = false,
+                        contentScale = if(fullCover) ContentScale.Fit else ContentScale.Crop)
+                    if(!fullCover) {
+                        val solidLabel = LocalEInkMode.current || monochrome
+                        val backdrop = if(solidLabel) Modifier.background(Color.Black) else Modifier.background(
+                            Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .9f))))
+                        ShelfGridCaption(book, status, compact, fullCover = false,
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(backdrop)
+                                .padding(start = if(compact) 6.dp else 10.dp, end = if(compact) 6.dp else 10.dp,
+                                    top = if(compact) 4.dp else if(solidLabel) 8.dp else 32.dp, bottom = if(compact) 4.dp else 10.dp))
+                    }
+                    if(selecting && selected && !monochrome) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = .25f)))
                 }
-                if(selecting && selected && !monochrome) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.primary.copy(alpha = .25f)))
                 if(selecting) Surface(Modifier.align(Alignment.TopEnd).padding(4.dp), shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if(monochrome) 1f else .94f), border = monochromeBorder()) {
-                    AppCheckbox(selected, { onToggle() }, enabled = enabled, modifier = Modifier.semantics { contentDescription = "选择${book.title}" })
+                    motion.Checkbox({ onToggle() }, enabled = enabled, modifier = Modifier.semantics { contentDescription = "选择${book.title}" })
                 }
             }
             if(fullCover) ShelfGridCaption(book, status, compact, fullCover = true,

@@ -92,6 +92,7 @@ import cc.novelia.app.ui.components.book.bookRowStatus
             } else items(books, key = { it.ref.key }, contentType = { "book" }) { book ->
                 val displayed = metadata(book)
                 val chosen = if(managing) book.ref.key in selection else book.ref.key == selectedBookKey
+                val motion = shelfSelectionMotion(managing && chosen)
                 val open = { if(!dragSelection.dragging && !busy) { if(managing) toggle(displayed) else onOpenBook(book.ref) } }
                 val position = local.positions[book.ref.key]
                 val onRead: (() -> Unit)? = if(local.shelfTapToRead && !managing && position != null && onReadBook != null) ({
@@ -104,10 +105,10 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                         if(active && !busy) onLongClick("选择${book.title}") { dragSelection.selectOne(book.ref.key); true }
                     }.then(if(chosen) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier),
                     status = bookRowStatus(displayed, savedByRef[book.ref], local.positions[book.ref.key], local.bookUpdates[book.ref.key], account, preferCloud = true),
-                    compactMetadata = true,
+                    compactMetadata = true, coverModifier = motion.cover,
                     onRead = onRead,
                     trailing = {
-                        if(managing) AppCheckbox(book.ref.key in selection, { toggle(displayed) }, enabled = !busy,
+                        if(managing) motion.Checkbox({ toggle(displayed) }, enabled = !busy,
                             modifier = Modifier.semantics { contentDescription = "选择${book.title}" })
                         else actions(displayed) { !dragSelection.dragging && !busy }
                     })

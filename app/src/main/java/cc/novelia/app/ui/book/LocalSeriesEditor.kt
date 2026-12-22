@@ -178,6 +178,7 @@ internal fun NavGraphBuilder.localSeriesEditorDestination(c: AppController) {
                     if(browsing) {
                         item("volume-search") {
                             AppTextField(query, { query = it }, label = { Text("搜索已导入的书籍") },
+                                trailingIcon = searchClearIcon(query, { query = "" }, enabled = !saving),
                                 leadingIcon = { Icon(Icons.Outlined.Search, null) }, enabled = !saving, singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("local-series-volume-search"))
                         }

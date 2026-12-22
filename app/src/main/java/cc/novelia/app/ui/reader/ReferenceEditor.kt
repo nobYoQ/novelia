@@ -125,7 +125,8 @@ import cc.novelia.app.ui.theme.appRoundedCornerShape
             if(selected == null && targets.isEmpty()) {
                 Text("请先在本卷保存另一个词条，再添加关系。")
             } else if(selected == null) {
-                AppTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("查找本卷词条") })
+                AppTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("查找本卷词条") },
+                    trailingIcon = searchClearIcon(query, { query = "" }))
                 val filtered = remember(query, targets) {
                     targets.filter { row -> row.names.any { it.contains(query.trim(), ignoreCase = true) } }
                 }

@@ -205,6 +205,7 @@ internal val IntRange.aiLabel get() = if(first == last) "第 $first 章" else "�
     AppAlertDialog(dismiss, title = { Text("选择$label") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AppTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("ai-chapter-search"), singleLine = true,
+                trailingIcon = searchClearIcon(query, { query = "" }),
                 placeholder = { Text("输入章号或标题") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
             AppLazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), fillHeight = false) {
                 if(matches.isEmpty()) item { AiHint("没有匹配章节") }
@@ -227,6 +228,7 @@ internal val IntRange.aiLabel get() = if(first == last) "第 $first 章" else "�
     }
     val side = Modifier.padding(horizontal = 20.dp)
     AppTextField(state.pickedQuery, { state.pickedQuery = it }, side.fillMaxWidth(), singleLine = true,
+        trailingIcon = searchClearIcon(state.pickedQuery, { state.pickedQuery = "" }),
         leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text("搜索名称、原文或别名") })
     Row(side, verticalAlignment = Alignment.CenterVertically) {
         Text("已选 ${state.targets.size} / 100", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)

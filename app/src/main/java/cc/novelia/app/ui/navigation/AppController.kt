@@ -294,10 +294,10 @@ class AppController(val app: NoveliaApplication, val nav: NavHostController, val
         if(snackbar.showSnackbar(text, actionLabel = actionLabel, withDismissAction = actionLabel != null,
                 duration = if(actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onAction()
     } }
-    fun celebrate(text: String, sticker: Sticker, actionLabel: String? = null, onAction: () -> Unit = {}) {
+    fun celebrate(text: String, sticker: Sticker, actionLabel: String? = null, downloadComplete: Boolean = false, onAction: () -> Unit = {}) {
         celebration?.cancel()
         celebration = scope.launch {
-            if(snackbar.showSnackbar(StickerSnackbarVisuals(text, sticker, actionLabel = actionLabel,
+            if(snackbar.showSnackbar(StickerSnackbarVisuals(text, sticker, actionLabel = actionLabel, downloadComplete = downloadComplete,
                     duration = if(actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long)) == SnackbarResult.ActionPerformed) onAction()
         }
     }
