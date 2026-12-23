@@ -49,7 +49,11 @@ class ReferenceAiUiTest {
         } finally { context.deleteSharedPreferences(name) }
     }
 
-    @Test fun explicitSendRetriesOnlyUnfinishedBatchesAndConfirmationPersistsOnce() {
+    @Test fun explicitSendRetriesOnlyUnfinishedBatchesAndConfirmationPersistsOnce() = retryExtraction(editPartial = false)
+
+    @Test fun partialPreviewEditsAndDeselectionSurviveResumingExtraction() = retryExtraction(editPartial = true)
+
+    private fun retryExtraction(editPartial: Boolean) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
         runBlocking { app.initialization.await() }
         val ref = BookRef("local", UUID.randomUUID().toString())
@@ -134,11 +138,30 @@ class ReferenceAiUiTest {
             compose.onNodeWithText("已完成 1 / 2 批").assertExists()
             compose.onNodeWithText("失败").assertExists()
             saveTestScreenshot("reference-ai-progress.png")
+            if(editPartial) {
+                compose.onNodeWithText("预览已完成的 1 批").performClick()
+                waitFor("ai-confirm-save")
+                compose.onNodeWithContentDescription("修改艾文").performClick()
+                compose.onNode(hasSetTextAction() and hasText("艾文")).performTextReplacement("港口画家")
+                compose.onNodeWithText("应用修改").performClick()
+                compose.onNode(isToggleable()).assertIsOn().performClick()
+                compose.onNodeWithTag("ai-confirm-save").assertIsNotEnabled()
+                compose.onNodeWithContentDescription("返回上一步").performClick()
+                compose.onNodeWithText("继续提取").assertExists()
+                assertEquals(2, calls.size)
+                assertNull(app.store.state.value.readerReferences[ref.key])
+            }
             compose.onNodeWithTag("ai-send").performClick()
             waitFor("ai-confirm-save")
             assertEquals(3, calls.size)
             assertEquals(calls[1], calls[2])
             assertTrue(calls.last().contains("本章末段") && calls.none { "私密标题" in it })
+            if(editPartial) {
+                compose.onNodeWithText("港口画家").assertExists()
+                compose.onNode(isOff() and hasAnySibling(hasText("港口画家"))).assertExists()
+                compose.onNode(isOn() and hasAnySibling(hasText("露娜"))).assertExists()
+                compose.onNodeWithTag("ai-confirm-save").assertTextContains("保存 1 项")
+            }
             compose.onNodeWithText("小镇上唯一的医师，常为港口的水手看病。").assertIsDisplayed()
             compose.onAllNodesWithText("核对原文（1）").onFirst().performClick()
             compose.onNodeWithText("靠这份收入", substring = true).assertIsDisplayed()
@@ -147,7 +170,7 @@ class ReferenceAiUiTest {
             compose.onNodeWithTag("ai-confirm-save").performClick()
             compose.waitUntil(10000) { commits == 1 }
             val saved = app.store.state.value.readerReferences.getValue(ref.key)
-            assertEquals(setOf("艾文", "露娜"), saved.map { it.name }.toSet())
+            assertEquals(if(editPartial) setOf("露娜") else setOf("艾文", "露娜"), saved.map { it.name }.toSet())
             assertEquals("小镇上唯一的医师，常为港口的水手看病。", saved.first { it.name == "露娜" }.description)
             assertTrue(saved.all { it.sinceChapter == null && it.revisions.isEmpty() })
         } finally {
@@ -219,11 +242,19 @@ class ReferenceAiUiTest {
             compose.onNodeWithText("预览已有结果").performClick()
             waitFor("前往港口救治水手。")
             assertEquals(3, requests.size)
+            compose.onNodeWithContentDescription("修改露娜").performClick()
+            compose.onNode(hasSetTextAction() and hasText("露娜")).performTextReplacement("本地改名")
+            compose.onNodeWithText("应用修改").performClick()
+            compose.onNodeWithText("全不选").performClick()
             compose.onNodeWithContentDescription("返回上一步").performClick()
             compose.onNodeWithText("继续汇总").performClick()
             waitFor("曾在白塔学医，现负责救治港口水手。")
+            compose.onNodeWithText("本地改名").assertExists()
+            compose.onNode(isToggleable()).assertIsOff()
+            compose.onNodeWithTag("ai-confirm-save").assertIsNotEnabled()
             assertEquals(4, requests.size)
             assertEquals(requests[2], requests[3])
+            assertFalse("本地改名" in requests[3])
             compose.onNodeWithText("核对原文（2）").performClick()
             saveTestScreenshot("reference-ai-merged.png")
             assertNull(app.store.state.value.readerReferences[ref.key])

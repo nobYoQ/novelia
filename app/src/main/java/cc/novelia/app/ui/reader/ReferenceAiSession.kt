@@ -46,6 +46,7 @@ internal class ReferenceAiSession(
     var plan by mutableStateOf<ReferenceAiPlan?>(null)
     var preview by mutableStateOf<AiReviewEdits?>(null)
         private set
+    private var reviewChanges = AiReviewChanges()
     var showProgress by mutableStateOf(false)
     var status by mutableStateOf("")
     var error by mutableStateOf<String?>(null)
@@ -109,6 +110,7 @@ internal class ReferenceAiSession(
         paused = false
         plan = null
         preview = null
+        reviewChanges = AiReviewChanges()
         showProgress = false
         error = null
         results.clear()
@@ -205,7 +207,7 @@ internal class ReferenceAiSession(
         status = "生成预览"
         preview = AiReviewEdits(withContext(Dispatchers.Default) {
             collected.preview(buildMap { completed.forEach { putAll(it) } })
-        })
+        }, reviewChanges)
     }
 
     suspend fun save(drafts: List<AiDraft>) {

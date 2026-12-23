@@ -41,6 +41,8 @@ internal data class AiFinding(
     val evidence: List<AiPassage>, val relations: List<AiLink>, val kind: ReferenceKind, val related: Boolean,
     val lead: Boolean = false,
 ) {
+    // 已完成的提取批次只追加、不重排。重复合并时沿用首次发现该词条的本地身份。
+    val candidateId = UUID.randomUUID().toString()
     val description get() = facts.lastOrNull().orEmpty()
 }
 internal data class AiExtraction(val findings: List<AiFinding>, val skipped: Int)
@@ -167,7 +169,7 @@ internal fun mergeReferenceAi(entries: List<ReaderReference>, results: List<AiEx
         val prior = saved?.let { records[it.id] }
         if(fact.related && saved != null && prior == null) continue
         val base = prior?.entry ?: saved ?: ReaderReference(
-            id = UUID.randomUUID().toString(), name = match?.name ?: fact.name, original = match?.original.orEmpty(), kind = fact.kind,
+            id = fact.candidateId, name = match?.name ?: fact.name, original = match?.original.orEmpty(), kind = fact.kind,
         )
         fun free(value: String) = names[value.lowercase()].orEmpty().all { it == match || it.id == base.id }
         if(match == null && (fact.aliases + fact.original).any { it.isNotBlank() && !free(it) }) {

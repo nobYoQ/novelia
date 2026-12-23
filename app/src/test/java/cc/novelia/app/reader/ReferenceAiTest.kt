@@ -154,6 +154,45 @@ class ReferenceAiTest {
         ]}
     """.trimIndent()
 
+    @Test fun rebuildingPreviewKeepsUserEditsButStillAddsEvidenceAliasesAndNewCandidates() {
+        val first = scene.extract(response)
+        val initial = referenceAiPreview(emptyList(), listOf(first))
+        val luna = initial.drafts.single { it.after.name == "露娜" }.after
+        val evan = initial.drafts.single { it.after.name == "艾文" }.after
+        assertEquals(evan.id, luna.relations.single().targetId)
+        val changes = AiReviewChanges()
+        changes.record(luna, luna.copy(name = "医师", original = "Luna", description = "",
+            aliases = listOf("手写别名"), relations = emptyList(), kind = ReferenceKind.Other))
+        changes.select(evan.id, false)
+        val later = ReferenceAiBatch(listOf(AiPassage("下章", "露娜又叫小娜。林恩来诊所探望露娜。")), emptyList())
+        val next = later.extract("""{"people":[
+            {"name":"露娜","aliases":["小娜"],"description":"在诊所工作。","evidence":[1]},
+            {"name":"林恩","description":"曾探望露娜。","evidence":[1]}]}""")
+        val rows = referenceAiPreview(emptyList(), listOf(first, next)).drafts.map(changes::restore)
+        val restored = rows.single { it.after.id == luna.id }
+        assertEquals(2, restored.evidence.size)
+        assertEquals(luna.copy(name = "医师", original = "Luna", description = "", aliases = listOf("手写别名", "小娜"),
+            relations = emptyList(), kind = ReferenceKind.Other), restored.after)
+        assertFalse(changes.isSelected(rows.single { it.after.name == "艾文" }.after.id))
+        assertTrue(changes.isSelected(rows.single { it.after.name == "林恩" }.after.id))
+        assertFalse("手写别名" in later.payload(listOf(first)))
+        assertNotEquals(luna.id, referenceAiPreview(emptyList(), listOf(scene.extract(response))).drafts.first().after.id)
+    }
+
+    @Test fun summaryRefreshKeepsManualDescriptionAndDropsRelationsTheModelRemoved() {
+        val row = ReaderReference("saved", "角色", description = "原简介")
+        val link = ReferenceRelation("other", "朋友")
+        val previous = row.copy(relations = listOf(link))
+        val changes = AiReviewChanges()
+        changes.record(previous, previous.copy(description = "我的简介"))
+        val next = AiDraft(row, row, emptyList(), suggestedSummary = "新的建议")
+        assertEquals(next.copy(after = row.copy(description = "我的简介")), changes.restore(next))
+        changes.select(row.id, false)
+        changes.select(row.id, true)
+        assertTrue(changes.isSelected(row.id))
+        assertEquals(next, AiReviewChanges().restore(next))
+    }
+
     @Test fun previewRejectsInventedFieldsAndSavesOnlySelectedRelationships() {
         val extraction = scene.extract("```json\n$response\n```")
         assertEquals(2, extraction.skipped)

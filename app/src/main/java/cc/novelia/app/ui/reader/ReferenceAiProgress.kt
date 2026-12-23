@@ -121,6 +121,9 @@ private val listPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, 
             if(state.tokens.isNotBlank()) add(state.tokens)
         }
         AiHint(stats.joinToString(" · "))
+        if(!running && !finished && state.preview != null) {
+            AiHint("继续整理会保留已应用的修改和勾选。新词条默认勾选，后续被筛掉的候选不再显示。")
+        }
     }
     AppLazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = listPadding,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {

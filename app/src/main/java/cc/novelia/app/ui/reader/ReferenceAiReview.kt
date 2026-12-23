@@ -17,10 +17,27 @@ import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.theme.appRoundedCornerShape
 import cc.novelia.app.ui.theme.monochromeBorder
 
-/** 已应用的修改和勾选状态与这次预览同寿命，面板销毁后也能恢复。 */
-internal class AiReviewEdits(val preview: AiPreview) {
-    val drafts = preview.drafts.toMutableStateList()
-    val selection = mutableStateOf(preview.drafts.map { it.after.id }.toSet())
+/** 预览可以重建，人工选择与整个任务同寿命。 */
+internal class AiReviewEdits(val preview: AiPreview, private val changes: AiReviewChanges = AiReviewChanges()) {
+    val drafts = preview.drafts.map(changes::restore).toMutableStateList()
+    private val ids = drafts.map { it.after.id }.toSet()
+    var selected by mutableStateOf(ids.filter(changes::isSelected).toSet())
+        private set
+
+    fun select(id: String, checked: Boolean) {
+        changes.select(id, checked)
+        selected = if(checked) selected + id else selected - id
+    }
+
+    fun selectAll(checked: Boolean) {
+        ids.forEach { changes.select(it, checked) }
+        selected = if(checked) ids else emptySet()
+    }
+
+    fun edit(draft: AiDraft, row: ReaderReference) {
+        changes.record(draft.after, row)
+        drafts[drafts.indexOf(draft)] = draft.copy(after = row)
+    }
 }
 
 @Composable internal fun ColumnScope.ReferenceAiReview(
@@ -29,7 +46,7 @@ internal class AiReviewEdits(val preview: AiPreview) {
     save: (List<AiDraft>) -> Unit,
 ) {
     val drafts = edits.drafts
-    var selected by edits.selection
+    val selected = edits.selected
     var editing by remember { mutableStateOf<AiDraft?>(null) }
     val existing = remember(entries) { entries.filter { it.id.isNotEmpty() }.associate { it.id to it.name } }
     val names = existing + drafts.associate { it.after.id to it.after.name }
@@ -42,7 +59,7 @@ internal class AiReviewEdits(val preview: AiPreview) {
         Text("新增 ${changes.count { it.before == null }} · 补全 ${changes.count { it.before != null }}",
             Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         val all = selected.size == drafts.size
-        AppTextButton({ selected = if(all) emptySet() else drafts.map { it.after.id }.toSet() }, enabled = !saving) {
+        AppTextButton({ edits.selectAll(!all) }, enabled = !saving) {
             Text(if(all) "全不选" else "全选")
         }
     }
@@ -65,7 +82,7 @@ internal class AiReviewEdits(val preview: AiPreview) {
             Surface(shape = appRoundedCornerShape(16.dp), color = scheme.surfaceContainerHigh, border = monochromeBorder()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppCheckbox(row.id in selected, { selected = if(it) selected + row.id else selected - row.id },
+                        AppCheckbox(row.id in selected, { edits.select(row.id, it) },
                             Modifier.testTag("ai-select-${row.id}"), enabled = !saving)
                         Text(row.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         val label = when { draft.related -> "关联新增"; before == null -> "新增"; else -> "补全" }
@@ -96,9 +113,8 @@ internal class AiReviewEdits(val preview: AiPreview) {
                             Text(if(evidencePage >= 0) "收起原文" else "核对原文（${draft.evidence.size}）")
                         }
                         if(suggestion != null) AppTextButton({
-                            drafts[drafts.indexOf(draft)] = draft.copy(after = row.copy(
-                                description = if(adopted) suggestion.description else draft.suggestedSummary))
-                            if(!adopted) selected = selected + row.id
+                            edits.edit(draft, row.copy(description = if(adopted) suggestion.description else draft.suggestedSummary))
+                            if(!adopted) edits.select(row.id, true)
                         }, enabled = !saving) { Text(if(adopted) "恢复原简介" else "使用 AI 简介") }
                     }
                     if(evidencePage >= 0) {
@@ -131,7 +147,7 @@ internal class AiReviewEdits(val preview: AiPreview) {
     }
     editing?.let { draft ->
         AiDraftEditor(draft, names, { editing = null }) { edited ->
-            drafts[drafts.indexOf(draft)] = draft.copy(after = edited)
+            edits.edit(draft, edited)
             editing = null
         }
     }
