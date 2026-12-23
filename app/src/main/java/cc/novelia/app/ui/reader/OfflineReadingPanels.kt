@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.chapters.*
 import cc.novelia.app.data.library.chapterCacheRange
 import cc.novelia.app.data.model.BookRef
@@ -39,7 +40,7 @@ import cc.novelia.app.ui.theme.LocalEInkMode
     var first by remember(key) { mutableStateOf(firstChapter.toString()) }
     var last by remember(key) { mutableStateOf((firstChapter + 19).coerceAtMost(count).toString()) }
     var wifiOverride by remember(key) { mutableStateOf<Boolean?>(null) }
-    val wifi = wifiOverride ?: task?.plan?.wifiOnly ?: c.store.state.value.wifiOnly
+    val wifi = wifiOverride ?: task?.plan?.wifiOnly ?: c.store.state.collectAsStateWithLifecycle().value.wifiOnly
     var error by remember(key, generation) { mutableStateOf<String?>(null) }
     var editing by remember(key, generation) { mutableStateOf(false) }
     var missingMode by remember(key, generation) { mutableStateOf(fillMissing) }

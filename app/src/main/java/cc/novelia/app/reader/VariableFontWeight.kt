@@ -15,7 +15,8 @@ internal data class LoadedReaderFont(val regular: Typeface, val bold: Typeface? 
                 // Android 按原字重加 300 来请求粗体，极细静态字体可能仍低于合成加粗阈值。
                 // 只给合成用的副本标记常规字重，正常显示保留文件原始笔画。
                 val base = Typeface.Builder(file).setWeight(400).setItalic(original.isItalic).build() ?: original
-                return LoadedReaderFont(original, Typeface.create(base, base.style or Typeface.BOLD))
+                val boldStyle = if (base.isItalic) Typeface.BOLD_ITALIC else Typeface.BOLD
+                return LoadedReaderFont(original, Typeface.create(base, boldStyle))
             }
             fun instance(weight: Int): Typeface? = Typeface.Builder(file)
                 .setFontVariationSettings("'wght' " + weight.toFloat().coerceIn(range))

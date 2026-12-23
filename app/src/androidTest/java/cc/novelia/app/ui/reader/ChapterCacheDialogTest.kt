@@ -24,6 +24,28 @@ import org.junit.Test
 class ChapterCacheDialogTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun defaultWifiChangesAreObservedUntilUserOverridesTheDialog() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
+        runBlocking { app.initialization.await() }
+        val previous = app.store.state.value.wifiOnly
+        val ref = BookRef("syosetu", "wifi-${UUID.randomUUID()}")
+        try {
+            app.store.update { it.copy(wifiOnly = false) }
+            compose.setContent { NoveliaTheme("light") {
+                val c = AppController(app, rememberNavController(), rememberCoroutineScope(), remember { SnackbarHostState() })
+                ChapterCacheDialog(c, ref, listOf(TocItem(chapterId = "1")), null) {}
+            } }
+            val wifi = compose.onNodeWithText("仅 Wi-Fi 缓存")
+            wifi.assertIsOff()
+            compose.runOnIdle { app.store.update { it.copy(wifiOnly = true) } }
+            wifi.assertIsOn().performClick()
+            wifi.assertIsOff()
+            compose.runOnIdle { app.store.update { it.copy(wifiOnly = false) } }
+            compose.runOnIdle { app.store.update { it.copy(wifiOnly = true) } }
+            wifi.assertIsOff()
+        } finally { app.store.update { it.copy(wifiOnly = previous) } }
+    }
+
     private fun clickReady(text: String) {
         compose.waitUntil(5_000) { compose.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(text).performClick()

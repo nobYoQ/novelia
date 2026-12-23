@@ -17,9 +17,21 @@ internal fun FontAppearance.androidStyle() = when (this) {
     FontAppearance.BoldItalic -> Typeface.BOLD_ITALIC
 }
 
+internal fun combinedTypefaceStyle(base: Int, appearance: FontAppearance, emphasis: Int): Int {
+    val styles = base or appearance.androidStyle() or emphasis
+    val bold = styles and Typeface.BOLD != 0
+    val italic = styles and Typeface.ITALIC != 0
+    return when {
+        bold && italic -> Typeface.BOLD_ITALIC
+        bold -> Typeface.BOLD
+        italic -> Typeface.ITALIC
+        else -> Typeface.NORMAL
+    }
+}
+
 /** 将排版自身的强调叠加到用户的基础字形，Compose 和 StaticLayout 共用同一原生字体。 */
 internal fun FontFace.nativeTypeface(emphasis: Int = Typeface.NORMAL): Typeface {
-    val target = typeface.style or appearance.androidStyle() or emphasis
+    val target = combinedTypefaceStyle(typeface.style, appearance, emphasis)
     val base = if (target and Typeface.BOLD != 0) boldTypeface ?: typeface else typeface
     return if (target == base.style) base else Typeface.create(base, target)
 }

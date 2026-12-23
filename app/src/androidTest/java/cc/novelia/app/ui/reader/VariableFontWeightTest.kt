@@ -33,6 +33,14 @@ import java.io.File
 class VariableFontWeightTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun italicBaseAndUserEmphasisKeepBothStyleFlags() {
+        val italic = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
+        val face = FontFace(italic, appearance = FontAppearance.Regular)
+        assertEquals(Typeface.BOLD_ITALIC, face.nativeTypeface(Typeface.BOLD).style)
+        assertEquals(Typeface.BOLD_ITALIC, FontFace(Typeface.DEFAULT, appearance = FontAppearance.Bold)
+            .nativeTypeface(Typeface.ITALIC).style)
+    }
+
     private fun pixels(face: Typeface, sample: String = FontLanguage.English.sample): Bitmap =
         Bitmap.createBitmap(800, 128, Bitmap.Config.ARGB_8888).also {
             Canvas(it).drawText(sample, 5f, 96f, Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face; textSize = 80f })
