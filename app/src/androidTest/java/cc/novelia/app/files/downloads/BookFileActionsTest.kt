@@ -60,7 +60,7 @@ class BookFileActionsTest {
                 app.store.flush()
                 assertEquals(ref, LocalStore(app).state.value.downloadedVolume(parent, entry.title))
 
-                app.store.removeShelfBook(ref)
+                app.store.removeShelfBook(ref, deleteCopyConfirmed = deleteOnRemoval)
                 assertEquals(!deleteOnRemoval, app.store.documentSource(ref.id, "txt").exists())
                 // 移出书架的清理开关只控制导入副本，不额外清理下载源。
                 assertEquals(!deleteDownload, source.exists())

@@ -548,7 +548,7 @@ import kotlinx.coroutines.withContext
             c.action {
                 try {
                     val previous = c.store.state.value.books
-                    val deleted = c.store.removeShelfBooks(refs)
+                    val deleted = c.store.removeShelfBooks(refs, deleteCopiesConfirmed = deletesCopies)
                     managing = false; selection = emptySet(); batchWorking = false
                     if(deleted.isNotEmpty()) c.message("已移出 ${refs.size} 本书，并删除 ${deleted.size} 份本地副本")
                     else if(c.snackbar.showSnackbar("已移出 ${refs.size} 本书", actionLabel = "撤销", withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed)
@@ -634,19 +634,7 @@ import kotlinx.coroutines.withContext
             selected = null
             sourceExporter.launch(export.fileName)
         } })
-        MenuRow("移出书架", if(saved.book.ref.isLocal && state.deleteLocalCopyOnShelfRemoval) "同时删除导入副本，无法撤销；原文件不受影响" else "保留文件和阅读记录，移除后可撤销", Icons.Outlined.RemoveCircleOutline, {
-            val previous = c.store.state.value.books
-            selected = null
-            c.action {
-                val deleted = c.store.removeShelfBook(saved.book.ref)
-                if(deleted) { c.message("已移出书架并删除「${saved.book.title}」的导入副本"); return@action }
-                if(c.snackbar.showSnackbar("已将「${saved.book.title}」移出书架", actionLabel = "撤销", withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-                    c.store.update { current ->
-                        restoreRemovedShelfBook(current, previous, saved.book.ref)
-                    }
-                }
-            }
-        })
+        ShelfRemovalOption(c, saved.book, state.deleteLocalCopyOnShelfRemoval, fromFavorites = false) { selected = null }
         if(saved.book.ref.isLocal) MenuRow("删除本地小说", "删除导入副本及对应下载，保留阅读记录", Icons.Outlined.DeleteOutline, { selected = null; deletingDocument = saved })
         if(!saved.book.ref.isLocalSeries) MenuRow("彻底删除", if(saved.book.ref.isWenku) "移出书架并删除全部分卷、对应下载和阅读资料" else "移出书架并删除副本、对应下载和阅读资料", Icons.Outlined.DeleteForever, {
             selected = null; permanentDeletion = setOf(saved.book.ref)

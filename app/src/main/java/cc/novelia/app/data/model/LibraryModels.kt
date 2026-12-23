@@ -50,6 +50,11 @@ import kotlinx.serialization.Serializable
     val selection: NoteSelection? = null, val markColor: NoteColor = NoteColor.Amber,
     val segments: List<NoteSegment> = emptyList()) {
     val marked get() = selection != null || segments.isNotEmpty()
+    /** 仅同步笔记时整段记录可能没有书签。清空批注后仍保留原位置或划线。 */
+    fun withEditedText(value: String): Note {
+        val edited = value.trim()
+        return copy(text = edited, bookmarked = bookmarked || (edited.isEmpty() && !marked))
+    }
     val firstSelection get() = selection ?: segments.firstOrNull()?.selection
     val paragraphLabel get() = if (segments.isEmpty()) "第 ${paragraph + 1} 段" else "第 ${paragraph + 1}–${segments.last().paragraph + 1} 段"
 

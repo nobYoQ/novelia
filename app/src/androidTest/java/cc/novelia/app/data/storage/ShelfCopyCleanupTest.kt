@@ -36,7 +36,7 @@ class ShelfCopyCleanupTest {
         assertEquals(3, store.state.value.positions.getValue(retainedAgain.ref.key).index)
         imported.take(2).forEach { store.saveBook(BookCard(it.ref, "重新加入")) }
         store.update { it.copy(deleteLocalCopyOnShelfRemoval = true) }
-        assertEquals(selected, store.removeShelfBooks(selected))
+        assertEquals(selected, store.removeShelfBooks(selected, deleteCopiesConfirmed = true))
         selected.forEach { assertFalse(store.documentSource(it.id, "txt").exists()) }
         assertTrue(store.documentSource(imported.last().ref.id, "txt").isFile)
         assertEquals(imported.last().ref, store.state.value.books.single().book.ref)
@@ -64,7 +64,10 @@ class ShelfCopyCleanupTest {
         assertFalse(again.imported)
         assertTrue(store.state.value.books.any { it.book.ref == first.ref })
         store.update { it.copy(deleteLocalCopyOnShelfRemoval = true) }
-        assertTrue(store.removeShelfBook(first.ref))
+        assertTrue(runCatching { store.removeShelfBook(first.ref) }.exceptionOrNull() is IllegalStateException)
+        assertTrue(store.state.value.books.any { it.book.ref == first.ref })
+        assertTrue(store.documentSource(first.ref.id, "txt").isFile)
+        assertTrue(store.removeShelfBook(first.ref, deleteCopyConfirmed = true))
         assertFalse(store.documentSource(first.ref.id, "txt").exists())
         assertTrue(source.isFile)
         store.flush()

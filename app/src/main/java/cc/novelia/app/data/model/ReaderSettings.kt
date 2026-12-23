@@ -206,6 +206,8 @@ import java.util.Locale
     val visibleReadingStatusItems get() = if(showReadingStatusBar) resolvedReadingStatusItems.filter { it != "pages" || staticPagination } else emptyList()
     val visibleTopReadingStatusItems get() = if(showTopReadingStatusBar) resolvedTopReadingStatusItems.filter { it != "pages" || staticPagination } else emptyList()
     val activeTextReplacements get() = textReplacements.takeIf { textReplacementsEnabled && validTextReplacements }.orEmpty()
+    // 关闭单书偏好会同时删除两种模式，包括暂时停用的规则。继承的相同规则只计一次。
+    internal fun bookReplacementCount() = modeConfigurations().flatMap { it.textReplacements.entries }.distinct().size
     val resolvedToolbarTransparency get() = if(toolbarTransparency.isFinite()) toolbarTransparency.coerceIn(0f, 1f) else if(eInkMode) 0f else .25f
     val validToolbarTransparency get() = toolbarTransparency in 0f..1f &&
         listOfNotNull(beforeEInk?.toolbarTransparency, eInkPreferences?.toolbarTransparency).all { it in 0f..1f }

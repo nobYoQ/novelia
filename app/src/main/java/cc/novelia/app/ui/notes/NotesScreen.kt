@@ -114,5 +114,9 @@ import cc.novelia.app.ui.navigation.AppController
             AppTextButton(onClick = { exporting = false; export.export(notes, NoteExportFormat.Text) }, enabled = notes.isNotEmpty()) { Text("纯文本（.txt）") }
         }
     }
-    editing?.let { note -> NoteEditorDialog(note, { editing = null }) { value -> c.store.update { it.copy(notes = it.notes.map { n -> if(n.id == note.id) n.copy(text = value) else n }.filter { it.bookmarked || it.text.isNotBlank() || it.marked }) } } }
+    editing?.let { note -> NoteEditorDialog(note, { editing = null }) { value ->
+        c.store.update { state ->
+            state.copy(notes = state.notes.map { if(it.id == note.id) it.withEditedText(value) else it })
+        }
+    } }
 }

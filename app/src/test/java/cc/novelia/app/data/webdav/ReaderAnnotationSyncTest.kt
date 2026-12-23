@@ -10,6 +10,24 @@ class ReaderAnnotationSyncTest {
     private fun documents(state: LibraryState, devices: Boolean = false) = SyncReplica(deviceId = "reader-test")
         .track(emptyMap(), WebDavProjection.library(state, includeDevicePreferences = devices)).bind("dataset").documents
 
+    @Test fun clearingTextAfterNotesOnlySyncPreservesAnAnchorWithoutTurningHighlightsIntoBookmarks() {
+        val plain = Note("plain", key, "one", 3, "原文", "有文字")
+        val line = plain.copy(id = "line", bookmarked = false, selection = NoteSelection("gpt", 0, 0, 2))
+        val span = plain.copy(id = "span", bookmarked = false, quote = "原文\n\n次段", segments = listOf(
+            NoteSegment(3, "gpt", 0, 0, 2, "原文"), NoteSegment(4, "gpt", 0, 0, 2, "次段")))
+        val docs = documents(LibraryState(notes = listOf(plain, line, span)))
+        val received = WebDavProjection.applyLibrary(LibraryState(), docs, setOf(SyncDomain.NOTES))
+        assertTrue(received.notes.none { it.bookmarked })
+        val edited = received.notes.associate { it.id to it.withEditedText("  ") }
+        assertEquals(plain.copy(text = ""), edited["plain"])
+        assertEquals(line.copy(text = ""), edited["line"])
+        assertEquals(span.copy(text = ""), edited["span"])
+        val normal = received.notes.single { it.id == "plain" }.withEditedText(" 编辑 ")
+        assertEquals("编辑", normal.text)
+        assertFalse(normal.bookmarked)
+        assertEquals(plain.copy(text = ""), plain.withEditedText(""))
+    }
+
     @Test fun crossParagraphUnderlineRoundTripsWithoutTextAndSurvivesBookmarkOnlySync() {
         val segments = listOf(NoteSegment(3, "gpt", 0, 2, 4, "段末"), NoteSegment(5, "gpt", 0, 0, 2, "段首"))
         val note = Note("range", key, "one", 3, "段末\n\n段首", "", bookmarked = false,

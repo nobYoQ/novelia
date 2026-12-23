@@ -64,32 +64,37 @@ class ShelfBatchUiTest {
         val previous = app.store.state.value
         val local = BookCard(BookRef("local", "batch-ui-${UUID.randomUUID()}"), "批量操作本地书")
         val web = BookCard(BookRef("syosetu", "batch-ui-${UUID.randomUUID()}"), "保留的网络书")
+        fun chooseRemoval(label: String) {
+            compose.onNodeWithText("已选 1 本").assertIsDisplayed()
+            compose.onNodeWithTag("local-selection-more").assertIsEnabled().assertIsDisplayed().performClick()
+            compose.onNodeWithTag("local-selection-remove").assertIsDisplayed()
+                .assert(hasAnyDescendant(hasText(label)))
+            compose.onNodeWithText(label).performClick()
+        }
         try {
-            app.store.update { it.copy(books = listOf(SavedBook(local), SavedBook(web)), deleteLocalCopyOnShelfRemoval = false) }
+            app.store.update { it.copy(books = listOf(SavedBook(local), SavedBook(web)),
+                lastShelfLocation = ShelfLocation(), deleteLocalCopyOnShelfRemoval = false) }
             compose.setContent { AppInteractionMode(false, true) { NoveliaTheme("light") {
                 val snackbar = remember { SnackbarHostState() }
                 val controller = AppController(app, rememberNavController(), rememberCoroutineScope(), snackbar)
                 Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding -> Box(Modifier.padding(padding)) { ShelfScreen(controller) } }
             } } }
-            compose.onNodeWithText("我的书架").assertIsDisplayed()
+            compose.onNodeWithTag("shelf-tab-0").assertIsSelected()
             compose.onNodeWithTag("shelf-book-${local.ref.key}").performTouchInput { longClick() }
-            compose.onNodeWithTag("local-selection-more").performClick()
-            compose.onNodeWithText("移出书架").performClick()
+            chooseRemoval("移出书架")
             compose.onNodeWithText("取消").performClick()
             compose.runOnIdle { assertEquals(2, app.store.state.value.books.size) }
-            compose.onNodeWithTag("local-selection-more").performClick()
-            compose.onNodeWithText("移出书架").performClick()
+            chooseRemoval("移出书架")
             compose.onNodeWithText("移出书架").performClick()
             compose.waitUntil(5_000) { app.store.state.value.books.none { it.book.ref == local.ref } }
             compose.runOnIdle { assertEquals(web.ref, app.store.state.value.books.single().book.ref) }
             compose.onNodeWithText("撤销").performClick()
             compose.waitUntil(5_000) { app.store.state.value.books.size == 2 }
-            compose.onNodeWithText("本地文件").performClick()
+            compose.onNodeWithTag("shelf-tab-1").performClick().assertIsSelected()
             compose.onNodeWithTag("shelf-book-${local.ref.key}").performTouchInput { longClick() }
             compose.onNodeWithText("全选").performClick()
             compose.onNodeWithText("批量移出书架").assertDoesNotExist()
-            compose.onNodeWithTag("local-selection-more").performClick()
-            compose.onNodeWithText("删除本地副本").performClick()
+            chooseRemoval("删除本地副本")
             compose.onNodeWithText("删除本地副本").assertIsDisplayed()
             saveTestScreenshot("problem-shelf-batch-delete.png")
             compose.onNodeWithText("删除本地副本").performClick()

@@ -43,6 +43,7 @@ import cc.novelia.app.data.model.withReadingAppearance
 import cc.novelia.app.reader.*
 import cc.novelia.app.ui.components.base.AppScrollColumn
 import cc.novelia.app.ui.components.base.AppSwitch
+import cc.novelia.app.ui.components.base.ConfirmDialog
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.ChoiceRow
 import cc.novelia.app.ui.components.base.TogglePreference
@@ -161,10 +162,21 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if(perBook == true) "仅修改本书" else "正在修改默认设置", Modifier.weight(1f).testTag("reader-preference-scope"),
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            if(perBook != null) Row(Modifier.toggleable(perBook, role = Role.Switch, onValueChange = onPerBook).heightIn(min = 48.dp),
+            if(perBook != null) {
+                val ruleCount = remember(storedValue, perBook) {
+                    if(perBook) storedValue.bookReplacementCount() else 0
+                }
+                var confirmReset by remember(perBook) { mutableStateOf(false) }
+                if(confirmReset) ConfirmDialog("恢复默认阅读设置？",
+                    "将清除本书的独立阅读设置，包括普通和电子纸模式下的 $ruleCount 条文字替换规则。此操作无法撤销。",
+                    { confirmReset = false }, "清除并恢复默认") { onPerBook(false) }
+                Row(Modifier.toggleable(perBook, role = Role.Switch, onValueChange = { enabled ->
+                    if(!enabled && ruleCount > 0) confirmReset = true else onPerBook(enabled)
+                }).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("仅应用于这本书", style = MaterialTheme.typography.labelSmall)
-                AppSwitch(perBook, onCheckedChange = null)
+                    Text("仅应用于这本书", style = MaterialTheme.typography.labelSmall)
+                    AppSwitch(perBook, onCheckedChange = null)
+                }
             }
         }
         PrimaryTabRow(tab) {

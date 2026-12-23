@@ -1820,9 +1820,9 @@ import kotlinx.serialization.encodeToString
         }
         note?.let { bookmark -> NoteEditorDialog(bookmark, { note = null }) { text ->
             c.store.update { state ->
-                val updated = if(state.notes.any { it.id == bookmark.id }) state.notes.map { if(it.id == bookmark.id) it.copy(text = text) else it }
-                    else state.notes + bookmark.copy(text = text)
-                state.copy(notes = updated.filter { it.bookmarked || it.text.isNotBlank() || it.marked })
+                val updated = if(state.notes.any { it.id == bookmark.id }) state.notes.map { if(it.id == bookmark.id) it.withEditedText(text) else it }
+                    else state.notes + bookmark.withEditedText(text)
+                state.copy(notes = updated)
             }
             bookmarkFeedback?.cancel()
             bookmarkFeedback = scope.launch { c.snackbar.showSnackbar("笔记已保存") }

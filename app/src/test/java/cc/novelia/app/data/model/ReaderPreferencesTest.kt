@@ -8,6 +8,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderPreferencesTest {
+    @Test fun resetCountsDistinctRulesAcrossActiveAndDormantModesEvenWhenDisabled() {
+        assertEquals(0, ReaderSettings().bookReplacementCount())
+        val regular = ReaderSettings(textReplacements = mapOf("甲" to "乙"), textReplacementsEnabled = false)
+        val eink = regular.withEInkMode(true)
+        assertEquals(1, eink.bookReplacementCount())
+        assertEquals(1, eink.copy(textReplacements = emptyMap()).bookReplacementCount())
+        val both = eink.copy(textReplacements = mapOf("甲" to "丙", "丁" to "戊")).withEInkMode(false)
+        assertEquals(3, both.bookReplacementCount())
+    }
+
     @Test fun translationRefreshDefaultsOnAndPreservesBookAndModeChoices() {
         val defaults = appJson.decodeFromString<ReaderSettings>("{}")
         assertTrue(defaults.autoRefreshTranslations)

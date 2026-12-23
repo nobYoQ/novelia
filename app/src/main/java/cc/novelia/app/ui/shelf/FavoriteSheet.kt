@@ -25,6 +25,7 @@ import cc.novelia.app.ui.components.base.AppLazyColumn
 import cc.novelia.app.ui.components.base.AppScrollColumn
 import cc.novelia.app.ui.components.base.AppSheet
 import cc.novelia.app.ui.components.base.AsyncContent
+import cc.novelia.app.ui.components.base.ConfirmDialog
 import cc.novelia.app.ui.components.base.EmptyState
 import cc.novelia.app.ui.components.base.MenuRow
 import cc.novelia.app.ui.components.base.TextPrompt
@@ -85,24 +86,39 @@ import cc.novelia.app.ui.navigation.loginForFavorite
             MenuRow(folder, Icons.Outlined.Folder, { save(folder) }, selected = selected)
         }
         if(currentFolder != null) item {
-            MenuRow("取消本地收藏",
-                if(book.ref.isLocal && state.deleteLocalCopyOnShelfRemoval) "同时删除导入副本，无法撤销；原文件不受影响" else "保留文件和阅读记录，移除后可撤销",
-                Icons.Outlined.BookmarkRemove, {
-                    val previous = c.store.state.value.books
-                    dismiss()
-                    c.action {
-                        val deleted = c.store.removeShelfBook(book.ref)
-                        if(deleted) {
-                            c.message("已移出书架并删除「${book.title}」的导入副本")
-                        } else if(c.snackbar.showSnackbar("已取消「${book.title}」的本地收藏", actionLabel = "撤销",
-                                withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-                            c.store.update { current -> restoreRemovedShelfBook(current, previous, book.ref) }
-                        }
-                    }
-                })
+            ShelfRemovalOption(c, book, state.deleteLocalCopyOnShelfRemoval, fromFavorites = true, dismiss)
         }
         item { MenuRow("新建收藏夹", Icons.Outlined.CreateNewFolder, create) }
     }
+}
+
+@Composable internal fun ShelfRemovalOption(
+    c: AppController, book: BookCard, deleteOnRemoval: Boolean, fromFavorites: Boolean, dismiss: () -> Unit,
+) {
+    val deletesCopy = book.ref.isLocal && deleteOnRemoval
+    var confirming by remember(book.ref, deletesCopy) { mutableStateOf(false) }
+    fun remove(confirmed: Boolean) {
+        val previous = c.store.state.value.books
+        dismiss()
+        c.action {
+            if(c.store.removeShelfBook(book.ref, deleteCopyConfirmed = confirmed)) {
+                c.message("已移出书架并删除「${book.title}」的导入副本")
+                return@action
+            }
+            val message = if(fromFavorites) "已取消「${book.title}」的本地收藏" else "已将「${book.title}」移出书架"
+            if(c.snackbar.showSnackbar(message, actionLabel = "撤销", withDismissAction = true,
+                    duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+                c.store.update { restoreRemovedShelfBook(it, previous, book.ref) }
+            }
+        }
+    }
+    MenuRow(if(fromFavorites) "取消本地收藏" else "移出书架",
+        if(deletesCopy) "同时删除导入副本，无法撤销；原文件不受影响" else "保留文件和阅读记录，移除后可撤销",
+        if(fromFavorites) Icons.Outlined.BookmarkRemove else Icons.Outlined.RemoveCircleOutline,
+        { if(deletesCopy) confirming = true else remove(false) })
+    if(confirming) ConfirmDialog("移出「${book.title}」？",
+        "移出书架会同时删除这本书的导入副本，无法撤销。原文件、已有下载文件和阅读记录会保留。",
+        { confirming = false }, "移出并删除副本") { remove(true) }
 }
 
 @Composable private fun CloudFavoriteOptions(

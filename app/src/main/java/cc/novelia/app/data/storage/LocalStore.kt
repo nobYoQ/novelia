@@ -293,27 +293,17 @@ class LocalStore(val context: Context, private val syncDevicePreferences: () -> 
     fun saveBook(book: BookCard, folder: String = "默认收藏") = update { it.withSavedBook(book, folder) }
     fun removeBook(ref: BookRef) = update { it.withoutBook(ref) }
     /** 仅书架主动移除入口遵循清理偏好，导入回滚和普通关系调整不触发它。 */
-    suspend fun removeShelfBook(ref: BookRef): Boolean = withContext(Dispatchers.IO) {
-        downloadedBookLock.withLock {
-            documentImportLock.withLock {
-                check(recoveryIssue.value == null) { "本地资料已保护，请先前往资料备份与恢复" }
-                val deleteCopy = ref.isLocal && state.value.deleteLocalCopyOnShelfRemoval
-                removeBook(ref)
-                if(deleteCopy) {
-                    flush()
-                    removeDocument(ref.id)
-                }
-                deleteCopy
-            }
-        }
-    }
+    suspend fun removeShelfBook(ref: BookRef, deleteCopyConfirmed: Boolean = false): Boolean =
+        ref in removeShelfBooks(setOf(ref), deleteCopyConfirmed)
     /** 批量书架操作只提交一次关系变更，返回因清理偏好而删除副本的书目。 */
-    suspend fun removeShelfBooks(refs: Set<BookRef>): Set<BookRef> = withContext(Dispatchers.IO) {
+    suspend fun removeShelfBooks(refs: Set<BookRef>, deleteCopiesConfirmed: Boolean = false): Set<BookRef> = withContext(Dispatchers.IO) {
         downloadedBookLock.withLock {
             documentImportLock.withLock {
                 check(recoveryIssue.value == null) { "本地资料已保护，请先前往资料备份与恢复" }
                 val selected = state.value.books.filter { it.book.ref in refs }.map { it.book.ref }.toSet()
                 val copies = if(state.value.deleteLocalCopyOnShelfRemoval) selected.filter { it.isLocal }.toSet() else emptySet()
+                // 等待锁期间清理偏好可能改变，不能把普通移出升级为未确认的文件删除。
+                check(copies.isEmpty() || deleteCopiesConfirmed) { "移出书架会删除本地副本，请重新确认" }
                 update { it.withoutBooks(selected) }
                 if(copies.isNotEmpty()) {
                     flush()

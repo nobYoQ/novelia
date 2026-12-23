@@ -40,6 +40,58 @@ class LibraryInteractionTest {
     private fun application(): NoveliaApplication =
         (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication).also { runBlocking { it.initialization.await() } }
 
+    @Test fun bothLocalRemovalEntriesRequireConfirmationBeforeDeletingACopy() {
+        val app = application()
+        val before = app.store.state.value
+        val book = BookCard(BookRef("local", java.util.UUID.randomUUID().toString()), "确认移出测试")
+        var favorites by mutableStateOf(false)
+        var dismissals = 0
+        try {
+            app.store.update { it.copy(deleteLocalCopyOnShelfRemoval = true) }
+            app.store.saveBook(book)
+            compose.setContent { NoveliaTheme("light") {
+                val c = AppController(app, rememberNavController(), rememberCoroutineScope(), remember { SnackbarHostState() })
+                if(favorites) FavoriteSheet(c, book) { dismissals++ }
+                else Column(Modifier.safeDrawingPadding()) {
+                    ShelfRemovalOption(c, book, true, fromFavorites = false) { dismissals++ }
+                }
+            } }
+            for(label in listOf("移出书架", "取消本地收藏")) {
+                compose.runOnIdle { favorites = label == "取消本地收藏" }
+                val option = compose.onNodeWithText(label)
+                if(favorites) option.performScrollTo()
+                option.performClick()
+                compose.onNodeWithText("移出「确认移出测试」？").assertIsDisplayed()
+                compose.onNodeWithText("取消").performClick()
+                compose.runOnIdle {
+                    assertEquals(0, dismissals)
+                    assertTrue(app.store.state.value.books.any { it.book.ref == book.ref })
+                }
+            }
+            compose.onNodeWithText("取消本地收藏").performScrollTo().performClick()
+            compose.onNodeWithText("移出并删除副本").performClick()
+            compose.waitUntil(5_000) { app.store.state.value.books.none { it.book.ref == book.ref } }
+            compose.runOnIdle { assertEquals(1, dismissals) }
+        } finally { app.store.update { before } }
+    }
+
+    @Test fun notesOnlyRecordBecomesBookmarkWhenCleared() {
+        val app = application()
+        val before = app.store.state.value
+        val note = Note("only-note", "syosetu/n1", "ch", 2, "一段摘录", "待清空笔记", bookmarked = false)
+        try {
+            app.store.update { it.copy(notes = listOf(note)) }
+            compose.setContent { NoveliaTheme("light") {
+                NotesScreen(AppController(app, rememberNavController(), rememberCoroutineScope(), remember { SnackbarHostState() }))
+            } }
+            compose.onNodeWithText("编辑笔记").performScrollTo().performClick()
+            compose.onNodeWithText("留空仅保留书签").assertIsDisplayed()
+            compose.onNode(hasSetTextAction() and hasText("待清空笔记")).performTextClearance()
+            compose.onNodeWithText("保存笔记").performClick()
+            compose.runOnIdle { assertEquals(note.copy(text = "", bookmarked = true), app.store.state.value.notes.single()) }
+        } finally { app.store.update { before } }
+    }
+
     @Test fun detailFavoriteSheetCanRemoveAndRestoreLocalFavorite() {
         val app = application()
         val before = app.store.state.value

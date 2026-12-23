@@ -27,6 +27,25 @@ import org.junit.runner.RunWith
 class ReaderPanelSessionTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun resettingBookWithRulesInInactiveModeRequiresConfirmation() {
+        var independent by mutableStateOf(true)
+        var settings by mutableStateOf(ReaderSettings(textReplacements = mapOf("甲" to "乙"))
+            .withEInkMode(true).copy(textReplacements = emptyMap()))
+        compose.setContent {
+            MaterialTheme { ReaderPreferences(settings, independent, { independent = it }) { settings = it } }
+        }
+        compose.onNodeWithText("仅应用于这本书").performClick()
+        compose.onNodeWithText("1 条文字替换规则", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("取消").performClick()
+        compose.runOnIdle {
+            assertTrue(independent)
+            assertEquals("乙", settings.withEInkMode(false).textReplacements["甲"])
+        }
+        compose.onNodeWithText("仅应用于这本书").performClick()
+        compose.onNodeWithText("清除并恢复默认").performClick()
+        compose.runOnIdle { assertFalse(independent) }
+    }
+
     @Test fun searchingForBookScopeKeepsTheCurrentTabAndDoesNotEnableOverrides() {
         var settings by mutableStateOf(ReaderSettings())
         compose.setContent {
