@@ -5,6 +5,7 @@ import cc.novelia.app.ui.theme.DefaultShapes
 import cc.novelia.app.ui.theme.appPanelShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudOff
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
@@ -46,6 +47,8 @@ import kotlinx.coroutines.ensureActive
     var result by remember(key) { mutableStateOf<Result<T>?>(initialResult?.let { Result.success(it) }) }
     var loading by remember(key) { mutableStateOf(initialResult == null) }
     var refreshError by remember(key) { mutableStateOf<Exception?>(null) }
+    // 收起提示仍保留失败原因，网络恢复后可以继续自动重试。
+    var refreshErrorDismissed by remember(key) { mutableStateOf(false) }
     var skipInitialLoad by remember(key) { mutableStateOf(initialResult != null && !refreshOnEnter) }
     val currentLoad by rememberUpdatedState(load)
     val currentInitialLoad by rememberUpdatedState(loadInitialResult)
@@ -53,6 +56,7 @@ import kotlinx.coroutines.ensureActive
         if (skipInitialLoad) { skipInitialLoad = false; return@LaunchedEffect }
         loading = true
         refreshError = null
+        refreshErrorDismissed = false
         try {
             if(result == null) currentInitialLoad?.invoke()?.let {
                 currentCoroutineContext().ensureActive()
@@ -117,9 +121,14 @@ import kotlinx.coroutines.ensureActive
                         }
                     }
                 }
-                refreshError?.let { error ->
+                refreshError?.takeUnless { refreshErrorDismissed }?.let { error ->
                     MotionContent(error, Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
                         Snackbar(modifier = Modifier.heightIn(min = 64.dp), action = { AppTextButton(onClick = retry) { Text("重试") } },
+                            dismissAction = {
+                                AppIconButton(onClick = { refreshErrorDismissed = true }) {
+                                    Icon(Icons.Outlined.Close, "关闭刷新失败提示")
+                                }
+                            },
                             shape = appPanelShape(DefaultShapes.extraSmall)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 StickerAccent(Sticker.Concerned, error, Modifier.size(40.dp))

@@ -7,21 +7,28 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import cc.novelia.app.NoveliaApplication
+import cc.novelia.app.data.network.NetworkStatus
 import cc.novelia.app.data.network.isRecoverableNetworkFailure
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+
+internal val LocalNetworkStatus = staticCompositionLocalOf<StateFlow<NetworkStatus>?> { null }
+
+@Composable private fun networkStatus() = LocalNetworkStatus.current
+    ?: (LocalContext.current.applicationContext as? NoveliaApplication)?.ech?.networkStatus
 
 /** One retry per failed visible load and later network generation. Leaving the page cancels the observer. */
 @Composable internal fun NetworkRecoveryEffect(error: Throwable?, onRetry: () -> Unit) {
-    val app = LocalContext.current.applicationContext as? NoveliaApplication ?: return
+    val network = networkStatus() ?: return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val retry by rememberUpdatedState(onRetry)
-    val failedState = remember(error) { app.ech.networkStatus.value }
-    LaunchedEffect(error, lifecycle) {
+    val failedState = remember(error, network) { network.value }
+    LaunchedEffect(error, lifecycle, network) {
         if (!error.isRecoverableNetworkFailure()) return@LaunchedEffect
         var retried = false
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (!retried) {
-                app.ech.networkStatus.first { it.ready && (it.generation > failedState.generation || !failedState.ready) }
+                network.first { it.ready && (it.generation > failedState.generation || !failedState.ready) }
                 retried = true
                 retry()
             }
@@ -30,7 +37,7 @@ import kotlinx.coroutines.flow.first
 }
 
 @Composable internal fun networkReconnecting(): Boolean {
-    val app = LocalContext.current.applicationContext as? NoveliaApplication ?: return false
-    val state by app.ech.networkStatus.collectAsStateWithLifecycle()
+    val network = networkStatus() ?: return false
+    val state by network.collectAsStateWithLifecycle()
     return state.recovering > 0
 }
