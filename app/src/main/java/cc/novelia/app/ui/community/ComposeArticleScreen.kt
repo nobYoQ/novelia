@@ -138,11 +138,15 @@ import cc.novelia.app.ui.theme.MotionContent
                     persistenceError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                     AppOutlinedButton(onClick = { c.action {
                         check(c.store.recoveryIssue.value == null) { "本地资料处于恢复保护状态，暂时无法保存草稿" }
-                        draftPersistence.save(); c.store.flush(); c.back()
+                        val editor = c.nav.currentBackStackEntry
+                        draftPersistence.save()
+                        c.store.flush()
+                        if(editor != null && c.nav.currentBackStackEntry === editor) c.back()
                     } }, modifier = Modifier.fillMaxWidth(), enabled = !sending) {
                         Text(if(ArticleDrafts.hasText(title, content)) "保存草稿并退出" else "退出")
                     }
                     AppButton(onClick = {
+                        val editor = c.nav.currentBackStackEntry
                         draftPersistence.save()
                         val submit = { c.action {
                             require(ForumRules.canPublish(selectedForumCategory, c.forumSession.profile.value)) { "当前账号不能在此分类发帖，草稿已保留" }
@@ -151,7 +155,12 @@ import cc.novelia.app.ui.theme.MotionContent
                             val input = ForumPostInput(requireNotNull(categoryId), title.trim(), content, tagIds)
                             val result = if(article == null) c.forumApi.createPost(input) else c.forumApi.updatePost(requireNotNull(ForumLinks.postId(article.id)), input)
                             val resultId = ForumLinks.localId(result.id)
-                            draftPersistence.submittedSuccessfully(submittedDraft); c.back()
+                            draftPersistence.submittedSuccessfully(submittedDraft)
+                            if(editor == null || c.nav.currentBackStackEntry !== editor) {
+                                c.message(if(article == null) "帖子已发布" else "帖子修改已保存")
+                                return@action
+                            }
+                            c.back()
                             c.go("article/$resultId", replaceTop = article != null && c.nav.currentDestination?.route == "article/{id}" && c.nav.currentBackStackEntry?.arguments?.getString("id") == article.id)
                         } finally { sending = false } } }
                         c.requireForumLogin(submit)

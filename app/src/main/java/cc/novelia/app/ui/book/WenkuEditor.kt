@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.WenkuDetail
@@ -23,7 +24,6 @@ import cc.novelia.app.data.model.WenkuOutline
 import cc.novelia.app.data.model.WenkuVolume
 import cc.novelia.app.data.network.ApiException
 import cc.novelia.app.data.network.similarWenku
-import cc.novelia.app.data.storage.appJson
 import cc.novelia.app.ui.components.base.AppAlertDialog
 import cc.novelia.app.ui.components.base.AppScrollColumn
 import cc.novelia.app.ui.components.base.AsyncContent
@@ -32,7 +32,6 @@ import cc.novelia.app.ui.components.base.EmptyState
 import cc.novelia.app.ui.components.base.Screen
 import cc.novelia.app.ui.markdown.rememberDraftPersistence
 import cc.novelia.app.ui.navigation.AppController
-import kotlinx.serialization.encodeToString
 
 @Composable fun WenkuEditorScreen(c: AppController, id: String? = null) {
     val profile by c.session.profile.collectAsStateWithLifecycle()
@@ -42,7 +41,39 @@ import kotlinx.serialization.encodeToString
 }
 @Composable internal fun WenkuForm(c: AppController, id: String?, original: WenkuDetail) {
     val draftKey = "wenku:${id ?: "new"}"
-    val draft = remember(id) { c.store.state.value.drafts[draftKey]?.let { runCatching { appJson.decodeFromString<WenkuDetail>(it) }.getOrNull() } ?: original }
+    val server = remember(original) { original.editorValues() }
+    val restored = remember(draftKey, server) {
+        restoreWenkuDraft(c.store.state.value.drafts[draftKey], server, creating = id == null)
+    }
+    var useLocal by remember(draftKey, server) { mutableStateOf(true.takeIf { restored.conflicts.isEmpty() }) }
+    if(useLocal == null) {
+        // 选择前不挂载自动保存，返回时保留本地原稿和最初的基线。
+        Screen("编辑文库条目", c::back) {}
+        AppAlertDialog(onDismissRequest = c::back,
+            title = { Text(if(restored.legacy) "发现旧版文库草稿" else "文库条目有冲突") },
+            text = {
+                AppScrollColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text((if(restored.legacy) "旧草稿没有记录编辑前的版本。" else "本地和原站都修改了相同字段。") +
+                        "继续草稿会在以下字段采用本地内容，使用最新条目会丢弃整份本地草稿。")
+                    for(conflict in restored.conflicts) {
+                        HorizontalDivider()
+                        Text(conflict.label, style = MaterialTheme.typography.titleSmall)
+                        Text("本地　${conflict.local.ifBlank { "（空）" }}")
+                        Text("原站　${conflict.remote.ifBlank { "（空）" }}")
+                    }
+                }
+            },
+            confirmButton = { AppTextButton(onClick = { useLocal = true }) { Text("继续本地草稿") } },
+            dismissButton = { AppTextButton(onClick = { useLocal = false }) { Text("使用最新条目") } })
+        return
+    }
+    key(draftKey, server, useLocal) {
+        WenkuEditorFields(c, id, original, draftKey, server, if(useLocal == true) restored.form else server)
+    }
+}
+
+@Composable private fun WenkuEditorFields(c: AppController, id: String?, original: WenkuDetail,
+    draftKey: String, server: WenkuDetail, draft: WenkuDetail) {
     var title by rememberSaveable(id) { mutableStateOf(draft.title) }
     var titleZh by rememberSaveable(id) { mutableStateOf(draft.titleZh) }
     var authors by rememberSaveable(id) { mutableStateOf(draft.authors.joinToString("\n")) }
@@ -58,13 +89,18 @@ import kotlinx.serialization.encodeToString
     val binding = c.session.capture()
     var duplicate by remember(title, binding) { mutableStateOf<List<WenkuOutline>?>(null) }
     val focusManager = LocalFocusManager.current
-    fun values() = WenkuDetail(title = title.trim(), titleZh = titleZh.trim(), cover = cover.trim().ifBlank { null }, authors = authors.lines().map(String::trim).filter(String::isNotBlank), artists = artists.lines().map(String::trim).filter(String::isNotBlank), keywords = tags.lines().map(String::trim).filter(String::isNotBlank), level = level, introduction = intro.trim(), volumes = volumes)
-    val draftPersistence = rememberDraftPersistence(c.store, draftKey) { appJson.encodeToString(values()) }
+    fun values() = WenkuDetail(title = title, titleZh = titleZh, cover = cover, authors = authors.lines(),
+        artists = artists.lines(), keywords = tags.lines(), level = level, introduction = intro, volumes = volumes).editorValues()
+    val base = server.takeIf { id != null }
+    val baseline = remember(server, id) { server.draftSnapshot(base) }
+    val draftPersistence = rememberDraftPersistence(c.store, draftKey, baseline) { values().draftSnapshot(base) }
     LaunchedEffect(title, titleZh, authors, artists, intro, cover, tags, level, volumes) { kotlinx.coroutines.delay(700); draftPersistence.save() }
     val canReadAdult = profile?.canReadAdult == true
     val saveError = values().formError(canReadAdult)
     fun submit(confirmedTitle: String? = null) {
         if (saving) return
+        val editor = c.nav.currentBackStackEntry
+        draftPersistence.save()
         c.action {
             saving = true
             try {
@@ -90,9 +126,11 @@ import kotlinx.serialization.encodeToString
                     c.api.request("PUT", "wenku/$id", body, binding = binding)
                     id
                 }
-                draftPersistence.submittedSuccessfully(appJson.encodeToString(submitted))
-                c.back()
-                c.book(BookRef("wenku", bookId))
+                draftPersistence.submittedSuccessfully(submitted.draftSnapshot(base))
+                if(editor != null && c.nav.currentBackStackEntry === editor) {
+                    c.back()
+                    c.book(BookRef("wenku", bookId))
+                }
                 c.message("文库条目已保存")
             } finally {
                 saving = false

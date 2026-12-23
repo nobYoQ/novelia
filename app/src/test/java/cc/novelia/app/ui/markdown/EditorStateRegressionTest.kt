@@ -1,12 +1,44 @@
 package cc.novelia.app.ui.markdown
 
 import cc.novelia.app.data.model.WenkuDetail
+import cc.novelia.app.data.model.LibraryState
 import cc.novelia.app.data.model.WenkuVolume
 import cc.novelia.app.ui.book.editablePayload
 import org.junit.Assert.*
 import org.junit.Test
 
 class EditorStateRegressionTest {
+    @Test fun oldSubmissionAndDisposalCannotOverwriteAReopenedDraft() {
+        for(key in listOf("article:forum-new", "wenku:123")) {
+            var state = LibraryState()
+            var input = "已提交"
+            val old = DraftSlot(key, null)
+            val first = DraftPersistence({ input }, { state = old.write(state, it) })
+            first.save()
+            val next = DraftSlot(key, state.drafts[key])
+            state = next.write(state, "新稿")
+            first.submittedSuccessfully("已提交")
+            first.save()
+            assertEquals("新稿", state.drafts[key])
+            input = "旧页面的延迟输入"
+            state = old.write(state, input)
+            assertEquals("新稿", state.drafts[key])
+            state = next.write(state, null)
+            assertFalse(key in state.drafts)
+        }
+    }
+
+    @Test fun reopenedEditorCanEditAfterOlderRequestClearsSubmittedVersion() {
+        val key = "article:forum-new"
+        var state = LibraryState(drafts = mapOf(key to "已提交"))
+        val current = DraftSlot(key, "已提交")
+        state = DraftSlot(key, "已提交").write(state, null)
+        state = current.write(state, "已提交")
+        assertFalse(key in state.drafts)
+        state = current.write(state, "继续编辑")
+        assertEquals("继续编辑", state.drafts[key])
+    }
+
     @Test fun unchangedPostDoesNotBecomeADraftAndRevertingRemovesSavedEdits() {
         var input = "服务器原文"
         var stored: String? = null

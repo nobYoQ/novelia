@@ -23,11 +23,44 @@ import cc.novelia.app.ui.theme.AppInteractionMode
 import cc.novelia.app.ui.theme.NoveliaTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 
 class WenkuEditorLayoutTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun staleDraftWaitsForChoiceAndUsingServerDoesNotRecreateIt() = withDraft { app, visible ->
+        val id = "test-${java.util.UUID.randomUUID()}"
+        val key = "wenku:$id"
+        val base = WenkuDetail(title = "原版")
+        val draft = base.copy(title = "本机修改").draftSnapshot(base)
+        val latest = base.copy(title = "原站修改")
+        app.store.update { it.copy(drafts = it.drafts + (key to draft)) }
+        try {
+            compose.setContent {
+                NoveliaTheme("light") { if(visible.value) WenkuForm(controller(app), id, latest) }
+            }
+            compose.onNodeWithText("文库条目有冲突").assertIsDisplayed()
+            compose.onNodeWithText("本地　本机修改").assertIsDisplayed()
+            compose.onNodeWithText("原站　原站修改").assertIsDisplayed()
+            compose.onNodeWithTag("wenku-title").assertDoesNotExist()
+            compose.runOnIdle { visible.value = false }
+            compose.runOnIdle {
+                assertTrue(app.store.state.value.drafts[key] == draft)
+                visible.value = true
+            }
+            compose.onNodeWithText("使用最新条目").performClick()
+            compose.onNodeWithTag("wenku-title").assertTextContains("原站修改")
+            compose.runOnIdle { visible.value = false }
+            compose.waitForIdle()
+            assertFalse(key in app.store.state.value.drafts)
+        } finally {
+            compose.runOnIdle { visible.value = false }
+            compose.waitForIdle()
+            app.store.update { it.copy(drafts = it.drafts - key) }
+        }
+    }
 
     @Test fun requiredFieldsAndFooterRemainUsableWithKeyboardAndNarrowLargeText() = withDraft { app, visible ->
         var theme by mutableStateOf("light")
@@ -122,8 +155,8 @@ class WenkuEditorLayoutTest {
         compose.onNodeWithText("暂无出版分卷").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { visible.value = false }
         compose.waitForIdle()
-        val saved = requireNotNull(app.store.state.value.drafts["wenku:new"])
-        assertTrue(cc.novelia.app.data.storage.appJson.decodeFromString<WenkuDetail>(saved).volumes.isEmpty())
+        // 删除唯一的修改后，空白表单不应留下草稿。
+        assertFalse("wenku:new" in app.store.state.value.drafts)
     }
 
     @Composable private fun controller(app: NoveliaApplication) = AppController(

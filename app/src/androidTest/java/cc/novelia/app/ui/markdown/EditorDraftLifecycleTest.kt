@@ -58,6 +58,37 @@ class EditorDraftLifecycleTest {
         }
     }
 
+    @Test fun lateSuccessCannotDeleteNewTextFromAnotherEditorForTheSameKey() {
+        val (directory, store) = isolatedStore()
+        val draftKey = "article:test"
+        var editor by mutableIntStateOf(1)
+        lateinit var active: DraftPersistence
+        try {
+            compose.setContent {
+                if(editor != 0) key(editor) {
+                    val input = if(editor == 1) "提交版本" else "重新打开之后的修改"
+                    active = rememberDraftPersistence(store, draftKey) { input }
+                }
+            }
+            val old = compose.runOnIdle { active.also { it.save() } }
+            compose.runOnIdle { editor = 2 }
+            compose.runOnIdle {
+                active.save()
+                old.submittedSuccessfully("提交版本")
+                assertEquals("重新打开之后的修改", store.state.value.drafts[draftKey])
+                editor = 0
+            }
+            compose.waitForIdle()
+            runBlocking { store.flush() }
+            assertEquals("重新打开之后的修改", LocalStore(store.context).state.value.drafts[draftKey])
+        } finally {
+            compose.runOnIdle { editor = 0 }
+            compose.waitForIdle()
+            runBlocking { store.flush() }
+            directory.deleteRecursively()
+        }
+    }
+
     @Test fun disposalSavesInputChangedInTheSameFrameAsLeaving() {
         val (directory, store) = isolatedStore()
         var visible by mutableStateOf(true)

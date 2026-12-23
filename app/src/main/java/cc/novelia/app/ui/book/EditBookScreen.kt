@@ -39,6 +39,7 @@ import kotlinx.serialization.json.*
                 AppTextField(intro, { intro = it }, label = { Text("中文简介") }, minLines = 8, modifier = Modifier.fillMaxWidth())
                 AppTextField(linked, { linked = it }, label = { Text("关联文库 ID（可留空）") }, modifier = Modifier.fillMaxWidth())
                 AppButton(onClick = { c.action("书籍信息已保存") { saving = true; try {
+                    val editor = c.nav.currentBackStackEntry
                     val binding = c.session.capture()
                     val submittedLink = linked.trim()
                     c.api.updateWebBookText(ref, title, intro, binding)
@@ -46,7 +47,7 @@ import kotlinx.serialization.json.*
                         val body = buildJsonObject { put("wenkuId", submittedLink) }
                         c.api.request("PUT", "novel/${ref.key}/wenku-id", body.toString(), binding = binding)
                     }
-                    c.back()
+                    if(editor != null && c.nav.currentBackStackEntry === editor) c.back()
                 } finally { saving = false } } }, enabled = !saving && title.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text(if(saving) "保存中…" else "保存到原站") }
             }
         }
