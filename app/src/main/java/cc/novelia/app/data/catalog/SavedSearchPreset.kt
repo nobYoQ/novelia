@@ -31,8 +31,15 @@ data class SavedSearchPreset(
         lastPage = lastPage.coerceAtLeast(0),
     )
 
-    fun hasSameConditions(other: SavedSearchPreset): Boolean =
-        normalized().copy(id = "", name = "", lastPage = 0) == other.normalized().copy(id = "", name = "", lastPage = 0)
+    /** 方案仍保存两个分区的设置，匹配标记和记页只看当前分区参与查询的条件。 */
+    fun hasSameConditions(other: SavedSearchPreset): Boolean {
+        val a = normalized()
+        val b = other.normalized()
+        if(a.category != b.category || a.query != b.query) return false
+        if(a.category == 2) return a.wenkuLevel == b.wenkuLevel
+        return a.source == b.source && a.type == b.type && a.translate == b.translate && a.sort == b.sort &&
+            a.webLevel == b.webLevel && a.localFilter == b.localFilter
+    }
 
     fun summary(): String = normalized().let { value ->
         buildList {

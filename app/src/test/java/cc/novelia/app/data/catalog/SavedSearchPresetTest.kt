@@ -82,6 +82,29 @@ class SavedSearchPresetTest {
         assertEquals(listOf(first.copy(lastPage = 11), second, wenku.copy(lastPage = 9)), continued.savedSearchPresets)
     }
 
+    @Test fun eachSectionIgnoresOnlyTheOtherSectionsFiltersWhenMatchingAndSavingPages() {
+        val web = SavedSearchPreset(id = "web", name = "连载", query = "魔法", source = "syosetu,kakuyomu",
+            type = 1, translate = 1, sort = 2, webLevel = 1, wenkuLevel = 3, lastPage = 2)
+        val wenku = web.copy(id = "wenku", category = 2, name = "文库", lastPage = 1)
+        val state = LibraryState(rememberSavedSearchPage = true, savedSearchPresets = listOf(web, wenku))
+        val webNow = web.copy(wenkuLevel = 4, source = "kakuyomu,syosetu")
+        val filter = NovelLocalFilter(CharacterCountFilter(minimum = 100_000))
+        val wenkuNow = wenku.copy(source = "", type = 2, translate = 2, sort = 1, webLevel = 2, localFilter = filter)
+        assertTrue(web.hasSameConditions(webNow))
+        assertTrue(wenku.hasSameConditions(wenkuNow))
+        val updated = state.withSavedSearchPage(web.id, webNow, 4).withSavedSearchPage(wenku.id, wenkuNow, 5)
+        assertEquals(listOf(web.copy(lastPage = 4), wenku.copy(lastPage = 5)), updated.savedSearchPresets)
+        for(changed in listOf(web.copy(source = ""), web.copy(type = 0), web.copy(translate = 2), web.copy(sort = 0),
+                web.copy(webLevel = 2), web.copy(localFilter = filter), wenku)) {
+            assertFalse(web.hasSameConditions(changed))
+            assertEquals(updated, updated.withSavedSearchPage(web.id, changed, 0))
+        }
+        for(changed in listOf(wenku.copy(wenkuLevel = 2), wenku.copy(query = "别的书"), web)) {
+            assertFalse(wenku.hasSameConditions(changed))
+            assertEquals(updated, updated.withSavedSearchPage(wenku.id, changed, 0))
+        }
+    }
+
     @Test fun disabledOrUnrelatedSearchesDoNotOverwriteSavedPagesOrRecreateDeletedPresets() {
         val preset = SavedSearchPreset(id = "saved", name = "已保存", query = "魔法", lastPage = 6)
         val state = LibraryState(rememberSavedSearchPage = true, savedSearchPresets = listOf(preset))
