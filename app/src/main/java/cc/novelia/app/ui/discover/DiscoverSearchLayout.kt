@@ -8,9 +8,14 @@ import cc.novelia.app.ui.components.base.AppTopBar
 
 import cc.novelia.app.ui.components.base.AppIconButton
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -28,6 +33,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
@@ -78,8 +84,11 @@ import cc.novelia.app.ui.theme.monochromeBorder
                     shape = appControlShape(DefaultShapes.extraLarge), color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = monochromeBorder()) {
                     Row(Modifier.heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if(!editing) Icon(Icons.Outlined.Search, null, Modifier.size(20.dp))
+                        verticalAlignment = Alignment.CenterVertically) {
+                        // 间距随图标一起收放，切换输入控件时文字起点保持连续。
+                        SearchAdornment(!editing, reducedMotion, Alignment.End) {
+                            Icon(Icons.Outlined.Search, null, Modifier.padding(end = 8.dp).size(20.dp))
+                        }
                         if(editing) {
                             LaunchedEffect(query) {
                                 query.edit { selection = TextRange(length) }
@@ -88,13 +97,19 @@ import cc.novelia.app.ui.theme.monochromeBorder
                             }
                             DiscoverSearchInput(query, ::submit,
                                 Modifier.weight(1f).focusRequester(focus).testTag("discover-search-input"))
-                            searchClearIcon(query.text, { query.clearText() },
-                                Modifier.testTag("discover-search-clear"), compact = true)?.invoke()
-                            AppIconButton(onClick = ::submit, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowForward, "搜索", Modifier.size(20.dp))
-                            }
-                        } else Text(submitted.ifBlank { "搜索小说" }, Modifier.weight(1f),
+                        } else Text(submitted.ifBlank { "搜索小说" }, Modifier.weight(1f).testTag("discover-search-label"),
                             style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        SearchAdornment(editing, reducedMotion, Alignment.Start) {
+                            // 退场时立即停止响应，避免重复提交或误清空草稿。
+                            Row(Modifier.padding(start = 8.dp).then(if(editing) Modifier else Modifier.clearAndSetSemantics {}),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                searchClearIcon(query.text, { query.clearText() },
+                                    Modifier.testTag("discover-search-clear"), enabled = editing, compact = true)?.invoke()
+                                AppIconButton(onClick = ::submit, enabled = editing, modifier = Modifier.size(40.dp)) {
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, "搜索", Modifier.size(20.dp))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -110,4 +125,17 @@ import cc.novelia.app.ui.theme.monochromeBorder
             content { direction -> if(direction > 0) finishEditing() }
         }
     }
+}
+
+@Composable
+private fun SearchAdornment(visible: Boolean, reducedMotion: Boolean, edge: Alignment.Horizontal,
+    content: @Composable () -> Unit) {
+    if(reducedMotion) {
+        if(visible) content()
+        return
+    }
+    AnimatedVisibility(visible,
+        enter = expandHorizontally(tween(AppMotion.Standard), expandFrom = edge) + fadeIn(tween(AppMotion.Standard)),
+        exit = shrinkHorizontally(tween(AppMotion.Standard), shrinkTowards = edge) + fadeOut(tween(AppMotion.Standard))
+    ) { content() }
 }
