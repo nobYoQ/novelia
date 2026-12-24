@@ -101,7 +101,7 @@ import java.util.Locale
     val paginationMode: String = if(eInkMode || scrollPageTurn || horizontalPageTurn) "auto" else "scroll",
     val showPageButtons: Boolean = paged || paginationMode in listOf("auto", "row"),
     val beforeEInk: ReaderPagingState? = null, val eInkPreferences: ReaderPagingState? = null,
-    val toolbarTransparency: Float = if(eInkMode) 0f else .25f,
+    val toolbarTransparency: Float = 0f,
     val prefetchChapters: Int = 3, val prefetchWifiOnly: Boolean = true,
     val paragraphSpacing: Float = 8f,
     // 连续阅读的章末导航独立于工具栏按钮。
@@ -208,7 +208,7 @@ import java.util.Locale
     val activeTextReplacements get() = textReplacements.takeIf { textReplacementsEnabled && validTextReplacements }.orEmpty()
     // 关闭单书偏好会同时删除两种模式，包括暂时停用的规则。继承的相同规则只计一次。
     internal fun bookReplacementCount() = modeConfigurations().flatMap { it.textReplacements.entries }.distinct().size
-    val resolvedToolbarTransparency get() = if(toolbarTransparency.isFinite()) toolbarTransparency.coerceIn(0f, 1f) else if(eInkMode) 0f else .25f
+    val resolvedToolbarTransparency get() = if(toolbarTransparency.isFinite()) toolbarTransparency.coerceIn(0f, 1f) else 0f
     val validToolbarTransparency get() = toolbarTransparency in 0f..1f &&
         listOfNotNull(beforeEInk?.toolbarTransparency, eInkPreferences?.toolbarTransparency).all { it in 0f..1f }
     /** 导入校验同时覆盖休眠的模式，避免切换后才发现非法配置。 */
@@ -394,7 +394,7 @@ import java.util.Locale
                 toolbarTransparency = target.toolbarTransparency ?: 0f)
         } else {
             // 旧版没有记录切换前模式，回退到原来的滚动阅读默认设置。
-            val target = beforeEInk ?: ReaderPagingState(showPageButtons = paged, toolbarTransparency = .25f)
+            val target = beforeEInk ?: ReaderPagingState(showPageButtons = paged, toolbarTransparency = 0f)
             withPagingState(target).copy(eInkMode = false, beforeEInk = null, eInkPreferences = pagingState(),
                 toolbarTransparency = target.toolbarTransparency ?: resolvedToolbarTransparency)
         }

@@ -1156,7 +1156,7 @@ class ReaderToolbarOverlayTest {
             field.assertTextContains("测试$page")
             assertEquals("搜索输入不得改变正文布局", before, snapshot(bodyTag))
             compose.onNodeWithContentDescription("搜索本章").performClick()
-            compose.runOnIdle { app.store.update { it.copy(reader = it.reader.copy(toolbarTransparency = .25f)) } }
+            compose.runOnIdle { app.store.update { it.copy(reader = it.reader.copy(toolbarTransparency = ReaderSettings().toolbarTransparency)) } }
             assertEquals(before, snapshot(bodyTag))
             assertAnchorEquals(anchor, app.store.state.value.positions.getValue(ref.key))
         }
@@ -1194,7 +1194,10 @@ class ReaderToolbarOverlayTest {
             assertEquals(.6f, persisted.bookSettings.getValue(ref.key).toolbarTransparency, .001f)
             compose.onNodeWithContentDescription("返回").performClick()
             compose.onNodeWithText("工具栏覆盖测试").performClick()
-            compose.waitUntil(15_000) { compose.onAllNodesWithTag("reader-page-counter").fetchSemanticsNodes().isNotEmpty() }
+            // 页码控件在排版完成前已经挂载，此时内容仍为“正在分页…”。
+            compose.waitUntil(15_000) {
+                compose.onAllNodes(hasTestTag("reader-page-counter") and hasText(counter)).fetchSemanticsNodes().isNotEmpty()
+            }
             assertEquals(before, snapshot("reader-page"))
             assertEquals(counter, pageCounter())
             compose.onNodeWithContentDescription("阅读设置").performClick()

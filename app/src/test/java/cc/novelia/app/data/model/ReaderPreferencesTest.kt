@@ -314,8 +314,16 @@ class ReaderPreferencesTest {
         assertEquals(128f, ReaderSettings(paragraphSpacing = 129f).resolvedParagraphSpacing, 0f)
     }
 
+    @Test fun toolbarsAreOpaqueUnlessAnExistingPreferenceSpecifiesTransparency() {
+        assertEquals(0f, ReaderSettings().resolvedToolbarTransparency, 0f)
+        assertEquals(0f, appJson.decodeFromString<ReaderSettings>("{}").toolbarTransparency, 0f)
+        val legacyInk = ReaderSettings(eInkMode = true, toolbarTransparency = .6f)
+        assertEquals(0f, legacyInk.withEInkMode(false).toolbarTransparency, 0f)
+        val saved = appJson.decodeFromString<ReaderSettings>("""{"toolbarTransparency":0.25}""")
+        assertEquals(.25f, saved.resolvedToolbarTransparency, 0f)
+    }
+
     @Test fun toolbarTransparencyMigratesAndPersistsAcrossModesBooksAndBackups() {
-        assertEquals(.25f, appJson.decodeFromString<ReaderSettings>("{}").toolbarTransparency, 0f)
         for (transparency in listOf(0f, .25f, .6f, 1f)) {
             val settings = ReaderSettings(toolbarTransparency = transparency)
             assertEquals(transparency, settings.withEInkMode(true).withEInkMode(false).toolbarTransparency, 0f)
@@ -330,8 +338,8 @@ class ReaderPreferencesTest {
     @Test fun importedToolbarTransparencyStaysWithinValidRenderingLimits() {
         assertEquals(0f, ReaderSettings(toolbarTransparency = -1f).resolvedToolbarTransparency, 0f)
         assertEquals(1f, ReaderSettings(toolbarTransparency = 2f).resolvedToolbarTransparency, 0f)
-        assertEquals(.25f, ReaderSettings(toolbarTransparency = Float.NaN).resolvedToolbarTransparency, 0f)
-        assertEquals(.25f, ReaderSettings(toolbarTransparency = Float.POSITIVE_INFINITY).resolvedToolbarTransparency, 0f)
+        assertEquals(0f, ReaderSettings(toolbarTransparency = Float.NaN).resolvedToolbarTransparency, 0f)
+        assertEquals(0f, ReaderSettings(toolbarTransparency = Float.POSITIVE_INFINITY).resolvedToolbarTransparency, 0f)
     }
 
     @Test fun eInkToggleRestoresBothProfilesWithoutOverwritingOtherPreferences() {
