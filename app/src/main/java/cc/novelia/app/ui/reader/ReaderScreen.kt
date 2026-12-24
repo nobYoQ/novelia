@@ -1071,7 +1071,7 @@ import kotlinx.serialization.encodeToString
             endTermSelection()
             references = ReferenceWindow(part.id, title, paragraphs.subList(start, start + coordinates.count(part.id)),
                 boundary, excerpt, pick?.let { TextPart(it.text.take(it.start), it.paragraph.parts[it.part].source) },
-                excerpt?.paragraph ?: place?.sourceParagraph?.minus(part.start) ?: -1)
+                excerpt?.paragraph ?: place?.sourceParagraph?.minus(part.start) ?: -1, chapterStart = part.start)
         }
 
         fun openBookSearch(returning: Boolean = false) {

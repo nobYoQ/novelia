@@ -129,7 +129,7 @@ private data class HistoryState(val result: ReferenceHistory? = null, val first:
                 Icon(Icons.Outlined.History, null, Modifier.size(18.dp), tint = scheme.primary)
                 Text("最近出现", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = scheme.primary)
                 if(suggestions.isNotEmpty()) AppTextButton({ onSuggest(suggestions) }, Modifier.testTag("reference-suggest")) {
-                    Text("提取简介")
+                    Text("本地摘句")
                 }
             }
             if(result == null && history.error == null) AppLinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))

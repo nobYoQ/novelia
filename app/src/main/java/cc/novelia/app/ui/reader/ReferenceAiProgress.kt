@@ -39,7 +39,7 @@ private val listPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, 
     AiFooter { AppOutlinedButton({ state.job?.cancel() }, Modifier.fillMaxWidth()) { Text("取消扫描") } }
 }
 
-@Composable internal fun ColumnScope.AiConfirmation(plan: ReferenceAiPlan, config: ReferenceAiConfig) {
+@Composable internal fun ColumnScope.AiConfirmation(plan: ReferenceAiPlan, config: ReferenceAiConfig, currentChapter: Int) {
     var open by remember { mutableIntStateOf(-1) }
     AppLazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = listPadding,
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -63,7 +63,14 @@ private val listPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, 
                 AiHint("${plan.passageCount} 个片段 · ${plan.characters} 字符" +
                     if(plan.batches.first().mainOnly) " · 仅主要人物" else "")
                 if(plan.missing.isNotEmpty()) AiHint("跳过 ${plan.missing.size} 章未缓存正文（${plan.missing.joinToString("、", limit = 12)}）")
-                if(plan.unmatched > 0) AiHint("${plan.unmatched} 个词条未匹配")
+                val scope = when {
+                    plan.readOnly -> "已截到阅读位置"
+                    plan.chapters.last >= currentChapter -> "含整章，可能包含未读内容"
+                    else -> "仅含前面章节"
+                }
+                AiHint("$scope · 保存后全书可见")
+                if(plan.batches.first().summaryOnly) AiHint("只补简介和别名，不新增关系")
+                if(plan.unmatched > 0) AiHint("${plan.unmatched} 个词条未匹配 · ${plan.unmatchedNames.joinToString("、")}")
                 if(plan.sampledOut > 0) AiHint("长章抽样 · 省去 ${plan.sampledOut} 字符")
             }
         }
@@ -75,13 +82,14 @@ private val listPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, 
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("第 ${i + 1} 批 · ${batch.rangeLabel}", style = MaterialTheme.typography.titleSmall)
                             AiHint("${batch.passages.size} 个片段 · ${batch.characters} 字符")
+                            if(batch.targets.isNotEmpty()) AiHint(batch.targets.joinToString("、") { it.name })
                         }
                         FilterPanelExpandIcon(open == i, if(open == i) "收起本批原文" else "查看本批原文")
                     }
                 }
             }
             if(open == i) itemsIndexed(batch.passages) { index, passage ->
-                Text("${passage.source} · ${index + 1}    ${passage.text}", style = MaterialTheme.typography.bodySmall)
+                Text("${index + 1} · ${passage.location}    ${passage.text}", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -91,13 +99,13 @@ private val listPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, 
     state: ReferenceAiSession, plan: ReferenceAiPlan, resume: () -> Unit, review: () -> Unit,
 ) {
     val summarizing = state.groups.isNotEmpty()
-    val done = if(summarizing) state.summaries.size else state.results.size
+    val progress = state.progress
+    val done = if(summarizing) progress.summarized else progress.extracted
     val total = if(summarizing) state.groups.size else plan.batches.size
-    val finished = state.fullyMerged && done == total
+    val finished = state.finished
     val running = state.job != null
     val list = rememberContentLazyListState()
-    val count = remember(state.results.size) { state.results.sumOf { it.findings.size } }
-    val skipped = remember(state.results.size) { state.results.sumOf { it.skipped } }
+    val error = state.error ?: state.runError
     LaunchedEffect(summarizing, done) {
         if(done < total && list.layoutInfo.visibleItemsInfo.none { it.index == done }) list.scrollToItem(done)
     }
@@ -107,7 +115,7 @@ private val listPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, 
             Text(if(summarizing) "汇总 $done / $total 组" else "已完成 $done / $total 批", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text(when {
                 running -> state.status
-                state.error != null -> "未完成"
+                error != null -> "未完成"
                 state.paused -> "已暂停"
                 finished -> "已完成"
                 else -> "未完成"
@@ -116,8 +124,8 @@ private val listPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, 
         AppLinearProgressIndicator({ done.toFloat() / total }, Modifier.fillMaxWidth())
         val stats = buildList {
             if(summarizing) add("已提取 ${plan.batches.size} 批")
-            add("候选 $count 条")
-            if(skipped > 0) add("跳过 $skipped 条")
+            add("提取 ${progress.findings} 条")
+            if(progress.skipped > 0) add("跳过 ${progress.skipped} 条")
             if(state.tokens.isNotBlank()) add(state.tokens)
         }
         AiHint(stats.joinToString(" · "))
@@ -130,10 +138,10 @@ private val listPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, 
         items(total) { i ->
             val group = state.groups.getOrNull(i)
             val batch = if(group == null) plan.batches[i] else null
-            val result = if(group == null) state.results.getOrNull(i) else null
+            val result = if(group == null && i < done) state.pipeline?.result(i) else null
             val complete = i < done
             val active = i == done
-            val failed = active && state.error != null && !running
+            val failed = active && error != null && !running
             val scheme = MaterialTheme.colorScheme
             Surface(shape = appRoundedCornerShape(16.dp),
                 color = if(active) scheme.secondaryContainer else scheme.surfaceContainerHigh) {
@@ -165,10 +173,10 @@ private val listPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, 
             }
         }
     }
-    AiFooter(state.error) {
+    AiFooter(error) {
         if(running) AppOutlinedButton({ state.job?.cancel() }, Modifier.fillMaxWidth()) { Text("暂停整理") }
         else {
-            if(!finished && state.results.isNotEmpty()) AppTextButton(review, Modifier.fillMaxWidth()) {
+            if(!finished && progress.extracted > 0) AppTextButton(review, Modifier.fillMaxWidth()) {
                 Text(if(summarizing || done == total) "预览已有结果" else "预览已完成的 $done 批")
             }
             if(finished) AppButton(review, Modifier.fillMaxWidth()) { Text("查看预览") }

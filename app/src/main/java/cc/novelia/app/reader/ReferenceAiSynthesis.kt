@@ -8,13 +8,15 @@ import kotlinx.serialization.json.*
 /** 只复用本次任务中有原文出处、且在本批再次出现的称呼和最近一条事实。 */
 internal fun ReferenceAiBatch.relevantFacts(history: List<AiExtraction>): JsonArray = buildJsonArray {
     if(history.isEmpty()) return@buildJsonArray
-    val text = passages.joinToString("\n") { it.text }
+    val text = passages.singleOrNull()?.text ?: passages.joinToString("\n") { it.text }
+    // 同一人物在历史中反复出现。每个称呼只查一次，未命中的称呼也缓存。
+    val present = mutableMapOf<String, Boolean>()
     val seen = hashSetOf<String>()
     val recent = history.asReversed().asSequence().flatMap { it.findings.asReversed().asSequence() }
     for(fact in recent.take(160)) {
         if(fact.description.isBlank()) continue
-        val name = (listOf(fact.name, fact.original) + fact.aliases)
-            .firstOrNull { it.isNotBlank() && text.contains(it, ignoreCase = true) } ?: continue
+        val name = (sequenceOf(fact.name, fact.original) + fact.aliases)
+            .firstOrNull { it.isNotBlank() && present.getOrPut(it.lowercase()) { text.containsAiName(it) } } ?: continue
         if(!seen.add(name.lowercase())) continue
         addJsonObject { put("name", name); put("fact", fact.description) }
         if(seen.size >= if(mainOnly) 4 else 8) break
@@ -59,7 +61,7 @@ internal data class AiProfile(
         val after = row.copy(description = row.description.ifBlank { description }, relations = row.relations + additions)
         val suggestion = description.takeIf { row.description.isNotBlank() && it != row.description }.orEmpty()
         return draft.copy(after = after, suggestedSummary = suggestion)
-            .takeIf { draft.before != after || suggestion.isNotBlank() }
+            .takeIf { draft.before != after || suggestion.isNotBlank() || facts.any { it !in row.description } }
     }
 }
 

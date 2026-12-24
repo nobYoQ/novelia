@@ -78,13 +78,15 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
     val list = remember(rows.category, filter) { LazyListState() }
     if(organizing) {
         ReferenceAiPanel(c, ref, at, settings, catalog, item, dismiss = { organizing = false }, minimize = dismiss,
-            saved = {
+            saved = { updated ->
                 organizing = false
-                focus = null
-                trail.clear()
-                category = ReferenceCategory.All
-                query = ""
-                list.requestScrollToItem(0)
+                focus = updated
+                if(updated == null) {
+                    trail.clear()
+                    category = ReferenceCategory.All
+                    query = ""
+                    list.requestScrollToItem(0)
+                }
                 c.message("已保存所选词条")
             })
         return
@@ -150,8 +152,10 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
             else -> "角色与术语"
         }, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if(!attaching && task == null) {
-            AppIconButton({ organizing = true }, Modifier.testTag("reference-ai"), enabled = !busy) {
-                Icon(Icons.Outlined.AutoAwesome, if(looking) "补全词条" else "词条助手")
+            if(looking) AppTextButton({ organizing = true }, Modifier.testTag("reference-ai"), enabled = !busy) {
+                Text("AI 补全")
+            } else AppIconButton({ organizing = true }, Modifier.testTag("reference-ai"), enabled = !busy) {
+                Icon(Icons.Outlined.AutoAwesome, "词条助手")
             }
         }
         if(looking && !item.isNew) {

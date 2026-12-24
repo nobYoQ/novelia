@@ -141,6 +141,8 @@ class ReferenceAiUiTest {
             if(editPartial) {
                 compose.onNodeWithText("预览已完成的 1 批").performClick()
                 waitFor("ai-confirm-save")
+                compose.onNodeWithTag("ai-partial-review").assertTextContains("已提取 1/2 批", substring = true)
+                compose.onNodeWithTag("ai-confirm-save").assertTextContains("并结束", substring = true)
                 compose.onNodeWithContentDescription("修改艾文").performClick()
                 compose.onNode(hasSetTextAction() and hasText("艾文")).performTextReplacement("港口画家")
                 compose.onNodeWithText("应用修改").performClick()
@@ -148,6 +150,7 @@ class ReferenceAiUiTest {
                 compose.onNodeWithTag("ai-confirm-save").assertIsNotEnabled()
                 compose.onNodeWithContentDescription("返回上一步").performClick()
                 compose.onNodeWithText("继续提取").assertExists()
+                compose.onNodeWithText("请求过于频繁", substring = true).assertExists()
                 assertEquals(2, calls.size)
                 assertNull(app.store.state.value.readerReferences[ref.key])
             }
@@ -335,6 +338,63 @@ class ReferenceAiUiTest {
         }
     }
 
+    @Test fun singleReadOnlyPreviewCutsOffUnreadTextAndUsesOnlyTheChosenPerson() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
+        runBlocking { app.initialization.await() }
+        val ref = BookRef("local", UUID.randomUUID().toString())
+        val prefs = "ai-test-${ref.id}"
+        val store = ReferenceAiStore(app.getSharedPreferences(prefs, android.content.Context.MODE_PRIVATE))
+        store.save(ReferenceAiConfig("https://example.org/v1", "test"), null)
+        val person = ReaderReference("luna", "露娜", description = "来自北城。")
+        val at = ReferenceWindow("now", "本章", listOf("露娜到达港口。", "露娜的未读剧情。").mapIndexed { i, line ->
+            ReadingParagraph(i, listOf(TextPart(line, "译文")))
+        }, BookSearchBoundary("now", 1, 0))
+        val catalog = ReferenceCatalog(listOf(person), listOf(person), ReferenceTimeline(emptyList(), "now", 1),
+            emptyList(), emptyList())
+        val requests = CopyOnWriteArrayList<String>()
+        val client = ReferenceAiClient(OkHttpClient.Builder().addInterceptor { chain ->
+            requests.add(Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8())
+            val answer = """{"people":[{"name":"露娜","description":"已到达港口。","evidence":[1]}]}"""
+            val body = buildJsonObject {
+                putJsonArray("choices") { addJsonObject { putJsonObject("message") { put("content", answer) } } }
+            }
+            Response.Builder().protocol(Protocol.HTTP_1_1).request(chain.request()).code(200).message("mock")
+                .body(body.toString().toResponseBody()).build()
+        }.build())
+        var saved: ReaderReference? = null
+        try {
+            app.store.update { it.copy(readerReferences = it.readerReferences + (ref.key to listOf(person))) }
+            compose.setContent { NoveliaTheme("light", reducedMotion = true) {
+                val nav = rememberNavController()
+                val scope = rememberCoroutineScope()
+                val c = remember { AppController(app, nav, scope, SnackbarHostState()) }
+                Column(Modifier.width(360.dp).fillMaxHeight()) {
+                    ReferenceAiPanel(c, ref, at, ReaderSettings(), catalog, person, {}, { saved = it }, store, client)
+                }
+            } }
+            fun waitFor(tag: String) = compose.waitUntil(15000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+            waitFor("ai-prepare")
+            compose.onNodeWithText("只补简介和别名").assertIsOn()
+            compose.onNodeWithText("只读到当前位置").performScrollTo().performClick()
+            compose.onNodeWithTag("ai-prepare").performClick()
+            waitFor("ai-send")
+            compose.onNodeWithText("已截到阅读位置", substring = true).assertExists()
+            assertTrue(requests.isEmpty())
+            compose.onNodeWithTag("ai-send").performClick()
+            waitFor("ai-confirm-save")
+            val request = requests.single()
+            assertTrue("露娜到达港口" in request && "未读剧情" !in request && "来自北城" !in request)
+            compose.onNodeWithTag("ai-confirm-save").assertIsNotEnabled()
+            compose.onNodeWithText("追加到简介").performScrollTo().performClick()
+            compose.onNodeWithTag("ai-confirm-save").performClick()
+            compose.waitUntil(10000) { saved != null }
+            assertEquals(person.copy(description = "来自北城。已到达港口。"), saved)
+        } finally {
+            runBlocking { app.store.updateAndFlush { it.copy(readerReferences = it.readerReferences - ref.key) } }
+            app.deleteSharedPreferences(prefs)
+        }
+    }
+
     @Test fun firstChapterCanChooseLaterCachedChaptersAndSaveGlobally() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
         runBlocking { app.initialization.await() }
@@ -433,7 +493,7 @@ class ReferenceAiUiTest {
         }
     }
 
-    @Test fun completionReturnsToAllRowsAndReusesLaterEntriesForRelationships() {
+    @Test fun singleCompletionReturnsToThePersonAndReusesLaterEntriesForRelationships() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
         runBlocking { app.initialization.await() }
         val ref = BookRef("local", UUID.randomUUID().toString())
@@ -446,6 +506,18 @@ class ReferenceAiUiTest {
         val stored = listOf(person, sibling, another)
         val timeline = ReferenceTimeline(toc, "now", 1)
         val catalog = ReferenceCatalog(stored.map(timeline::project), stored, timeline, toc, emptyList())
+        val prefs = "ai-test-${ref.id}"
+        val store = ReferenceAiStore(app.getSharedPreferences(prefs, android.content.Context.MODE_PRIVATE))
+        val config = ReferenceAiConfig("https://example.org/v1", "test")
+        store.save(config, null)
+        val client = ReferenceAiClient(OkHttpClient.Builder().addInterceptor { chain ->
+            val answer = """{"people":[{"name":"露娜","description":"艾文的妹妹。","evidence":[1],"relations":[{"target":"艾文","label":"哥哥"}]}]}"""
+            val content = buildJsonObject {
+                putJsonArray("choices") { addJsonObject { putJsonObject("message") { put("content", answer) } } }
+            }
+            Response.Builder().protocol(Protocol.HTTP_1_1).request(chain.request()).message("mock")
+                .code(200).body(content.toString().toResponseBody()).build()
+        }.build())
         lateinit var controller: AppController
         try {
             runBlocking { app.store.updateAndFlush { it.copy(readerReferences = it.readerReferences + (ref.key to stored)) } }
@@ -458,25 +530,25 @@ class ReferenceAiUiTest {
             fun waitFor(tag: String) = compose.waitUntil(10000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
             waitFor("reference-list")
             compose.runOnIdle {
-                val task = ReferenceAiSession(controller, ref, at, ReaderSettings(), catalog, timeline.project(person), app.referenceAiStore, ReferenceAiClient())
-                task.config = ReferenceAiConfig("https://example.org/v1", "test")
-                task.launch("预览") {
-                    task.prepare()
-                    task.started = true
-                    task.results.add(task.plan!!.batches.single().extract("""{"people":[{"name":"露娜","description":"艾文的妹妹。",
-                        "evidence":[1],"relations":[{"target":"艾文","label":"哥哥"}]}]}"""))
-                    task.review()
-                }
+                val task = ReferenceAiSession(controller, ref, at, ReaderSettings(), catalog, timeline.project(person), store, client)
+                task.config = config
+                assertTrue(task.summaryOnly)
+                task.summaryOnly = false
+                task.launch("扫描正文") { task.prepare() }
             }
             waitFor("reference-ai-task")
             compose.onNodeWithTag("reference-ai-task").performClick()
+            waitFor("ai-send")
+            compose.onNodeWithTag("ai-send").performClick()
             waitFor("ai-confirm-save")
             compose.onNodeWithText("哥哥 · 艾文").assertExists()
             compose.onNodeWithText("新增 0 · 补全 1").assertExists()
             compose.onNodeWithTag("ai-confirm-save").performClick()
-            waitFor("reference-list")
+            waitFor("reference-detail")
             compose.waitUntil(10000) { compose.onAllNodesWithText("艾文的妹妹。").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("露娜").assertExists()
+            compose.onNodeWithTag("reference-title").assertTextEquals("露娜")
+            compose.onNodeWithContentDescription("词条列表").performClick()
+            waitFor("reference-list")
             compose.onNodeWithText("阿岚").assertExists()
             compose.onNodeWithText("艾文").assertExists()
             val updated = app.store.state.value.readerReferences.getValue(ref.key)
@@ -486,6 +558,7 @@ class ReferenceAiUiTest {
             assertEquals("艾文的妹妹。", ReferenceTimeline(toc, "start", 1).project(updated.first()).description)
         } finally {
             runBlocking { app.store.updateAndFlush { it.copy(readerReferences = it.readerReferences - ref.key) } }
+            app.deleteSharedPreferences(prefs)
         }
     }
 

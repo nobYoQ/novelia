@@ -14,6 +14,7 @@ internal data class ReferenceWindow(
     val selectedPrefix: TextPart? = null,
     val sourceParagraph: Int = selection?.paragraph ?: boundary.paragraph,
     val direct: ReaderReference? = null,
+    val chapterStart: Int = 0,
 ) {
     val query get() = selection?.text?.trim()?.takeIf {
         it.length in 1..48 && it.none { c -> c.isISOControl() || c in "。！？；" }

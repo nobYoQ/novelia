@@ -25,7 +25,7 @@ import kotlinx.coroutines.*
 /** 与词条列表共用速查面板，保留外层列表、搜索和阅读位置。 */
 @Composable internal fun ReferenceAiPanel(
     c: AppController, ref: BookRef, at: ReferenceWindow, settings: ReaderSettings, catalog: ReferenceCatalog,
-    single: ReaderReference?, dismiss: () -> Unit, saved: () -> Unit,
+    single: ReaderReference?, dismiss: () -> Unit, saved: (ReaderReference?) -> Unit,
     store: ReferenceAiStore = c.app.referenceAiStore, client: ReferenceAiClient = remember { ReferenceAiClient() },
     minimize: () -> Unit = dismiss,
 ) {
@@ -101,11 +101,12 @@ import kotlinx.coroutines.*
             }
             state.page == AiPage.Targets -> AiTargetPicker(state, ::back)
             review != null -> {
-                ReferenceAiReview(review.preview, state.catalog.entries, state.tokens, state.error, state.saving, review) { selected ->
-                    state.launch("正在保存") { state.save(selected); saved() }
+                ReferenceAiReview(review.preview, state.catalog.entries, state.tokens, state.error, state.saving, review,
+                    partial = state.partialLabel, resume = state::generate) { selected ->
+                    state.launch("正在保存") { saved(state.save(selected)) }
                 }
                 if(review.drafts.isEmpty()) AiFooter(state.error) {
-                    val finished = state.fullyMerged && state.groups.size == state.summaries.size
+                    val finished = state.finished
                     AppButton({
                         if(finished) {
                             state.reset()
@@ -117,7 +118,7 @@ import kotlinx.coroutines.*
                 }
             }
             state.started && plan != null -> AiGenerationProgress(state, plan,
-                resume = { state.launch("连接模型") { state.generate() } },
+                resume = state::generate,
                 review = { state.launch("整理已完成的批次") { state.review() } })
             busy -> AiScanStatus(state)
             plan == null -> {
@@ -139,10 +140,10 @@ import kotlinx.coroutines.*
                 }
             }
             else -> {
-                AiConfirmation(plan, config)
+                AiConfirmation(plan, config, state.currentChapter)
                 AiFooter(state.error) {
-                    AiHint("请确认有权发送原文、称呼和相关事实。提取与汇总可能计费。")
-                    AppButton({ state.launch("连接模型") { state.generate() } },
+                    AiHint("请确认有权发送原文、称呼和相关事实。提取与额外汇总均可能计费。")
+                    AppButton(state::generate,
                         Modifier.fillMaxWidth().heightIn(min = 50.dp).testTag("ai-send")) {
                         Text("发送并整理")
                     }
@@ -170,7 +171,7 @@ import kotlinx.coroutines.*
             for((title, body) in listOf(
                 "提取角色" to "从所选章节整理人物、简介和关系。只提取主要人物时，最多保留 12 人。",
                 "补全词条" to "按已有称呼查找原文，补充别名、简介和直接关系。关联的人物、组织、地点和物品也能单独保存。",
-                "章节范围" to "按整章读取本地正文，跳过未缓存章节。长章抽样只取超过 3000 字符章节的首、中、尾，可能遗漏细节。",
+                "章节范围" to "默认读取整章，跳过未缓存章节。范围结束于当前章时，可只读到当前位置或选区开头。长章抽样只取超过 3000 字符章节的首、中、尾，可能遗漏细节。",
                 "发送与保存" to "确认发送后才会调用 AI。收起后可从阅读页返回，退出应用会丢失进度。勾选并保存的资料全书可见。",
             )) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)

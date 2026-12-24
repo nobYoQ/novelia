@@ -22,13 +22,14 @@ internal val ReferenceAiSession.taskLabel: String get() {
         saving -> "保存中"
         error != null -> "待处理"
         preview != null && !showProgress -> if(preview?.drafts.isNullOrEmpty()) "没有新词条" else "待预览"
+        runError != null -> "待处理"
         paused -> "已暂停"
         job == null && !started -> "待发送"
-        job == null && fullyMerged && groups.size == summaries.size -> "待预览"
+        job == null && finished -> "待预览"
         job == null -> "待继续"
         !started -> scan?.let { "扫描 ${it.processed}/${it.total} 章" } ?: "正在扫描"
-        groups.size > summaries.size -> "汇总中 ${summaries.size + 1}/${groups.size}"
-        results.size < total -> "提取中 ${results.size + 1}/$total"
+        groups.size > progress.summarized -> "汇总中 ${progress.summarized + 1}/${groups.size}"
+        progress.extracted < total -> "提取中 ${progress.extracted + 1}/$total"
         else -> "正在合并"
     }
 }
@@ -37,7 +38,7 @@ internal val ReferenceAiSession.taskLabel: String get() {
     task: ReferenceAiSession, modifier: Modifier = Modifier, compact: Boolean = false, open: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val failed = task.error != null
+    val failed = task.error != null || task.runError != null && task.showProgress
     Surface(onClick = open, modifier = modifier.testTag(if(compact) "reader-ai-task" else "reference-ai-task"),
         shape = appRoundedCornerShape(if(compact) 24.dp else 16.dp),
         color = if(failed) colors.errorContainer else colors.secondaryContainer,

@@ -35,7 +35,8 @@ internal class ReferenceActions(
         val source = paragraph.index - part.start
         val quote = ReferenceQuote(part.id, section.chapter.title, source, text.text.substring(mark.start, mark.end))
         val at = ReferenceWindow(part.id, quote.chapterTitle, body.subList(start, start + coordinates.count(part.id)),
-            BookSearchBoundary(part.id, row - start, 0), quote, TextPart(text.text.take(mark.start), text.source))
+            BookSearchBoundary(part.id, row - start, 0), quote, TextPart(text.text.take(mark.start), text.source),
+            chapterStart = part.start)
         show(ReferencePeek(anchor, mark.entries, at))
     }
 }

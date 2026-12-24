@@ -49,7 +49,15 @@ internal val IntRange.aiLabel get() = if(first == last) "第 $first 章" else "�
     AppScrollColumn(Modifier.weight(1f).fillMaxWidth(), contentModifier = Modifier.padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Surface(shape = appRoundedCornerShape(20.dp), color = scheme.surfaceContainerHigh, border = monochromeBorder()) {
-            if(state.complete) AiTargetSummary(state)
+            if(state.complete) Column {
+                AiTargetSummary(state)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = scheme.outlineVariant)
+                AiOption(Icons.AutoMirrored.Outlined.ShortText, "只补简介和别名", state.summaryOnly,
+                    if(state.summaryOnly) "不新增关系和关联词条" else "同时整理直接关系和关联词条") {
+                    state.summaryOnly = it
+                    state.error = null
+                }
+            }
             else Column {
                 AiOption(Icons.Outlined.Groups, "只提取主要人物", state.mainOnly, if(state.mainOnly) "最多 12 人" else null) {
                     state.mainOnly = it
@@ -102,6 +110,16 @@ internal val IntRange.aiLabel get() = if(first == last) "第 $first 章" else "�
                 }
             }
             if(state.rangeMode == AiScope.Custom) AiHint("当前第 ${state.currentChapter} 章 · 全书 ${directory.size} 章")
+            if(range?.last == state.currentChapter) {
+                AiOption(Icons.Outlined.History, "只读到当前位置", state.readOnly, when {
+                    !state.readOnly -> "当前章会读到章末，可能包含未读内容"
+                    state.at.selection != null -> "只取选中内容之前的正文"
+                    else -> "只取打开速查时阅读位置之前的正文"
+                }) {
+                    state.readOnly = it
+                    state.error = null
+                }
+            } else if(range != null && range.last > state.currentChapter) AiHint("所选范围包含当前章之后的内容")
         }
     }
     picking?.let { label ->
@@ -181,7 +199,12 @@ internal val IntRange.aiLabel get() = if(first == last) "第 $first 章" else "�
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(single?.name ?: if(selected.isEmpty()) "选择词条" else "已选 ${selected.size} 个词条",
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-            Text(if(single != null || selected.isEmpty()) "补充简介、别名和关系" else selected.take(5).joinToString("、") { it.name },
+            Text(when {
+                single?.inheritedFrom != null -> "从前卷复制到本卷后补全"
+                single != null -> "仅处理当前词条"
+                selected.isEmpty() -> "按名称、原文或别名选择"
+                else -> selected.take(5).joinToString("、") { it.name }
+            },
                 maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall)
         }
@@ -230,8 +253,10 @@ internal val IntRange.aiLabel get() = if(first == last) "第 $first 章" else "�
     AppTextField(state.pickedQuery, { state.pickedQuery = it }, side.fillMaxWidth(), singleLine = true,
         trailingIcon = searchClearIcon(state.pickedQuery, { state.pickedQuery = "" }),
         leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text("搜索名称、原文或别名") })
-    Row(side, verticalAlignment = Alignment.CenterVertically) {
-        Text("已选 ${state.targets.size} / 100", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+    val missingSummary = remember(options) { options.filter { it.description.isBlank() && it.id.isNotBlank() }.take(100) }
+    FlowRow(side.fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("已选 ${state.targets.size} / 100", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelLarge)
+        AppTextButton({ state.targets = missingSummary.toSet() }, enabled = missingSummary.isNotEmpty()) { Text("只选缺简介") }
         AppTextButton({ state.targets = (state.targets + options.take(100)).take(100).toSet() }) {
             Text(if(options.size > 100) "选中前 100 项" else "全选")
         }
