@@ -43,7 +43,7 @@ import cc.novelia.app.reader.*
     /** 章末控件只扩展纵向滚动范围，不进入正文行表、页码或阅读锚点。 */
     fun updateEndContentHeight(height: Int) {
         endContentHeight = height.coerceAtLeast(0)
-        // 工具栏收起后同步收回其章末避让空间，保留横向翻页的独立行起点。
+        // 章末按钮或排版设置改变后校正纵向位置，保留横向翻页的独立行起点。
         if(verticallyPositioned && endContentHeight > 0 && viewportTop > maxScrollTop) {
             viewportTop = maxScrollTop
             captureAnchor()

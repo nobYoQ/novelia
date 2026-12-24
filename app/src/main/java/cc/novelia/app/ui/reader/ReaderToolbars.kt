@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.novelia.app.data.model.ReaderSettings
@@ -209,6 +210,20 @@ internal data class ReaderChapterSearchState(
     }
 }
 
+/** 章末要能滑到菜单上方。用相同的控件尺寸计算留白，避免菜单收起时滚动范围变短。 */
+internal object ReaderMenuLayout {
+    val controlSize = 48.dp
+    val seekPadding = 8.dp
+    val singleRowWidth = controlSize * 6
+
+    fun actionsPerRow(width: Dp) = if (width < singleRowWidth) 3 else 6
+
+    fun endClearance(width: Dp, showProgressBar: Boolean): Dp {
+        val actions = controlSize * (6 / actionsPerRow(width))
+        return if (showProgressBar) actions + seekPadding + controlSize * 2 else actions
+    }
+}
+
 internal data class ReaderBottomToolbarState(
     val previousPageEnabled: Boolean,
     val nextPageEnabled: Boolean,
@@ -257,18 +272,18 @@ internal data class ReaderBottomToolbarState(
                         enabled = state.seekEnabled,
                         foreground = foreground, onSeek = onSeek, onUndoSeek = onUndoSeek,
                         originFraction = state.seekOrigin, trackBackground = toolbarBackground,
-                        modifier = Modifier.padding(top = 8.dp).onFocusChanged { onSeekFocusChanged(it.hasFocus) })
+                        modifier = Modifier.padding(top = ReaderMenuLayout.seekPadding).onFocusChanged { onSeekFocusChanged(it.hasFocus) })
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         // 优先保留六个操作的触控区域，窄屏仅收紧间距和省略目录文字。
                         val closeToc = state.wide && settings.showWideToc
                         val tocLabel = if(closeToc) "收起目录" else "目录"
                         val labelWidth = with(LocalDensity.current) { (if(closeToc) 60.sp else 30.sp).toDp() }
-                        val buttonWidth = 48.dp
+                        val buttonWidth = ReaderMenuLayout.controlSize
                         val button = Modifier.size(buttonWidth)
-                        val minimumWidth = buttonWidth * 6
+                        val minimumWidth = ReaderMenuLayout.singleRowWidth
                         val inset = ((maxWidth - minimumWidth) / 2).coerceIn(0.dp, 12.dp)
                         val showTocLabel = maxWidth - inset * 2 >= buttonWidth * 5 + 44.dp + labelWidth
-                        FlowRow(Modifier.fillMaxWidth().padding(horizontal = inset), maxItemsInEachRow = if(maxWidth < minimumWidth) 3 else 6,
+                        FlowRow(Modifier.fillMaxWidth().padding(horizontal = inset), maxItemsInEachRow = ReaderMenuLayout.actionsPerRow(maxWidth),
                             horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                             AppIconButton(onClick = onPreviousChapter, modifier = button, enabled = state.previousChapterEnabled) { Icon(Icons.Outlined.SkipPrevious, "上一章") }
                             if(showTocLabel) AppTextButton(onClick = onToc, contentPadding = PaddingValues(horizontal = 8.dp), colors = ButtonDefaults.textButtonColors(contentColor = foreground)) {

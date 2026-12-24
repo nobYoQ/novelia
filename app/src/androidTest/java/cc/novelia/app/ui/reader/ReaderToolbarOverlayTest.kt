@@ -79,6 +79,42 @@ class ReaderToolbarOverlayTest {
 
     @Test fun continuousScrollingKeepsTextCoordinatesAndPositionUnderOverlays() = verifyOverlay("scroll")
 
+    @Test fun scrollingChapterEndDoesNotMoveWhenTheMenuClosesAndReopens() = verifyChapterEndOverlay("scroll")
+
+    @Test fun rowChapterEndDoesNotMoveWhenTheMenuClosesAndReopens() = verifyChapterEndOverlay("row")
+
+    private fun verifyChapterEndOverlay(mode: String) = withReader(
+        ReaderSettings(paginationMode = mode, showPageButtons = false, showProgressBar = true),
+        listOf(LocalChapter("first", "第一章 终点", List(48) { "第 ${it + 1} 段，列车在小站停下。" }))
+    ) { app, ref ->
+        val tag = if(mode == "scroll") "reader-scroll" else "reader-page"
+        val body = compose.onNodeWithTag(tag)
+        if(mode == "scroll") scrollToChapterEnd() else {
+            compose.onNodeWithTag("reader-seek-bar").performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+            // 行带分页的横向末页和纵向滚动边界不同，继续向上拖到章末控件收底。
+            body.performTouchInput { swipeUp() }
+        }
+        // 滚动停止后会延迟保存，先等存储位置离开章首，再比较菜单开关前后的锚点。
+        compose.waitUntil(10_000) { (app.store.state.value.positions[ref.key]?.index ?: 0) > 0 }
+        compose.waitForIdle()
+        val end = compose.onNodeWithText("本章完").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val before = snapshot(tag)
+        val anchor = app.store.state.value.positions.getValue(ref.key)
+        repeat(2) { toggle ->
+            compose.mainClock.autoAdvance = false
+            try {
+                body.performSemanticsAction(SemanticsActions.OnClick)
+                compose.mainClock.advanceTimeBy(96)
+                assertEquals(before, snapshot(tag))
+                compose.mainClock.advanceTimeBy(400)
+            } finally { compose.mainClock.autoAdvance = true }
+            if(toggle == 0) assertToolbarHidden() else compose.onNodeWithContentDescription("阅读设置").assertIsDisplayed()
+            assertEquals(end, compose.onNodeWithText("本章完").fetchSemanticsNode().boundsInRoot)
+            assertEquals(before, snapshot(tag))
+            assertAnchorEquals(anchor, app.store.state.value.positions.getValue(ref.key))
+        }
+    }
+
     @Test fun continuousScrollingKeepsToolbarHiddenAcrossChapters() = verifyChapterNavigation(ReaderSettings(paginationMode = "scroll"))
 
     @Test fun automaticPagesKeepToolbarHiddenAcrossChapters() = verifyChapterNavigation(ReaderSettings(paginationMode = "auto"))

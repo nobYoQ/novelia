@@ -76,7 +76,7 @@ import kotlin.math.roundToInt
         tween(if(reducedMotion) 0 else AppMotion.Press), label = "reading seek thumb")
     val radius = if(reducedMotion) 6.dp else animatedRadius
     Column(modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = ReaderMenuLayout.controlSize), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(if(eInk && draft != null) "松手跳转" else "本章进度", style = MaterialTheme.typography.labelSmall, color = foreground)
             if(onUndoSeek != null && draft == null) {
                 AppTextButton(onClick = onUndoSeek, enabled = enabled,
@@ -94,7 +94,7 @@ import kotlin.math.roundToInt
             draft = null
         }, enabled = enabled, interactionSource = interaction,
             steps = pageCount?.let { (it - 2).coerceAtLeast(0) } ?: 0,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reader-seek-bar")
+            modifier = Modifier.fillMaxWidth().heightIn(min = ReaderMenuLayout.controlSize).testTag("reader-seek-bar")
                 .onPreviewKeyEvent { event ->
                     val direction = when(event.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> 0 }
                     if(enabled && pageCount != null && pageCount > 1 && direction != 0) {
@@ -105,7 +105,7 @@ import kotlin.math.roundToInt
                 }
                 .semantics { contentDescription = "本章阅读进度" },
             thumb = {
-                Canvas(Modifier.size(width = 24.dp, height = 48.dp)) {
+                Canvas(Modifier.size(width = 24.dp, height = ReaderMenuLayout.controlSize)) {
                     val color = foreground.copy(alpha = if(enabled) 1f else .38f)
                     val r = radius.toPx()
                     if(squareCorners) drawRect(color, center - Offset(r, r), Size(r * 2, r * 2))

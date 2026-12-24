@@ -688,11 +688,13 @@ import kotlinx.serialization.encodeToString
         val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val sideSearch = wideDirectory && bookSearch
         val searchWidth = 328.dp
-        val statusWidth = readingWidth - when {
+        val sidePanelWidth = when {
             sideSearch -> searchWidth + 1.dp
             inlineToc -> 293.dp
             else -> 0.dp
         }
+        val statusWidth = readingWidth - sidePanelWidth
+        val chapterEndClearance = ReaderMenuLayout.endClearance(availableWidth - sidePanelWidth, settings.showProgressBar)
         // 限制文字宽度而非手势视口，宽屏两侧留白也交给同一个列表处理拖动。
         val bodyHorizontalPadding = ((statusWidth - settings.width.dp) / 2).coerceAtLeast(0.dp) + settings.resolvedHorizontalMargin.dp
         val statusColumns = ReaderStatusItems.columns(statusWidth.value, density.fontScale)
@@ -1333,9 +1335,8 @@ import kotlinx.serialization.encodeToString
                         else if(endChapter.nextId == null) AppOutlinedButton(onClick = { leaveReader { c.returnToBookContents(ref, if (endSection === section) currentPart.id else endSection.id) } },
                             modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving) { Text("返回目录") }
                     }
-                    // 章末留白让同一提示句位于控件上方，不改变正文视口或分页。
-                    Spacer(Modifier.height(with(density) { (bottomOverlayHeight - readingInsets.getBottom(density)).coerceAtLeast(0).toDp() }
-                        .minus(persistentBottomHeight).coerceAtLeast(0.dp)))
+                    // 常驻栏由正文视口单独避让，菜单动画不能改变章末的滚动边界。
+                    Spacer(Modifier.height(chapterEndClearance))
                 }
             }
             val marking = BodyMarking(bodySelection.takeUnless { spanPanel }, selectionGeometry, foreground, { pick, hit ->
