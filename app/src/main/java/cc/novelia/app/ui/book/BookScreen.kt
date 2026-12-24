@@ -2,8 +2,6 @@
 package cc.novelia.app.ui.book
 
 import cc.novelia.app.data.model.translatedTitleLanguage
-import cc.novelia.app.ui.components.base.AppTextField
-import cc.novelia.app.ui.components.base.searchClearIcon
 import cc.novelia.app.ui.theme.appControlShape
 import cc.novelia.app.ui.theme.DefaultShapes
 import cc.novelia.app.ui.components.base.AppListItem
@@ -80,9 +78,9 @@ import cc.novelia.app.ui.components.base.displayDate
 import cc.novelia.app.ui.components.documents.readDocument
 import cc.novelia.app.ui.components.base.rememberDebouncedQuery
 import cc.novelia.app.ui.components.book.cachedChapterSnapshot
-import cc.novelia.app.ui.components.book.CachedChapterStatus
-import cc.novelia.app.ui.components.book.ChapterOrderButton
-import cc.novelia.app.ui.components.book.ChapterStatus
+import cc.novelia.app.ui.components.book.OfflineChapterIcon
+import cc.novelia.app.ui.components.book.chapterSupportingContent
+import cc.novelia.app.ui.components.book.TocControls
 import cc.novelia.app.ui.components.book.rememberChapterCacheActions
 import cc.novelia.app.ui.downloads.DownloadSheet
 import cc.novelia.app.ui.markdown.format
@@ -509,12 +507,13 @@ import kotlinx.coroutines.withContext
         onLocated()
     }
     Column(Modifier.fillMaxSize()) {
-        AppTextField(search, { search = it }, label = { Text("搜索章节") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-            singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) }, trailingIcon = searchClearIcon(search, { search = "" }))
-        FlowRow(Modifier.padding(horizontal = 12.dp)) {
-            ChapterOrderButton(reversed, { reversed = !reversed })
-            AppTextButton(onClick = { scope.launch { if(reducedMotion || abs(currentIndex - scroll.firstVisibleItemIndex) > 100) scroll.scrollToItem(currentIndex) else scroll.animateScrollToItem(currentIndex) } }, enabled = currentIndex >= 0) { Text("定位当前") }
-        }
+        TocControls(search, { search = it }, reversed, { reversed = !reversed },
+            canLocate = currentIndex >= 0, onLocate = {
+                scope.launch {
+                    if(reducedMotion || abs(currentIndex - scroll.firstVisibleItemIndex) > 100) scroll.scrollToItem(currentIndex)
+                    else scroll.animateScrollToItem(currentIndex)
+                }
+            }, queryTag = "book-toc-query")
         BookContentsList(scroll, current != null, Modifier.weight(1f), listModifier = Modifier.testTag("book-toc-list"), button = { placement, expanded ->
             val resume: () -> Unit = { if(onContinue != null) onContinue() else if(current != null) onRead(current) }
             if(current != null && continueCard == null) TocContinueButton(resume, placement)
@@ -532,15 +531,12 @@ import kotlinx.coroutines.withContext
                     val isCurrent = entry.index == selectedEntry
                     val scheme = MaterialTheme.colorScheme
                     val highlight = isCurrent && LocalThemePreset.current != null
+                    val offline = cached?.contains(item.chapterId) == true
                     AppListItem(
                         headlineContent = { Text(item.title, language = translatedTitleLanguage(item.titleZh).takeIf { ref.isOnline }, color = if (isCurrent && !highlight) scheme.primary else Color.Unspecified) },
-                        supportingContent = when {
-                            item.epubHasIllustration -> ({ ChapterStatus(illustrated = true) })
-                            cached?.contains(item.chapterId) == true -> ({ CachedChapterStatus(c.store, ref, item.chapterId) })
-                            else -> null
-                        },
+                        supportingContent = chapterSupportingContent(c.store, ref, item, offline),
                         leadingContent = { Icon(if (isCurrent) Icons.Outlined.Bookmark else Icons.Outlined.Article, null) },
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null) },
+                        trailingContent = { if(offline) OfflineChapterIcon() else Icon(Icons.Outlined.ChevronRight, null) },
                         containerColor = wallpaperCardColor(if (highlight) scheme.primaryContainer else ListItemDefaults.containerColor),
                         contentColor = if (highlight) scheme.onPrimaryContainer else Color.Unspecified,
                         modifier = itemMotion.fillMaxWidth().padding(start = indent).motionClickable {

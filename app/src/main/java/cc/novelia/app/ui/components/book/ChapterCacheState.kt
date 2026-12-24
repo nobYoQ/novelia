@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.OfflinePin
 import androidx.compose.material3.Icon
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.*
@@ -87,22 +88,34 @@ internal data class OfflineTaskState(
     return cached
 }
 
-@Composable internal fun CachedChapterStatus(store: LocalStore, ref: BookRef, id: String, reading: Boolean = false) {
+@Composable private fun rememberCachedIllustration(store: LocalStore, ref: BookRef, id: String): Boolean {
     val revision by store.chapterCacheRevision.collectAsStateWithLifecycle()
     var illustrated by remember(store, ref, id) { mutableStateOf(false) }
     LaunchedEffect(store, ref, id, revision) {
         illustrated = withContext(Dispatchers.IO) { store.cachedChapterHasIllustration(ref, id) }
     }
-    ChapterStatus(if (reading) "正在阅读 · 可离线阅读" else "可离线阅读", illustrated)
+    return illustrated
 }
 
+@Composable internal fun OfflineChapterIcon() {
+    Icon(Icons.Outlined.OfflinePin, "可离线阅读", Modifier.size(20.dp))
+}
+
+/** 离线标记独立放在行尾，普通缓存章无需为副标题保留第二行。 */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun ChapterStatus(label: String? = null, illustrated: Boolean) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (label != null) Text(label)
-        if (illustrated) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(16.dp))
-            Text("含插图")
+@Composable internal fun chapterSupportingContent(
+    store: LocalStore, ref: BookRef, item: TocItem, offline: Boolean, reading: Boolean = false,
+): (@Composable () -> Unit)? {
+    val id = item.chapterId
+    val illustrated = item.epubHasIllustration || (offline && id != null && rememberCachedIllustration(store, ref, id))
+    if(!illustrated && !reading) return null
+    return {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if(reading) Text("正在阅读")
+            if(illustrated) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text("含插图")
+            }
         }
     }
 }

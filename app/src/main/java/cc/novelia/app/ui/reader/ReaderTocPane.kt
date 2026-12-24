@@ -2,18 +2,15 @@ package cc.novelia.app.ui.reader
 
 import cc.novelia.app.data.model.translatedTitleLanguage
 import cc.novelia.app.ui.components.base.AppLoadingIndicator
-import cc.novelia.app.ui.components.base.AppTextField
-import cc.novelia.app.ui.components.base.searchClearIcon
 import cc.novelia.app.ui.components.base.AppListItem
 import cc.novelia.app.ui.components.base.AppTextButton
-import cc.novelia.app.ui.components.book.ChapterOrderButton
+import cc.novelia.app.ui.components.book.TocControls
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.Bookmark
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
@@ -36,8 +33,8 @@ import cc.novelia.app.ui.components.base.friendlyMessage
 import cc.novelia.app.ui.components.base.SectionTitle
 import cc.novelia.app.ui.components.base.rememberDebouncedQuery
 import cc.novelia.app.ui.components.book.rememberCachedChapterIds
-import cc.novelia.app.ui.components.book.CachedChapterStatus
-import cc.novelia.app.ui.components.book.ChapterStatus
+import cc.novelia.app.ui.components.book.OfflineChapterIcon
+import cc.novelia.app.ui.components.book.chapterSupportingContent
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.motionClickable
@@ -119,13 +116,9 @@ import kotlinx.coroutines.launch
         }
         Column {
             Text("目录", Modifier.padding(start = 20.dp, top = 16.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            AppTextField(query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("reader-toc-query"),
-                trailingIcon = searchClearIcon(query, { onQuery("") }),
-                label = { Text("搜索章节") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true)
-            Row(Modifier.padding(horizontal = 8.dp)) {
-                ChapterOrderButton(reversed, { onReversed(!reversed) }, Modifier.heightIn(min = 48.dp))
-                AppTextButton(onClick = { scope.launch(Dispatchers.Main.immediate) { locate() } }, enabled = currentIndex >= 0, modifier = Modifier.heightIn(min = 48.dp)) { Text("定位当前") }
-            }
+            TocControls(query, onQuery, reversed, { onReversed(!reversed) },
+                canLocate = currentIndex >= 0, onLocate = { scope.launch(Dispatchers.Main.immediate) { locate() } },
+                queryTag = "reader-toc-query")
             state.error?.let {
                 AppTextButton(onClick = onRetry, enabled = !state.loading, modifier = Modifier.padding(horizontal = 8.dp)) { Text("目录更新失败，点击重试") }
             }
@@ -138,17 +131,14 @@ import kotlinx.coroutines.launch
                     val item = entry.value
                     val id = item.chapterId
                     val active = entry.index == selectedEntry
+                    val offline = ref.isWebNovel && id != null && id in cachedIds
                     val indent = (item.depth.coerceIn(0, 5) * 14).dp
                     if(id == null) Box(Modifier.padding(start = indent).semantics { heading() }) { SectionTitle(item.title) }
                     else AppListItem(
                         headlineContent = { Text(item.title, language = translatedTitleLanguage(item.titleZh).takeIf { ref.isOnline }, color = if(active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
                         leadingContent = { Icon(if(active) Icons.Outlined.Bookmark else Icons.Outlined.Article, null) },
-                        supportingContent = when {
-                            item.epubHasIllustration -> ({ ChapterStatus(if (active) "正在阅读" else null, illustrated = true) })
-                            ref.isWebNovel && id in cachedIds -> ({ CachedChapterStatus(c.store, ref, id, reading = active) })
-                            active -> ({ Text("正在阅读") })
-                            else -> null
-                        },
+                        trailingContent = if(offline) ({ OfflineChapterIcon() }) else null,
+                        supportingContent = chapterSupportingContent(c.store, ref, item, offline, reading = active),
                         modifier = Modifier.fillMaxWidth().padding(start = indent).testTag("reader-toc-chapter-$id").semantics { selected = active }.motionClickable { onRead(item) }
                     )
                 }

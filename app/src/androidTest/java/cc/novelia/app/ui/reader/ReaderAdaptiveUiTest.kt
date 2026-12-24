@@ -1492,7 +1492,7 @@ class ReaderAdaptiveUiTest {
         compose.waitUntil(10_000) { app.store.state.value.positions[ref.key]?.chapterId == "second" }
         compose.onNodeWithTag("reader-toc-chapter-second").assertIsSelected()
         compose.onNodeWithTag("reader-toc-query").assertTextContains("第二")
-        compose.onNodeWithText("定位当前").performClick()
+        compose.onNodeWithContentDescription("定位当前").performClick()
         compose.onNodeWithTag("reader-toc-chapter-second").assertIsDisplayed()
     }
 

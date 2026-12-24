@@ -113,12 +113,17 @@ class TocContinueReadingTest {
             } }
             val marked = hasText("第一章") and hasText("含插图")
             compose.waitUntil(5_000) { compose.onAllNodes(marked).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNode(hasText("第二章") and hasText("可离线阅读")).assertIsDisplayed()
+            val cached = hasContentDescription("可离线阅读")
+            compose.onNode(hasText("第二章") and cached).assertIsDisplayed()
+            compose.onNode(marked and cached).assertIsDisplayed()
+            compose.onNodeWithText("可离线阅读", substring = true).assertDoesNotExist()
             compose.onAllNodesWithText("含插图").assertCountEquals(1)
             compose.onNode(marked).performClick()
             val activeMark = hasTestTag("reader-toc-chapter-1") and marked
             compose.waitUntil(5_000) { compose.onAllNodes(activeMark).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNode(activeMark).assertIsSelected()
+            compose.onNode(activeMark and cached).assertIsSelected().assertTextContains("正在阅读")
+            compose.onNode(hasTestTag("reader-toc-chapter-2") and cached).assertIsDisplayed()
+            compose.onNodeWithText("可离线阅读", substring = true).assertDoesNotExist()
             compose.onAllNodesWithText("含插图").assertCountEquals(1)
         } finally {
             app.store.clearChapterCache(ref)
