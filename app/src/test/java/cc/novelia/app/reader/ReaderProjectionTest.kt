@@ -29,19 +29,23 @@ class ReaderProjectionTest {
             ReaderSettings(mode = "jp")
         )
         assertEquals(listOf(1, 3, 5), paragraphs.map { it.index })
-        assertEquals(0, findNextReadingParagraph(paragraphs, "目标", -1))
-        assertEquals(1, findNextReadingParagraph(paragraphs, "目标", 0))
-        assertEquals(2, findNextReadingParagraph(paragraphs, "目标", 1))
-        assertEquals(0, findNextReadingParagraph(paragraphs, "目标", 2))
-        assertEquals(0, findNextReadingParagraph(paragraphs, "目标", 99))
+        val matches = findReadingTextMatches(paragraphs, "目标")
+        assertEquals(listOf(0, 1, 2), matches.map { it.paragraph })
+        fun next(current: ReadingTextMatch?, paragraph: Int) =
+            nextReadingMatchIndex(matches, current, 1, paragraph, 0) { it.start }
+        assertEquals(0, next(null, 0))
+        assertEquals(1, next(matches[0], 0))
+        assertEquals(2, next(matches[1], 1))
+        assertEquals(0, next(matches[2], 2))
+        assertEquals(0, next(null, 99))
     }
 
     @Test fun searchRejectsBlankInputAndSupportsTrimmedCaseInsensitiveQueries() {
         val paragraphs = projectParagraphs(Chapter(paragraphs = listOf("Alpha", "beta")), ReaderSettings(mode = "jp"))
-        assertEquals(-1, findNextReadingParagraph(paragraphs, "  ", -1))
-        assertEquals(-1, findNextReadingParagraph(emptyList(), "Alpha", -1))
-        assertEquals(-1, findNextReadingParagraph(paragraphs, "missing", 0))
-        assertEquals(0, findNextReadingParagraph(paragraphs, " ALPHA ", 0))
+        assertTrue(findReadingTextMatches(paragraphs, "  ").isEmpty())
+        assertTrue(findReadingTextMatches(emptyList(), "Alpha").isEmpty())
+        assertTrue(findReadingTextMatches(paragraphs, "missing").isEmpty())
+        assertEquals(ReadingTextMatch(0, 0, 0, 5), findReadingTextMatches(paragraphs, " ALPHA ").single())
     }
 
     @Test fun traditionalPreparationConvertsOnlyTranslationsAndPreservesOriginalText() {
@@ -63,7 +67,7 @@ class ReaderProjectionTest {
             assertEquals(imageId, paragraphs.first().localImageId)
             assertEquals(marker, paragraphs.first().parts.single().text)
             assertFalse(paragraphs.first().fallback)
-            assertEquals(-1, findNextReadingParagraph(paragraphs, "novelia-image", -1))
+            assertTrue(findReadingTextMatches(paragraphs, "novelia-image").isEmpty())
         }
     }
 

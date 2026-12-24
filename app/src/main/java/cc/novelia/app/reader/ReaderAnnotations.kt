@@ -38,11 +38,6 @@ internal fun prepareParagraphVersions(chapter: Chapter, settings: ReaderSettings
     prepareReadingParagraphs(chapter, settings.copy(mode = "jp-zh", parallel = true,
         engines = listOf("sakura", "gpt", "youdao")), checkCancelled)
 
-internal fun List<ReadingParagraph>.versionsAt(chapter: Chapter, sourceIndex: Int): ReadingParagraph? {
-    val anchor = readingSourceAnchor(chapter, sourceIndex)
-    return firstOrNull { it.index == anchor }
-}
-
 internal fun annotationLabel(part: TextPart, occurrence: Int): String = when(part.source) {
     "sakura" -> "Sakura 译文"
     "gpt" -> "GPT 译文"

@@ -14,8 +14,6 @@ internal const val READING_PART_SEPARATOR = "\n"
 internal fun ReadingTextMatch.textOffset(paragraph: ReadingParagraph, settings: ReaderSettings): Int =
     paragraphPartStarts(paragraph, settings).getOrElse(part) { 0 } + settings.resolvedIndentSize + start
 
-internal fun readerPartFontSize(settings: ReaderSettings, secondary: Boolean): Float = settings.fontSize - if(secondary) 1f else 0f
-
 /** 从当前搜索命中继续，或从长段落中实际可见的字符位置开始。 */
 internal fun nextReadingMatchIndex(matches: List<ReadingTextMatch>, current: ReadingTextMatch?, direction: Int,
     paragraph: Int, offset: Int, textOffset: (ReadingTextMatch) -> Int): Int {

@@ -32,14 +32,9 @@ enum class ReaderTapAction {
     /** 不执行阅读器点击动作；仍保留滑动、长按和控件操作。 */
     None;
 
-    val isPageTurn: Boolean get() = this == PreviousPage || this == NextPage
-
     companion object {
         /** 设置界面里给用户选的顺序。 */
         val editable: List<ReaderTapAction> = listOf(PreviousPage, NextPage, Navigate, Menu, None)
-
-        fun fromName(name: String): ReaderTapAction =
-            entries.firstOrNull { it.name == name } ?: None
     }
 }
 
@@ -132,19 +127,6 @@ data class ReaderTapZoneMap(
 
     fun withRegionAction(cells: List<Int>, double: Boolean, action: ReaderTapAction): ReaderTapZoneMap =
         cells.fold(this) { map, cell -> map.withAction(cell % columns, cell / columns, double, action) }
-
-    /**
-     * 把屏幕坐标换算成动作。
-     *
-     * 按当前行列边界查找归一化坐标，越界坐标夹到首尾格子。
-     * 等分布局与原始 FBReader 算法一致；调整边界后按保存的比例命中。
-     *
-     * @return 该位置没有配置动作时返回 [ReaderTapAction.None]
-     */
-    fun getActionByCoordinates(x: Int, y: Int, width: Int, height: Int, kind: ReaderTapKind): ReaderTapAction {
-        val cell = cellAt(x.toFloat(), y.toFloat(), width, height) ?: return ReaderTapAction.None
-        return getActionByZone(cell % columns, cell / columns, kind)
-    }
 
     /** 按格子索引查动作，越界或未配置时返回 [ReaderTapAction.None]。 */
     fun getActionByZone(column: Int, row: Int, kind: ReaderTapKind): ReaderTapAction {
@@ -316,9 +298,6 @@ data class ReaderTapZoneMap(
                 Default
             }
         }
-
-        /** 只有一套默认方案；未知名称回退到 [Default]。 */
-        fun byName(name: String): ReaderTapZoneMap = Default
     }
 }
 

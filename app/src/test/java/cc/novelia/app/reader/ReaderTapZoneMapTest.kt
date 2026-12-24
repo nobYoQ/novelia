@@ -1,6 +1,9 @@
 package cc.novelia.app.reader
 
+import cc.novelia.app.data.model.ReaderSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,7 +25,8 @@ class ReaderTapZoneMapTest {
 
     private fun actionAt(map: ReaderTapZoneMap, column: Int, row: Int, kind: ReaderTapKind = ReaderTapKind.SingleTap): ReaderTapAction {
         val (x, y) = centerOf(map, column, row)
-        return map.getActionByCoordinates(x, y, width, height, kind)
+        val cell = requireNotNull(map.cellAt(x.toFloat(), y.toFloat(), width, height))
+        return map.getActionByZone(cell % map.columns, cell / map.columns, kind)
     }
 
     @Test fun defaultTurnsHorizontallyOnSideColumns() {
@@ -93,21 +97,21 @@ class ReaderTapZoneMapTest {
 
     @Test fun coordinatesAreClampedToTheLastCell() {
         val map = ReaderTapZoneMap.Default
-        assertEquals(ReaderTapAction.NextPage, map.getActionByCoordinates(width - 1, height - 1, width, height, ReaderTapKind.SingleTap))
-        assertEquals(ReaderTapAction.PreviousPage, map.getActionByCoordinates(0, 0, width, height, ReaderTapKind.SingleTap))
+        assertEquals(map.cellCount - 1, map.cellAt(width - 1f, height - 1f, width, height))
+        assertEquals(0, map.cellAt(0f, 0f, width, height))
     }
 
     @Test fun negativeOrOutOfRangeCoordinatesAreClampedNotDropped() {
         val map = ReaderTapZoneMap.Default
-        assertEquals(ReaderTapAction.PreviousPage, map.getActionByCoordinates(-50, -50, width, height, ReaderTapKind.SingleTap))
-        assertEquals(ReaderTapAction.NextPage, map.getActionByCoordinates(width + 500, height + 500, width, height, ReaderTapKind.SingleTap))
+        assertEquals(0, map.cellAt(-50f, -50f, width, height))
+        assertEquals(map.cellCount - 1, map.cellAt(width + 500f, height + 500f, width, height))
     }
 
     @Test fun zeroSizedViewportYieldsNoAction() {
         val map = ReaderTapZoneMap.Default
-        assertEquals(ReaderTapAction.None, map.getActionByCoordinates(0, 0, 0, 0, ReaderTapKind.SingleTap))
-        assertEquals(ReaderTapAction.None, map.getActionByCoordinates(0, 0, 0, height, ReaderTapKind.SingleTap))
-        assertEquals(ReaderTapAction.None, map.getActionByCoordinates(0, 0, width, 0, ReaderTapKind.SingleTap))
+        assertNull(map.cellAt(0f, 0f, 0, 0))
+        assertNull(map.cellAt(0f, 0f, 0, height))
+        assertNull(map.cellAt(0f, 0f, width, 0))
     }
 
     @Test fun encodeDecodeRoundTripsDefaultMap() {
@@ -129,15 +133,17 @@ class ReaderTapZoneMapTest {
         assertEquals(ReaderTapZoneMap.Default, ReaderTapZoneMap.decode("x|3|3|0:不存在的动作|"))
     }
 
-    @Test fun byNameAlwaysReturnsDefault() {
-        assertEquals(ReaderTapZoneMap.Default, ReaderTapZoneMap.byName("任何名称"))
-        assertEquals(ReaderTapZoneMap.Default, ReaderTapZoneMap.byName(""))
+    @Test fun unknownOrEmptyMapFallsBackToTheCurrentReadingDirection() {
+        val settings = ReaderSettings(paginationMode = "auto", horizontalRightToLeft = true)
+        assertEquals(ReaderTapZoneMap.RightToLeft, settings.copy(tapZoneMap = "任何名称").resolvedTapZoneMap)
+        assertEquals(ReaderTapZoneMap.RightToLeft, settings.copy(tapZoneMap = "").resolvedTapZoneMap)
+        assertEquals(ReaderTapZoneMap.Default, settings.copy(horizontalRightToLeft = false).resolvedTapZoneMap)
     }
 
     @Test fun resizedBoundariesDriveHitTestingAndPersist() {
         val map = ReaderTapZoneMap.Default.withColumnBoundary(1, .2f).withRowBoundary(2, .8f)
         assertEquals(4, map.cellAt(250f, 1300f, width, height))
-        assertEquals(ReaderTapAction.Menu, map.getActionByCoordinates(250, 1300, width, height, ReaderTapKind.SingleTap))
+        assertEquals(ReaderTapAction.Menu, map.getActionByZone(1, 1, ReaderTapKind.SingleTap))
         assertEquals(map, ReaderTapZoneMap.decode(ReaderTapZoneMap.encode(map)))
     }
 
@@ -176,11 +182,14 @@ class ReaderTapZoneMapTest {
         }
     }
 
-    @Test fun pageTurningOptionsResolveAndClampSpeed() {
-        val options = ReaderPageTurningOptions(animationSpeed = 99)
-        assertEquals(ReaderTapZoneMap.Default, options.resolvedTapZoneMap)
-        assertEquals(1f, options.animationFraction, 0f)
-        assertEquals(0f, ReaderPageTurningOptions(animationSpeed = 1).animationFraction, 0f)
+    @Test fun savingTheDirectionalDefaultClearsACustomMap() {
+        val settings = ReaderSettings(paginationMode = "row", rowRightToLeft = true)
+        val custom = ReaderTapZoneMap.RightToLeft.withAction(0, 0, double = true, ReaderTapAction.Menu)
+        val edited = settings.withTapZoneMap(custom)
+        assertEquals(custom, edited.resolvedTapZoneMap)
+        val restored = edited.withTapZoneMap(ReaderTapZoneMap.RightToLeft)
+        assertEquals("", restored.tapZoneMap)
+        assertEquals(ReaderTapZoneMap.RightToLeft, restored.resolvedTapZoneMap)
     }
 
     @Test fun oldDefaultsBecomeImmediateButCustomDoubleActionsAndGeometryArePreserved() {
@@ -198,12 +207,12 @@ class ReaderTapZoneMapTest {
         }
     }
 
-    @Test fun fingerScrollingCapabilitiesMatchTheirNames() {
-        assertTrue(ReaderFingerScrolling.TapAndFlick.supportsTap)
-        assertTrue(ReaderFingerScrolling.TapAndFlick.supportsFlick)
-        assertTrue(ReaderFingerScrolling.Tap.supportsTap)
-        assertTrue(ReaderFingerScrolling.Tap.supportsFlick.not())
-        assertTrue(ReaderFingerScrolling.Flick.supportsFlick)
-        assertTrue(ReaderFingerScrolling.Flick.supportsTap.not())
+    @Test fun enteringPaginationAddsASwipeGestureOnlyIfThereIsNoOtherPageControl() {
+        val scroll = ReaderSettings(horizontalPageTurn = false, showPageButtons = false, tapPageTurn = false)
+        for (mode in listOf("auto", "row")) {
+            assertTrue(scroll.withPaginationMode(mode).horizontalPageTurn)
+            assertFalse(scroll.copy(tapPageTurn = true).withPaginationMode(mode).horizontalPageTurn)
+            assertFalse(scroll.copy(showPageButtons = true).withPaginationMode(mode).horizontalPageTurn)
+        }
     }
 }

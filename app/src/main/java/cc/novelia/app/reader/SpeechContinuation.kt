@@ -41,17 +41,6 @@ internal suspend fun resolveSpeechChapter(ref: BookRef, id: String, allowNetwork
     return network(id)
 }
 
-internal fun speechParagraphs(chapter: Chapter, settings: ReaderSettings, startSourceIndex: Int = 0, checkCancelled: () -> Unit = {}): List<String> {
-    val japanese = settings.speechLanguage == "jp" || (settings.speechLanguage == "auto" && settings.mode.startsWith("jp"))
-    val text = if(japanese) chapter.paragraphs.drop(startSourceIndex.coerceAtLeast(0)) else {
-        // 显式选择中文时，无论屏幕语言顺序如何，都采用中文投影及既有译文优先级。
-        prepareReadingParagraphs(chapter, settings.copy(mode = "zh"), checkCancelled)
-            .filter { it.index >= startSourceIndex && it.imageUrl == null && it.localImageId == null }
-            .mapNotNull { it.parts.firstOrNull { part -> !part.secondary }?.text }
-    }
-    return prepareSpeechQueue(text, checkCancelled)
-}
-
 /** 失败时保留同一续章位置以便重试，跳过纯插图章节，并拒绝目录环路。 */
 internal class SpeechChapterSequence(
     chapterId: String?, nextId: String?, private val settings: ReaderSettings,

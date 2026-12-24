@@ -18,9 +18,6 @@ val ReaderSettings.validFont: Boolean
 val ReaderSettings.resolvedFontFamily: String
     get() = fontFamily.takeIf { it in READER_FONT_FAMILIES && (it != "custom" || customFont?.valid == true) } ?: "system"
 
-val ReaderSettings.fontLabel: String
-    get() = if(resolvedFontFamily == "custom") customFont!!.name else READER_FONT_LABELS[READER_FONT_FAMILIES.indexOf(resolvedFontFamily)]
-
 enum class FontLanguage(val label: String, val tag: String, val sample: String) {
     Chinese("中文", "zh", "中文预览"),
     Japanese("日文", "ja", "日本語プレビュー"),

@@ -7,7 +7,7 @@ import cc.novelia.app.data.model.activeBrightness
 
 internal data class ReaderSettingDifference(val label: String, val book: String, val default: String)
 
-/** 比较实际生效的设置，兼容旧主题/分页字段，避免把内部迁移字段显示为用户差异。 */
+/** 供偏好与迁移测试比较生效值，忽略只用于兼容旧版本的存储差异。 */
 internal fun readerSettingsDifferences(book: ReaderSettings, defaults: ReaderSettings): List<ReaderSettingDifference> {
     fun ReaderSettings.values(): Map<String, String> = linkedMapOf(
         "显示语言" to when(mode) { "jp" -> "日文"; "zh-jp" -> "中日"; "jp-zh" -> "日中"; else -> "中文" },

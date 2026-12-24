@@ -102,16 +102,3 @@ fun prepareReadingParagraphs(chapter: Chapter, settings: ReaderSettings, checkCa
         }
     }
 }
-
-/** [after] 是投影列表的段落下标，而非原始段落编号；到末尾后最多回绕一次。 */
-fun findNextReadingParagraph(paragraphs: List<ReadingParagraph>, query: String, after: Int): Int {
-    val term = query.trim()
-    if(term.isEmpty() || paragraphs.isEmpty()) return -1
-    val start = (after + 1).coerceIn(0, paragraphs.size)
-    fun matches(index: Int) = paragraphs[index].let { paragraph ->
-        paragraph.imageUrl == null && paragraph.localImageId == null && paragraph.parts.any { it.text.contains(term, ignoreCase = true) }
-    }
-    for(index in start until paragraphs.size) if(matches(index)) return index
-    for(index in 0 until start) if(matches(index)) return index
-    return -1
-}

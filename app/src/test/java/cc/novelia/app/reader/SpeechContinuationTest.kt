@@ -108,7 +108,11 @@ class SpeechContinuationTest {
 
     @Test fun initialAndFollowingChaptersUseTheSameLanguageProjectionAndSourceAnchor() {
         val chapter = Chapter(paragraphs = listOf("一", "二", "三"), gptParagraphs = listOf("中文一", "中文二", "中文三"))
-        assertEquals(listOf("中文二", "中文三"), speechParagraphs(chapter, ReaderSettings(mode = "jp", speechLanguage = "zh"), 1))
-        assertEquals(listOf("二", "三"), speechParagraphs(chapter, ReaderSettings(mode = "zh", speechLanguage = "jp"), 1))
+        val chinese = speechSegments(chapter, ReaderSettings(mode = "jp", speechLanguage = "zh"), 1)
+        val japanese = speechSegments(chapter, ReaderSettings(mode = "zh", speechLanguage = "jp"), 1)
+        assertEquals(listOf("中文二", "中文三"), chinese.map { it.text })
+        assertEquals(listOf("二", "三"), japanese.map { it.text })
+        assertEquals(listOf(1, 2), chinese.map { it.paragraph })
+        assertEquals(listOf(1, 2), japanese.map { it.paragraph })
     }
 }
