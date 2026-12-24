@@ -1,7 +1,7 @@
 package cc.novelia.app.ui.shelf
 
 import cc.novelia.app.data.sync.pendingFavoriteAction
-import cc.novelia.app.data.library.withoutBook
+import cc.novelia.app.data.library.withoutBooks
 import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.LibraryState
@@ -58,7 +58,7 @@ class LibraryPresentationTest {
         val one = SavedBook(BookCard(BookRef("local", "one"), "一"), parentWenkuKey = parent.book.ref.key)
         val two = SavedBook(BookCard(BookRef("local", "two"), "二"), parentWenkuKey = parent.book.ref.key)
         val before = listOf(parent, one, two)
-        val after = LibraryState(books = before).withoutBook(parent.book.ref)
+        val after = LibraryState(books = before).withoutBooks(setOf(parent.book.ref))
         val concurrent = after.copy(books = after.books.map { if(it.book.ref == two.book.ref) it.copy(folder = "后来移动") else it })
         val restored = restoreRemovedShelfBook(concurrent, before, parent.book.ref)
         assertEquals(parent.copy(volumeOrder = listOf(one.book.ref.key)), restored.books.first { it.book.ref == parent.book.ref })
@@ -78,7 +78,7 @@ class LibraryPresentationTest {
         val parent = SavedBook(BookCard(BookRef("wenku", "series"), "系列"), volumeOrder = listOf("local/volume"))
         val volume = SavedBook(BookCard(BookRef("local", "volume"), "分卷"), parentWenkuKey = parent.book.ref.key)
         val before = listOf(parent, volume)
-        val current = LibraryState(books = before).withoutBook(volume.book.ref).withoutBook(parent.book.ref)
+        val current = LibraryState(books = before).withoutBooks(setOf(volume.book.ref)).withoutBooks(setOf(parent.book.ref))
         val restored = restoreRemovedShelfBook(current, before, volume.book.ref)
         assertEquals(volume.book.ref, restored.books.single().book.ref)
         assertNull(restored.books.single().parentWenkuKey)
@@ -88,7 +88,7 @@ class LibraryPresentationTest {
         val parent = SavedBook(BookCard(BookRef("wenku", "series"), "系列"), volumeOrder = listOf("local/volume"))
         val volume = SavedBook(BookCard(BookRef("local", "volume"), "分卷"), parentWenkuKey = parent.book.ref.key)
         val before = listOf(parent, volume)
-        val current = LibraryState(books = before).withoutBook(parent.book.ref).let { state ->
+        val current = LibraryState(books = before).withoutBooks(setOf(parent.book.ref)).let { state ->
             state.copy(books = state.books.map { it.copy(hasUpdates = true, pinned = true) })
         }
         val restored = restoreRemovedShelfBook(current, before, parent.book.ref)

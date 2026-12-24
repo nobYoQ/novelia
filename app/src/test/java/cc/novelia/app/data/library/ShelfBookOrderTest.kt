@@ -37,7 +37,7 @@ class ShelfBookOrderTest {
         val moved = state.withShelfBookMoved(volume.book.ref.key, one.book.ref.key, after = false)
         assertEquals(listOf(volume, one, hidden, newBook), moved.visibleBooks(localOnly = true))
         assertEquals(state.visibleBooks(), moved.visibleBooks())
-        val removed = moved.withoutBook(one.book.ref)
+        val removed = moved.withoutBooks(setOf(one.book.ref))
         assertTrue(one.book.ref.key !in removed.shelfBookOrder)
         assertEquals(removed, removed.withShelfBookMoved(volume.book.ref.key, one.book.ref.key, after = false))
     }

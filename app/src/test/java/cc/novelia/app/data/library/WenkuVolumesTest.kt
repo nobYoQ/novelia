@@ -61,7 +61,7 @@ class WenkuVolumesTest {
 
     @Test fun deletingParentReleasesVolumesAndDoesNotEraseProgress() {
         val mounted = library().withVolumeParent("local/1", parent.book.ref.key).copy(positions = mapOf("local/1" to Position("chapter")))
-        val removed = mounted.withoutBook(parent.book.ref)
+        val removed = mounted.withoutBooks(setOf(parent.book.ref))
         assertEquals(4, removed.books.size)
         assertNull(removed.books.first { it.book.ref.key == "local/1" }.parentWenkuKey)
         assertEquals("长篇", removed.books.first { it.book.ref.key == "local/1" }.folder)
@@ -115,7 +115,7 @@ class WenkuVolumesTest {
         for(removed in listOf(
             added.withVolumeParent("local/2", other.book.ref.key),
             added.withVolumeParent("local/2", null),
-            added.withoutBook(BookRef("local", "2")),
+            added.withoutBooks(setOf(BookRef("local", "2"))),
             added.moveShelfBooks(setOf("local/2"), "独立阅读"),
             added.withMountedVolumes(parent.book.ref.key, setOf("local/1", "local/10"))
         )) {

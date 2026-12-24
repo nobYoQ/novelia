@@ -41,8 +41,6 @@ fun LibraryState.withVolumeParent(volumeKey: String, parentKey: String?): Librar
     return withMountedVolumes(parentKey, siblings + volumeKey)
 }
 
-fun LibraryState.withoutBook(ref: BookRef): LibraryState = withoutBooks(setOf(ref))
-
 /** 一次移出所选书目，未选中的分卷解除挂载，阅读资料仍保留。 */
 fun LibraryState.withoutBooks(refs: Set<BookRef>): LibraryState {
     val removed = books.filter { it.book.ref in refs }.associateBy { it.book.ref.key }

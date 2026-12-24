@@ -183,7 +183,7 @@ class AutomaticReadingStatusTest {
         assertEquals("读完", allFinished.seriesStatus())
         val expanded = allFinished.withMountedVolumes(series.key, mounted + third.key)
         assertEquals("在读", expanded.seriesStatus())
-        assertEquals("读完", expanded.withoutBook(third).seriesStatus())
+        assertEquals("读完", expanded.withoutBooks(setOf(third)).seriesStatus())
         assertEquals("想读", allFinished.withMountedVolumes(series.key, emptySet()).seriesStatus())
 
         val manual = allFinished.withReadingStatus(setOf(series.key), "想读")

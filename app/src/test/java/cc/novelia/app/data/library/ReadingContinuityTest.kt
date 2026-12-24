@@ -40,7 +40,7 @@ class ReadingContinuityTest {
         assertEquals(BookRef("local", "b"), state.nextMountedVolume(BookRef("local", "a"))?.book?.ref)
         assertNull(state.nextMountedVolume(BookRef("local", "b")))
         assertNull(state.nextMountedVolume(BookRef("local", "unmounted")))
-        assertNull(state.withoutBook(parent.book.ref).nextMountedVolume(BookRef("local", "a")))
+        assertNull(state.withoutBooks(setOf(parent.book.ref)).nextMountedVolume(BookRef("local", "a")))
     }
 
     @Test fun searchOnlyReadsProvidedChaptersAndReturnsProjectedParagraphOffsets() = runBlocking {

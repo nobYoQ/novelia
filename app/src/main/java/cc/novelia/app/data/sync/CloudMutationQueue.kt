@@ -60,17 +60,6 @@ class CloudMutationQueue {
         offline
     }
 
-    suspend fun replay(account: String, readPending: () -> List<PendingAction>,
-        updatePending: ((List<PendingAction>) -> List<PendingAction>) -> Unit,
-        execute: suspend (PendingAction) -> Unit) {
-        for (action in readPending().filter { it.account == account }) ordered(action) {
-            // 较新的在线写入或另一轮重放可能已经替代本次捕获的队列项。
-            if (readPending().none { it.id == action.id }) return@ordered
-            executeTracked(action, execute)
-            updatePending { pending -> pending.filterNot { it.id == action.id } }
-        }
-    }
-
     /**
      * 每轮最多处理 100 项，跳过需要手动处理的操作。单个资源被拒绝不妨碍其他资源，
      * 但断网、限流或认证失效会结束本轮，避免持续请求。成功项按操作 ID 删除，

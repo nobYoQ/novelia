@@ -90,12 +90,10 @@ class KeywordStore(context: Context, private val entryLimit: () -> Int? = { null
     fun reorderCategories(order: List<String>) = change { it.reorderCategories(order) }
     fun editEntry(original: String, translation: String, category: String) = change { it.editEntry(original.trim(), translation.trim(), category, entryLimit()) }
     fun exportLibrary(): KeywordLibrary = state.value
-    fun exportSnapshot(): List<KeywordEntry> = state.value.entries
     fun mergeLibrary(library: KeywordLibrary) {
         change { it.merge(library, entryLimit()).copy(syncReadRecoveryRequired = false) }
         mutableSyncReadError.value = null
     }
-    fun mergeSnapshot(entries: List<KeywordEntry>) = mergeLibrary(KeywordLibrary.fromLegacy(entries, addDefaults = false))
 
     /** 应用远端记录保留它的版本，不制造一轮本地编辑和回传。 */
     fun applyRemote(transform: (KeywordLibrary) -> KeywordLibrary) {
@@ -106,33 +104,6 @@ class KeywordStore(context: Context, private val entryLimit: () -> Int? = { null
             updated
         }
         mutableSyncReadError.value = null
-    }
-    /**
-     * 写锁保护重载与落盘顺序，磁盘读取期间仍允许内存编辑；仅保留此期间发生的并发修改。
-     * 读取失败继续发布原内存状态，并保留损坏文件供下次保存前备份。
-     */
-    fun reload() = synchronized(writeLock) {
-        val before = synchronized(lock) { mutable.value }
-        val loaded = read()
-        persistedRevision = -1L
-        if(failedRead) {
-            change { it.copy(syncReadRecoveryRequired = true) }
-            mutableSyncReadError.value = "标签库读取失败，请先导入备份恢复标签库后再同步。"
-            mutableError.value = "标签词库读取失败，已保留当前标签；再次保存时会保留损坏原文件。"
-            return@synchronized
-        }
-        val prior = before.entries.associateBy { it.original }
-        // 磁盘 IO 期间用户仍可编辑，仅让这段时间内的并发改动覆盖重载结果。
-        change { current ->
-            if(current === before) loaded
-            else {
-                val edited = current.entries.filter { prior[it.original] != it }
-                val base = if(current.categories != before.categories) current else loaded
-                base.withEntries((edited + loaded.entries).distinctBy { it.original })
-            }
-        }
-        mutableError.value = null
-        writes.trySend(Unit)
     }
 
     /** 备份或生命周期事件需要可靠落盘时，应从 IO 调度器调用。 */
@@ -190,8 +161,6 @@ class KeywordStore(context: Context, private val entryLimit: () -> Int? = { null
         }
     }
     private fun read(): KeywordLibrary {
-        failedRead = false
-        needsMigrationSave = false
         if(!file.exists() && !File(file.path + ".bak").exists()) return KeywordLibrary.defaults()
         return try {
             val loaded = atomic.openRead().use(KeywordLibraryFormat::readLocal)

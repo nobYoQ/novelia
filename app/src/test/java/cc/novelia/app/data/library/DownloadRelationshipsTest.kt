@@ -31,7 +31,7 @@ class DownloadRelationshipsTest {
     }
 
     @Test fun readingLinkSurvivesDownloadCleanupShelfRemovalAndSerialization() {
-        val removed = library().withoutBook(first).copy(downloads = emptyList())
+        val removed = library().withoutBooks(setOf(first)).copy(downloads = emptyList())
         val restored = appJson.decodeFromString<LibraryState>(appJson.encodeToString(removed))
         assertEquals(first, restored.downloadedVolume(parent, "第1卷.epub"))
         assertNull(restored.downloadedVolume(other, "第1卷.epub"))
@@ -41,7 +41,7 @@ class DownloadRelationshipsTest {
     @Test fun upgradeRetainsLegacyVolumeIdentityAfterParentIsRemovedAndMigrationIsIdempotent() {
         val legacy = library().copy(downloadLinks = emptyList(), downloads = emptyList()).withMigratedDownloadLinks()
         assertEquals(legacy, legacy.withMigratedDownloadLinks())
-        val removed = legacy.withoutBook(parent)
+        val removed = legacy.withoutBooks(setOf(parent))
         assertEquals(first, removed.downloadedVolume(parent, "第1卷.epub"))
         assertEquals(setOf(parent, first, second), removed.bookDeletionPlan(setOf(parent)).books)
     }
@@ -76,7 +76,7 @@ class DownloadRelationshipsTest {
     }
 
     @Test fun wholeSeriesDeletionIncludesDetachedVolumesAndUnimportedTasksButKeepsOtherSeries() {
-        val state = library().withoutBook(first).copy(downloads = library().downloads + entry("waiting", volume = "第3卷.txt"))
+        val state = library().withoutBooks(setOf(first)).copy(downloads = library().downloads + entry("waiting", volume = "第3卷.txt"))
         val plan = state.bookDeletionPlan(setOf(parent))
         assertEquals(setOf(parent, first, second), plan.books)
         assertEquals(setOf("one", "two", "waiting"), plan.downloadIds)

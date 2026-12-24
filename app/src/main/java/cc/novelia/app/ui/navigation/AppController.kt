@@ -447,15 +447,4 @@ class AppController(val app: NoveliaApplication, val nav: NavHostController, val
             message(if (remaining == 0) "本书同步完成" else "本书仍有 $remaining 项待同步，请查看书目下方的原因")
         }
     }
-    fun syncPending() {
-        val binding = session.capture()
-        action {
-            session.ensureCurrent(binding)
-            val account = binding.account ?: throw ApiException(401, "请先登录")
-            val result = synchronizePending(app, manual = true, binding = binding)
-            session.ensureCurrent(binding)
-            val remaining = store.state.value.pending.count { it.account == account }
-            message(if(remaining == 0) "同步完成" else "已同步 ${result.completed} 项，仍有 $remaining 项待处理，可在网络与同步中查看原因")
-        }
-    }
 }

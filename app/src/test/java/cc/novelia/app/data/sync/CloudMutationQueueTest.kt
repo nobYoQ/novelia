@@ -28,8 +28,10 @@ class CloudMutationQueueTest {
         assertFalse(queue.submit(deletion, store::update) { assertEquals(deletion, it) })
         assertEquals(listOf(otherBook, otherAccount), store.pending)
         val replayed = mutableListOf<PendingAction>()
-        queue.replay("alice", { store.pending }, store::update) { replayed += it }
+        val result = queue.replayEligible("alice", { store.pending }, store::update) { replayed += it }
+        assertEquals(1, result.completed)
         assertEquals(listOf(otherBook), replayed)
+        assertEquals(listOf(otherAccount), store.pending)
     }
 
     @Test fun offlineHistoryDeletionReplaysTheDeletionInsteadOfResurrectingOldProgress() = runTest {
@@ -39,7 +41,7 @@ class CloudMutationQueueTest {
         assertTrue(queue.submit(deletion, store::update) { throw IOException("offline") })
         assertEquals(listOf(deletion), store.pending)
         val replayed = mutableListOf<PendingAction>()
-        queue.replay("alice", { store.pending }, store::update) { replayed += it }
+        queue.replayEligible("alice", { store.pending }, store::update) { replayed += it }
         assertEquals(listOf(deletion), replayed)
         assertTrue(store.pending.isEmpty())
     }
@@ -50,7 +52,7 @@ class CloudMutationQueueTest {
         assertTrue(queue.submit(action("chapter-5"), store::update) { throw IOException("offline") })
         assertFalse(queue.submit(action("chapter-6"), store::update) {})
         var replayed = false
-        queue.replay("alice", { store.pending }, store::update) { replayed = true }
+        queue.replayEligible("alice", { store.pending }, store::update) { replayed = true }
         assertFalse(replayed)
         assertTrue(store.pending.isEmpty())
     }
@@ -62,7 +64,7 @@ class CloudMutationQueueTest {
         val finishReplay = CompletableDeferred<Unit>()
         val writes = mutableListOf<String>()
         val replay = launch {
-            queue.replay("alice", { store.pending }, store::update) {
+            queue.replayEligible("alice", { store.pending }, store::update) {
                 writes += it.id
                 started.complete(Unit)
                 finishReplay.await()
@@ -86,11 +88,12 @@ class CloudMutationQueueTest {
         val finish = CompletableDeferred<Unit>()
         val replayed = mutableListOf<String>()
         val replay = launch {
-            queue.replay("alice", { store.pending }, store::update) {
+            val result = queue.replayEligible("alice", { store.pending }, store::update) {
                 replayed += it.id
                 started.complete(Unit)
                 finish.await()
             }
+            assertEquals(1, result.completed)
         }
         started.await()
         queue.submit(action("chapter-6"), store::update) {}
@@ -116,7 +119,7 @@ class CloudMutationQueueTest {
         val store = PendingStore(listOf(first, second))
         val writes = mutableListOf<String>()
         val error = runCatching {
-            CloudMutationQueue().replay("alice", { store.pending }, store::update) {
+            CloudMutationQueue().replayEligible("alice", { store.pending }, store::update) {
                 state.tokenFor(binding)
                 writes += it.id
                 state.clear()

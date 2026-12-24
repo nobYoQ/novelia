@@ -16,7 +16,6 @@ import cc.novelia.app.data.chapters.ChapterCheckpoint
 import cc.novelia.app.data.chapters.clearChapterFreshness
 import cc.novelia.app.data.documents.DocumentHashIndex
 import cc.novelia.app.data.documents.DocumentStorage
-import cc.novelia.app.data.library.withoutBook
 import cc.novelia.app.data.library.LocalSeriesEdits
 import cc.novelia.app.data.library.withEditedLocalSeries
 import cc.novelia.app.data.library.withMountedVolumeReadingStatuses
@@ -291,7 +290,6 @@ class LocalStore(val context: Context, private val syncDevicePreferences: () -> 
     internal fun invalidateDocumentCatalog() = synchronized(documentLock) { importCatalogReady = false }
 
     fun saveBook(book: BookCard, folder: String = "默认收藏") = update { it.withSavedBook(book, folder) }
-    fun removeBook(ref: BookRef) = update { it.withoutBook(ref) }
     /** 仅书架主动移除入口遵循清理偏好，导入回滚和普通关系调整不触发它。 */
     suspend fun removeShelfBook(ref: BookRef, deleteCopyConfirmed: Boolean = false): Boolean =
         ref in removeShelfBooks(setOf(ref), deleteCopyConfirmed)

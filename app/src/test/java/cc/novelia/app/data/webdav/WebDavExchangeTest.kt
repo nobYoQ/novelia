@@ -27,6 +27,18 @@ class WebDavExchangeTest {
         WebDavMerge.validate(document, dataset)
         WebDavProjection.applyLibrary(LibraryState(), mapOf(document.domain to document), setOf(document.domain))
     }
+    private fun settings(state: LibraryState) =
+        WebDavProjection.library(state, setOf(SyncDomain.SETTINGS)).getValue(SyncDomain.SETTINGS)
+
+    private fun rebaseSettings(
+        base: Map<String, JsonObject>, before: Map<String, JsonObject>, after: Map<String, JsonObject>
+    ): Map<String, JsonObject> {
+        val initial = mapOf(SyncDomain.SETTINGS to before)
+        val captured = SyncReplica(deviceId = "device-a").track(emptyMap(), initial).bind(dataset)
+        val current = captured.track(initial, mapOf(SyncDomain.SETTINGS to after))
+        return rebaseDocumentChanges(base,
+            captured.documents.getValue(SyncDomain.SETTINGS), current.documents.getValue(SyncDomain.SETTINGS))
+    }
 
     @Test fun conflictReloadMergesAnotherDeviceAndRecapturesLocalEditsMadeDuringTheRequest() = runBlocking {
         var localState = state("local-a")
@@ -187,9 +199,8 @@ class WebDavExchangeTest {
         val before = LibraryState(theme = "light", reducedMotion = false, hideNovelComments = false)
         val after = before.copy(theme = "system")
         val remote = before.copy(theme = "dark", reducedMotion = true, hideNovelComments = true)
-        fun projection(value: LibraryState) = WebDavProjection.library(value, setOf(SyncDomain.SETTINGS)).getValue(SyncDomain.SETTINGS)
-        val rebased = rebaseProjectionChanges(projection(remote), projection(before), projection(after))
-        assertEquals(projection(remote.copy(theme = "system")), rebased)
+        val rebased = rebaseSettings(settings(remote), settings(before), settings(after))
+        assertEquals(settings(remote.copy(theme = "system")), rebased)
     }
 
     @Test fun bootstrapReplaysOneBookReaderFieldWithoutResettingItsRemoteLanguageOrSpacing() {
@@ -199,9 +210,8 @@ class WebDavExchangeTest {
         val before = LibraryState(bookSettings = mapOf(key to initialReader))
         val after = before.copy(bookSettings = mapOf(key to initialReader.copy(fontSize = 24f)))
         val remote = before.copy(bookSettings = mapOf(key to remoteReader))
-        fun projection(value: LibraryState) = WebDavProjection.library(value, setOf(SyncDomain.SETTINGS)).getValue(SyncDomain.SETTINGS)
-        val rebased = rebaseProjectionChanges(projection(remote), projection(before), projection(after))
-        assertEquals(projection(remote.copy(bookSettings = mapOf(key to remoteReader.copy(fontSize = 24f)))), rebased)
+        val rebased = rebaseSettings(settings(remote), settings(before), settings(after))
+        assertEquals(settings(remote.copy(bookSettings = mapOf(key to remoteReader.copy(fontSize = 24f)))), rebased)
     }
 
     @Test fun bootstrapReplaysRecordRemovalAndAdditionWithoutDeletingRemoteOnlyBookSettings() {
@@ -212,10 +222,9 @@ class WebDavExchangeTest {
         val before = LibraryState(bookSettings = mapOf(removed to ReaderSettings(fontSize = 20f), retained to ReaderSettings(fontSize = 21f)))
         val after = before.copy(bookSettings = before.bookSettings - removed + (added to ReaderSettings(fontSize = 22f)))
         val remote = before.copy(bookSettings = before.bookSettings + (remoteOnly to ReaderSettings(fontSize = 23f)), theme = "dark")
-        fun projection(value: LibraryState) = WebDavProjection.library(value, setOf(SyncDomain.SETTINGS)).getValue(SyncDomain.SETTINGS)
-        val rebased = rebaseProjectionChanges(projection(remote), projection(before), projection(after))
+        val rebased = rebaseSettings(settings(remote), settings(before), settings(after))
         val expected = remote.copy(bookSettings = remote.bookSettings - removed + (added to ReaderSettings(fontSize = 22f)))
-        assertEquals(projection(expected), rebased)
+        assertEquals(settings(expected), rebased)
     }
 
     @Test fun bootstrapFieldRemovalPreservesOtherFieldsEvenIfTheyWereAbsentLocally() {
@@ -224,7 +233,7 @@ class WebDavExchangeTest {
         val after = mapOf(key to JsonObject(mapOf("untouched" to JsonPrimitive("local"))))
         val base = mapOf(key to JsonObject(mapOf("changed" to JsonPrimitive("remote"), "untouched" to JsonPrimitive("remote"),
             "remoteOnly" to JsonPrimitive("retained"))))
-        val result = rebaseProjectionChanges(base, before, after).getValue(key)
+        val result = rebaseSettings(base, before, after).getValue(key)
         assertFalse("changed" in result)
         assertEquals(JsonPrimitive("remote"), result["untouched"])
         assertEquals(JsonPrimitive("retained"), result["remoteOnly"])
@@ -235,10 +244,9 @@ class WebDavExchangeTest {
         val before = LibraryState(bookSettings = mapOf(key to ReaderSettings(mode = "jp", fontSize = 21f)))
         val after = before.copy(bookSettings = mapOf(key to before.bookSettings.getValue(key).copy(fontSize = 25f)))
         val remote = LibraryState(theme = "dark")
-        fun projection(value: LibraryState) = WebDavProjection.library(value, setOf(SyncDomain.SETTINGS)).getValue(SyncDomain.SETTINGS)
-        val rebased = rebaseProjectionChanges(projection(remote), projection(before), projection(after))
+        val rebased = rebaseSettings(settings(remote), settings(before), settings(after))
         val expected = remote.copy(bookSettings = after.bookSettings)
-        assertEquals(projection(expected), rebased)
+        assertEquals(settings(expected), rebased)
         val document = SyncReplica(deviceId = "rebased-device").track(emptyMap(), mapOf(SyncDomain.SETTINGS to rebased))
             .bind(dataset).documents.getValue(SyncDomain.SETTINGS)
         validate(document)

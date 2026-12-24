@@ -42,26 +42,6 @@ internal suspend fun exchangeWebDavDocument(
     error("远端持续变化，请稍后重试")
 }
 
-/** 首次选择远端设置后，只重放请求期间真正编辑的字段，保留同记录其他远端字段。 */
-internal fun rebaseProjectionChanges(base: Map<String, JsonObject>, before: Map<String, JsonObject>, after: Map<String, JsonObject>): Map<String, JsonObject> {
-    val result = base.toMutableMap()
-    (before.keys + after.keys).forEach { key ->
-        val old = before[key]
-        val new = after[key]
-        if(old == new) return@forEach
-        if(new == null) result.remove(key)
-        else if(old == null || key !in base) result[key] = new
-        else {
-            val fields = result[key].orEmpty().toMutableMap()
-            (old.keys + new.keys).forEach { field ->
-                if(old[field] != new[field]) new[field]?.let { fields[field] = it } ?: fields.remove(field)
-            }
-            result[key] = JsonObject(fields)
-        }
-    }
-    return result
-}
-
 /** 根据真实字段版本重放用户操作，往返编辑回到原值仍然是一项新的明确选择。 */
 internal fun rebaseDocumentChanges(base: Map<String, JsonObject>, before: SyncDocument, after: SyncDocument): Map<String, JsonObject> {
     require(before.domain == after.domain && before.datasetId == after.datasetId) { "同步重放的数据类型或数据集不一致" }

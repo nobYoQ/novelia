@@ -61,7 +61,6 @@ internal class EchNativeEngine(context: Context) : EchEngine {
         }
     }
 
-    fun probe(host: String): String = native.probe(host)
     fun resetNetworkState() { if (nativeDelegate.isInitialized()) native.resetNetworkState() }
 }
 

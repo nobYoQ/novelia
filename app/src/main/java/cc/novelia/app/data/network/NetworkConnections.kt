@@ -54,8 +54,6 @@ internal class NetworkConnections(private val resetNative: () -> Unit,
         else status.value = status.value.copy(ready = next.ready)
     }
 
-    @Synchronized fun reset() = rotate()
-
     @Synchronized fun resetClient(client: OkHttpClient) {
         val previous = pools[client.connectionPool] ?: client.connectionPool
         previous.evictAll()
@@ -63,7 +61,7 @@ internal class NetworkConnections(private val resetNative: () -> Unit,
         clients.clear()
     }
 
-    private fun rotate(ready: Boolean = status.value.ready) {
+    private fun rotate(ready: Boolean) {
         // Capture and reset use the same lock: new calls cannot pick a half-reset generation.
         resetNative()
         pools.entries.forEach { entry ->

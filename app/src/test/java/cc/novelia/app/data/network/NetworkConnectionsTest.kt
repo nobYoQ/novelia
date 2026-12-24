@@ -41,7 +41,7 @@ class NetworkConnectionsTest {
             assertEquals(0, server.takeRequest().sequenceNumber)
             assertEquals(1, server.takeRequest().sequenceNumber)
         }
-        connections.reset()
+        connections.update(NetworkSnapshot())
         client.dispatcher.executorService.shutdownNow()
         derived.dispatcher.executorService.shutdownNow()
     }

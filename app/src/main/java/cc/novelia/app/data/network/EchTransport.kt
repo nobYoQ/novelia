@@ -148,8 +148,6 @@ class EchTransport(context: Context) {
         recorder.clear()
         diagnosisState.value = NetworkDiagnosisState()
     }
-
-    suspend fun resetConnections() = withContext(Dispatchers.IO) { connections.reset() }
 }
 
 internal data class NetworkDiagnosisState(val running: Boolean = false, val completed: Int = 0, val total: Int = 14, val report: String = "")
