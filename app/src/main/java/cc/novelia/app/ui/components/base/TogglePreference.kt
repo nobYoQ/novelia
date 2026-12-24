@@ -24,6 +24,7 @@ import cc.novelia.app.ui.theme.LocalEInkMode
 
 @Composable fun TogglePreference(title: String, subtitle: String, value: Boolean, defaultValue: Boolean?, onChange: (Boolean) -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val change = preferenceChange(onChange)
     val changed = defaultValue != null && value != defaultValue
     AppListItem(headlineContent = { Text(title) }, supportingContent = if(subtitle.isNotBlank()) ({ Text(subtitle) }) else null, trailingContent = {
         if(LocalEInkMode.current && !useSquareCorners(SquareCornerTarget.Controls)) Icon(if(value) Icons.Outlined.ToggleOn else Icons.Outlined.ToggleOff, null, Modifier.size(48.dp),
@@ -36,5 +37,5 @@ import cc.novelia.app.ui.theme.LocalEInkMode
             uncheckedBorderColor = if(changed) scheme.primary else scheme.outlineVariant))
     }, modifier = Modifier.heightIn(min = 48.dp).semantics {
         if(defaultValue != null) stateDescription = "${if(changed) "已修改" else "与默认一致"}，默认${if(defaultValue) "开启" else "关闭"}"
-    }.toggleable(value = value, role = Role.Switch, onValueChange = onChange))
+    }.toggleable(value = value, role = Role.Switch, onValueChange = change))
 }

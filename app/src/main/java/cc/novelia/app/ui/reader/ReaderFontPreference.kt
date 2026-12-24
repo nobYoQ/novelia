@@ -24,6 +24,7 @@ import cc.novelia.app.NoveliaApplication
 import cc.novelia.app.data.model.*
 import cc.novelia.app.reader.ReaderFontStore
 import cc.novelia.app.ui.account.ProfileMenuRow
+import cc.novelia.app.ui.components.base.preferenceClick
 import cc.novelia.app.ui.components.base.*
 import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.components.documents.DocumentPickerFallback
@@ -46,7 +47,7 @@ import kotlinx.coroutines.launch
 @Composable internal fun ReaderFontPreference(settings: ReaderSettings, defaults: ReaderSettings?, onChange: (ReaderSettings) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val summary = settings.readingFonts.summary("跟随界面")
-    Row(Modifier.fillMaxWidth().testTag("reader-font-settings").semantics { role = Role.Button }.motionClickable { open = true }
+    Row(Modifier.fillMaxWidth().testTag("reader-font-settings").semantics { role = Role.Button }.motionClickable(onClick = preferenceClick { open = true })
         .heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

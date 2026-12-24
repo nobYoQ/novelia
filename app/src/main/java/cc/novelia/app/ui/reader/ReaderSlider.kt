@@ -2,6 +2,7 @@
 package cc.novelia.app.ui.reader
 
 import cc.novelia.app.ui.components.base.AppSlider
+import cc.novelia.app.ui.components.base.preferenceChange
 import cc.novelia.app.ui.components.base.AppSliderTrack
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.AppOutlinedButton
@@ -52,6 +53,7 @@ import kotlin.math.max
     onPreview: ((Float) -> Unit)? = null, eInkStep: Float? = null, eInkCoarseStep: Float? = null,
     valueFormatter: ((Float) -> String)? = null,
     onChange: (Float) -> Unit) {
+    val change = preferenceChange(onChange)
     val reference = defaultValue?.takeIf { it.isFinite() }?.coerceIn(range)
     val name = label.substringBefore(' ')
     val formatValue = valueFormatter ?: ::formatPreferenceValue
@@ -63,12 +65,12 @@ import kotlin.math.max
             val controls = modifier.fillMaxWidth().semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(range), range)
                 if(!enabled) disabled()
-                setProgress { next -> if(enabled && next.isFinite()) { onChange(next.coerceIn(range)); true } else false }
+                setProgress { next -> if(enabled && next.isFinite()) { change(next.coerceIn(range)); true } else false }
             }
             if(eInkCoarseStep != null) Column(controls, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(formatValue(value), style = MaterialTheme.typography.labelLarge)
-                    if(reference != null) AppTextButton(onClick = { onChange(reference) }, enabled = enabled,
+                    if(reference != null) AppTextButton(onClick = { change(reference) }, enabled = enabled,
                         modifier = Modifier.testTag("reader-default-$name").semantics { contentDescription = resetDescription }) {
                         Text("默认 ${formatValue(reference)}", style = MaterialTheme.typography.labelSmall)
                     }
@@ -81,7 +83,7 @@ import kotlin.math.max
                             else "${if(delta > 0) "增大" else "减小"} $label"
                         AppOutlinedButton(onClick = {
                             val next = (kotlin.math.round((value.toDouble() + delta) * 1_000_000) / 1_000_000).toFloat()
-                            onChange(next.coerceIn(range))
+                            change(next.coerceIn(range))
                         }, enabled = enabled && if(delta > 0) value < range.endInclusive else value > range.start,
                             modifier = Modifier.weight(1f).sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                 .semantics { contentDescription = description }) {
@@ -90,18 +92,18 @@ import kotlin.math.max
                     }
                 }
             } else Row(controls, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                AppOutlinedButton(onClick = { onChange((value - step).coerceIn(range)) }, enabled = enabled && value > range.start, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) { Icon(Icons.Outlined.Remove, "减小 $label") }
+                AppOutlinedButton(onClick = { change((value - step).coerceIn(range)) }, enabled = enabled && value > range.start, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) { Icon(Icons.Outlined.Remove, "减小 $label") }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(formatValue(value), style = MaterialTheme.typography.labelLarge)
-                    if(reference != null) AppTextButton(onClick = { onChange(reference) }, enabled = enabled,
+                    if(reference != null) AppTextButton(onClick = { change(reference) }, enabled = enabled,
                         modifier = Modifier.testTag("reader-default-$name").semantics { contentDescription = resetDescription }) {
                         Text("默认 ${formatValue(reference)}", style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                AppOutlinedButton(onClick = { onChange((value + step).coerceIn(range)) }, enabled = enabled && value < range.endInclusive, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) { Icon(Icons.Outlined.Add, "增大 $label") }
+                AppOutlinedButton(onClick = { change((value + step).coerceIn(range)) }, enabled = enabled && value < range.endInclusive, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) { Icon(Icons.Outlined.Add, "增大 $label") }
             }
         } else {
-            ReaderProgressSlider(name, value, range, modifier, enabled, livePreviewStep, reference, resetDescription, onPreview, onChange)
+            ReaderProgressSlider(name, value, range, modifier, enabled, livePreviewStep, reference, resetDescription, onPreview, change)
         }
     }
 }

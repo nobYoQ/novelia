@@ -1,5 +1,6 @@
 package cc.novelia.app.ui.navigation
 
+import cc.novelia.app.ui.settings.RecentSettings
 import cc.novelia.app.data.community.Article
 import cc.novelia.app.data.community.ForumLinks
 import android.content.Intent
@@ -75,6 +76,7 @@ import kotlinx.serialization.decodeFromString
  * scope 属于当前组合生命周期，action 中的耗时任务必须自行切换 IO/计算调度器。
  */
 class AppController(val app: NoveliaApplication, val nav: NavHostController, val scope: CoroutineScope, val snackbar: SnackbarHostState) {
+    internal val recentSettings by lazy { RecentSettings(app) }
     val store get() = app.store
     val api get() = app.api
     val session get() = app.session

@@ -25,6 +25,7 @@ import cc.novelia.app.data.model.Position
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.data.storage.LocalStore
 import cc.novelia.app.reader.ReaderTapAction
+import cc.novelia.app.ui.settings.RecentSettings
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -1204,6 +1205,30 @@ class ReaderToolbarOverlayTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("正在分页…").fetchSemanticsNodes().isEmpty() &&
             snapshot(bodyTag).maxOf { it.second.bottom } > previousBottom }
     }
+
+    @Test fun readerRecordsDefaultChangesButNotBookOverridesInRecentSettings() =
+        withReader(ReaderSettings()) { app, ref ->
+            val previous = RecentSettings(app).items
+            try {
+                compose.onNodeWithContentDescription("阅读设置").performClick()
+                compose.onNodeWithTag("reader-font-size").performScrollTo()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { it(21f) }
+                compose.waitForIdle()
+                val global = RecentSettings(app).items
+                assertEquals("font-size", global.first().key)
+                compose.onNodeWithText("仅应用于这本书").performClick()
+                compose.onNodeWithText("界面").performClick()
+                compose.onNodeWithTag("reader-toolbar-transparency").performScrollTo()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { it(.4f) }
+                compose.waitForIdle()
+                assertEquals(.4f, app.store.state.value.bookSettings.getValue(ref.key).toolbarTransparency, .001f)
+                assertEquals(global, RecentSettings(app).items)
+            } finally {
+                val history = RecentSettings(app)
+                history.clear()
+                previous.asReversed().forEach { history.record(it.key) }
+            }
+        }
 
     @Test fun transparencySliderPersistsPerBookWithoutChangingGlobalDefaultsOrPage() =
         withReader(ReaderSettings().withEInkMode(true)) { app, ref ->

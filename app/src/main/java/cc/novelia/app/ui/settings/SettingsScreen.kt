@@ -78,6 +78,13 @@ internal enum class SettingsSection(val title: String, val summary: String) {
 }
 
 @Composable fun SettingsScreen(c: AppController, initialSection: String? = null) {
+    val history = c.recentSettings
+    CompositionLocalProvider(LocalRecentSettings provides history) {
+        SettingsContent(c, initialSection, history)
+    }
+}
+
+@Composable private fun SettingsContent(c: AppController, initialSection: String?, history: RecentSettings) {
     var sectionName by rememberSaveable { mutableStateOf(initialSection?.takeIf { name -> SettingsSection.entries.any { it.name == name } }) }
     val selectedSection = SettingsSection.entries.firstOrNull { it.name == sectionName }
     BackHandler(selectedSection != null) { sectionName = null }
@@ -93,6 +100,11 @@ internal enum class SettingsSection(val title: String, val summary: String) {
     var clearing by remember { mutableStateOf(false) }
     val preferenceState = rememberReaderPreferencesState(reader)
     var searchTarget by remember { mutableStateOf<SettingTarget?>(null) }
+    fun openSetting(result: SettingTarget) {
+        searchTarget = result
+        sectionName = result.section.name
+        reader = result.tab != null || result.key == "preferences"
+    }
     val targetKey = searchTarget?.takeIf { it.section == selectedSection && it.tab == null }?.key
     val keywordTransfer = rememberKeywordTransfer(c)
     val keywordLibrary by c.app.keywords.state.collectAsStateWithLifecycle()
@@ -135,12 +147,14 @@ internal enum class SettingsSection(val title: String, val summary: String) {
     else ProfileDetailScreen(section?.title ?: "设置", { if(section != null) sectionName = null else c.back() }) { padding ->
     if(section == null) {
         Column(Modifier.fillMaxSize().padding(padding)) {
-            SettingsSearch(state.reader, onSelect = { result ->
-                searchTarget = result
-                sectionName = result.section.name
-                reader = result.tab != null
-            }) {
+            SettingsSearch(state.reader, onSelect = ::openSetting) {
                 ProfileDetailList {
+                    if(history.items.isNotEmpty()) item(key = "recent-settings") {
+                        RecentSettingShortcuts(history) { target ->
+                            history.record(target.key)
+                            openSetting(target)
+                        }
+                    }
                     SettingsSection.entries.forEach { group -> item {
                         val icon = when(group) {
                             SettingsSection.READING -> Icons.Outlined.TextFields
@@ -192,6 +206,7 @@ internal enum class SettingsSection(val title: String, val summary: String) {
             SquareCornerTarget.entries.forEach { target ->
                 item(key = target) {
                     ProfileToggle(target.label, target.description, target in state.squareCornerTargets) { enabled ->
+                        history.record("corners")
                         c.store.update {
                             it.copy(squareCornerTargets = if(enabled) it.squareCornerTargets + target else it.squareCornerTargets - target)
                         }
@@ -222,6 +237,7 @@ internal enum class SettingsSection(val title: String, val summary: String) {
         item(key = "reading-status") { ProfileToggle("自动记录阅读状态", "开始阅读标记在读，读到末尾标记读完；手动设置和旧版状态受保护，可单独或批量恢复自动管理", state.autoReadingStatus) { value -> c.store.update { it.withAutoReadingStatus(value) } } }
         if(state.books.any { it.readingStatusControl?.automatic != true }) item {
             ProfileMenuRow("将已有书籍恢复自动管理", "重新判断所有手动设置和旧版保留状态，不改变阅读位置", Icons.Outlined.Sync, {
+                history.record("reading-status")
                 c.store.update { it.withAutomaticReadingStatus(it.books.filter { book -> book.readingStatusControl?.automatic != true }.map { book -> book.book.ref.key }.toSet()) }
             })
         }
@@ -255,7 +271,10 @@ internal enum class SettingsSection(val title: String, val summary: String) {
         if(section == SettingsSection.KEYWORDS) {
         item { ProfileSectionTitle("标签管理") }
         item(key = "tags") { ProfileMenuRow("标签库与分类", "搜索全部本地标签，管理译名与分类", Icons.Outlined.Label, { c.go("keywords") }) }
-        item(key = "limit") { KeywordLimitPreference(state.keywordLimit, keywordLibrary.entries.size) { value -> c.store.update { it.copy(keywordLimit = value) } } }
+        item(key = "limit") { KeywordLimitPreference(state.keywordLimit, keywordLibrary.entries.size) { value ->
+            history.record("limit")
+            c.store.update { it.copy(keywordLimit = value) }
+        } }
         item { ProfileSectionTitle("标签库导入与导出") }
         item(key = "transfer") { KeywordTransferControls(keywordTransfer) }
         }

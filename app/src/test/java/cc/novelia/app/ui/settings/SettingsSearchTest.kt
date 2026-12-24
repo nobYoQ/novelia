@@ -5,6 +5,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SettingsSearchTest {
+    @Test fun recentSettingsKeepThreeDistinctGlobalControlsInMostRecentOrder() {
+        val keys = listOf("retired-key", "speed", "speed", BOOK_SCOPE_KEY, "replace", "unlisted", "reading-order",
+            "reader-status", "status", "theme", "volume")
+        val recent = recentSettingTargets(keys)
+        assertEquals(listOf("speed", "reader-status", "theme"), recent.map { it.key })
+        assertEquals("speech", recent.first().group)
+        assertTrue(recentSettingTargets(emptyList()).isEmpty())
+        assertEquals("night", recentSettingTargets(listOf("font-size")).single().destination(ReaderSettings(nightReading = true)))
+    }
+
     @Test fun aliasesAndFuzzySearchRankSpecificControlsFirst() {
         for((query, key) in mapOf("墨水屏" to "eink", "语速" to "speed", "坚果云" to "webdav",
             "wEb DaV" to "webdav", "字体大小" to "font-size", "动画" to "motion", "记搜页" to "saved-page")) {

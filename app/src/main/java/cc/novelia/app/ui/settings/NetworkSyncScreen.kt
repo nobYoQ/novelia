@@ -1,6 +1,7 @@
 package cc.novelia.app.ui.settings
 
 import cc.novelia.app.ui.components.base.AppButton
+import cc.novelia.app.ui.components.base.preferenceClick
 import cc.novelia.app.ui.components.base.AppTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -26,7 +27,9 @@ import cc.novelia.app.ui.components.base.syncTime
 import cc.novelia.app.ui.navigation.AppController
 
 /** “我的”、设置分类和旧的网络深链共用同一页面。 */
-@Composable fun NetworkSyncScreen(c: AppController, searchTarget: String? = null, onBack: () -> Unit = c::back) {
+@Composable fun NetworkSyncScreen(c: AppController, searchTarget: String? = null, onBack: () -> Unit = c::back) = CompositionLocalProvider(
+    LocalRecentSettings provides c.recentSettings
+) {
     val state by c.store.state.collectAsStateWithLifecycle()
     val profile by c.session.profile.collectAsStateWithLifecycle()
     val account = profile?.username
@@ -49,7 +52,7 @@ import cc.novelia.app.ui.navigation.AppController
                         Text("原站账号同步", style = MaterialTheme.typography.titleLarge)
                         if(account == null) {
                             Text("登录后同步收藏和阅读进度。", style = MaterialTheme.typography.bodyMedium)
-                            AppButton(onClick = { c.go("login") }) { Text("登录") }
+                            AppButton(onClick = preferenceClick { c.go("login") }) { Text("登录") }
                         } else {
                             Text("当前账号：$account", style = MaterialTheme.typography.titleMedium)
                             Text(when {
@@ -60,8 +63,8 @@ import cc.novelia.app.ui.navigation.AppController
                             }, style = MaterialTheme.typography.bodyLarge)
                             Text("最近成功：${syncTime(status.lastSuccessAt)}\n最近尝试：${syncTime(status.lastAttemptAt)}",
                                 style = MaterialTheme.typography.bodySmall)
-                            if(status.requiresLogin) AppButton(onClick = { c.go("login") }) { Text("重新登录") }
-                            AppButton(onClick = {
+                            if(status.requiresLogin) AppButton(onClick = preferenceClick { c.go("login") }) { Text("重新登录") }
+                            AppButton(onClick = preferenceClick {
                                 val binding = c.session.capture()
                                 busy = true
                                 c.action {

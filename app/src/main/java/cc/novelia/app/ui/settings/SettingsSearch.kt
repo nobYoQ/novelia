@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
+    val history = LocalRecentSettings.current
     fun clear() {
         focus.clearFocus()
         query = ""
@@ -80,6 +81,7 @@ import kotlinx.coroutines.delay
             val target = item.destination(reader)
             Column(Modifier.fillMaxWidth().testTag("setting-result-${item.key}").motionClickable(onClick = {
                 clear()
+                history?.record(item.key)
                 onSelect(item)
             }).padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text(item.title, style = MaterialTheme.typography.titleMedium)
@@ -123,7 +125,9 @@ internal class SettingsRows {
     ProfileDetailList(modifier, state = state) {
         entries.rows.forEach { row ->
             item(key = row.key) {
-                Column(Modifier.fillMaxWidth().settingHighlight(highlight?.takeIf { it == row.key })) { row.content() }
+                Column(Modifier.fillMaxWidth().settingHighlight(highlight?.takeIf { it == row.key })) {
+                    SettingActions(row.key, row.content)
+                }
             }
         }
         entries.tail(this)

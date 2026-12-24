@@ -23,6 +23,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.ui.theme.motionClickable
 
+// 只在绑定了设置项的界面通知使用动作，触控、键盘、无障碍操作共用同一个回调。
+internal val LocalPreferenceAction = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+@Composable internal fun <T> preferenceChange(onChange: (T) -> Unit): (T) -> Unit {
+    val action = LocalPreferenceAction.current ?: return onChange
+    return { action(); onChange(it) }
+}
+
+@Composable internal fun preferenceClick(onClick: () -> Unit): () -> Unit {
+    val action = LocalPreferenceAction.current ?: return onClick
+    return { action(); onClick() }
+}
+
 @Composable fun SectionTitle(title: String, detail: String? = null, onClick: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -33,6 +46,7 @@ import cc.novelia.app.ui.theme.motionClickable
     ChoiceRow(label, options, selected, null, onSelect)
 
 @Composable fun ChoiceRow(label: String, options: List<String>, selected: Int, defaultSelected: Int?, onSelect: (Int) -> Unit) {
+    val select = preferenceChange(onSelect)
     val faces = LocalInterfaceFaces.current
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -54,7 +68,7 @@ import cc.novelia.app.ui.theme.motionClickable
                             key(index, title) {
                                 val scheme = MaterialTheme.colorScheme
                                 val isDefault = index == defaultSelected
-                                AppSelectionChip(selected == index, { onSelect(index) },
+                                AppSelectionChip(selected == index, { select(index) },
                                     label = { Text(title, Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
                                     modifier = Modifier.weight(1f).semantics {
                                         if(defaultSelected != null) stateDescription = if(isDefault) "默认选项" else "非默认选项"

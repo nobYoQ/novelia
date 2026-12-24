@@ -93,6 +93,7 @@ import cc.novelia.app.ui.components.base.AsyncContent
 import cc.novelia.app.ui.components.base.friendlyMessage
 import cc.novelia.app.ui.markdown.textOffsetAt
 import cc.novelia.app.ui.navigation.AppController
+import cc.novelia.app.ui.settings.LocalRecentSettings
 import cc.novelia.app.ui.theme.AppInteractionMode
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.LocalEInkMode
@@ -1835,29 +1836,33 @@ import kotlinx.serialization.encodeToString
         // 短屏横向时为首行搜索框、范围与标签下方的设置内容保留空间。
         ResizableReaderSheet(onDismissRequest = { preferenceState = null }, initiallyExpanded = panel.openSpeech,
             minCollapsedHeight = 320.dp) { expanded, onExpandedChange ->
-            ReaderPreferences(storedSettings, local.bookSettings.containsKey(ref.key), { perBook -> c.store.update { it.copy(bookSettings = if(perBook) it.bookSettings + (ref.key to storedSettings) else it.bookSettings - ref.key) } },
-                state = panel, modifier = Modifier.fillMaxSize(), livePreview = true, defaultSettings = local.reader, readingWidth = readingWidth,
-                epubTocIncludeUnlisted = epubTocIncludeUnlisted.takeIf { ref.isLocal && tocState.hasUnlistedEntries },
-                onEpubTocIncludeUnlisted = { visible -> c.store.update { state ->
-                    state.copy(epubTocIncludeUnlisted = state.epubTocIncludeUnlisted + (ref.key to visible))
-                } },
-                epubTocByReadingOrder = epubTocByReadingOrder.takeIf { tocState.canSortEpubNavigation },
-                onEpubTocByReadingOrder = { enabled -> c.store.update { state ->
-                    state.copy(epubTocByReadingOrder = state.epubTocByReadingOrder + (ref.key to enabled))
-                } },
-                onEditTapZones = { preferenceState = null; editingTapZones = true },
-                onTextReplacements = { preferenceState = null; replacementsSheet = true; pauseReadingAutomation() },
-                onShowTapTutorial = { preferenceState = null; c.store.update { it.copy(readerTapTutorialSeen = false) } }, headerActions = {
-                    AppIconButton(onClick = { onExpandedChange(!expanded) }) {
-                        ReaderSheetExpandIcon(expanded)
+            val bookOnly = local.bookSettings.containsKey(ref.key)
+            // 从阅读器修改默认偏好时也可在设置首页回访，单书设置没有全局跳转目标。
+            CompositionLocalProvider(LocalRecentSettings provides if(bookOnly) null else c.recentSettings) {
+                ReaderPreferences(storedSettings, bookOnly, { perBook -> c.store.update { it.copy(bookSettings = if(perBook) it.bookSettings + (ref.key to storedSettings) else it.bookSettings - ref.key) } },
+                    state = panel, modifier = Modifier.fillMaxSize(), livePreview = true, defaultSettings = local.reader, readingWidth = readingWidth,
+                    epubTocIncludeUnlisted = epubTocIncludeUnlisted.takeIf { ref.isLocal && tocState.hasUnlistedEntries },
+                    onEpubTocIncludeUnlisted = { visible -> c.store.update { state ->
+                        state.copy(epubTocIncludeUnlisted = state.epubTocIncludeUnlisted + (ref.key to visible))
+                    } },
+                    epubTocByReadingOrder = epubTocByReadingOrder.takeIf { tocState.canSortEpubNavigation },
+                    onEpubTocByReadingOrder = { enabled -> c.store.update { state ->
+                        state.copy(epubTocByReadingOrder = state.epubTocByReadingOrder + (ref.key to enabled))
+                    } },
+                    onEditTapZones = { preferenceState = null; editingTapZones = true },
+                    onTextReplacements = { preferenceState = null; replacementsSheet = true; pauseReadingAutomation() },
+                    onShowTapTutorial = { preferenceState = null; c.store.update { it.copy(readerTapTutorialSeen = false) } }, headerActions = {
+                        AppIconButton(onClick = { onExpandedChange(!expanded) }) {
+                            ReaderSheetExpandIcon(expanded)
+                        }
+                        AppTextButton(onClick = { preferenceState = null }) { Text("关闭面板") }
+                    }) { value ->
+                        updateSpeechSettings(value)
+                        if(bookSpeech != null && value.speechMinutes != settings.speechMinutes) {
+                            context.startService(Intent(context, ReadAloudService::class.java).setAction("timer").putExtra("minutes", value.speechMinutes))
+                        }
                     }
-                    AppTextButton(onClick = { preferenceState = null }) { Text("关闭面板") }
-                }) { value ->
-                    updateSpeechSettings(value)
-                    if(bookSpeech != null && value.speechMinutes != settings.speechMinutes) {
-                        context.startService(Intent(context, ReadAloudService::class.java).setAction("timer").putExtra("minutes", value.speechMinutes))
-                    }
-                }
+            }
         }
     }
 }

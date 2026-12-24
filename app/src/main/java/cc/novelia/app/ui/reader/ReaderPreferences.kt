@@ -47,9 +47,13 @@ import cc.novelia.app.ui.components.base.ConfirmDialog
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.ChoiceRow
 import cc.novelia.app.ui.components.base.TogglePreference
+import cc.novelia.app.ui.components.base.preferenceChange
+import cc.novelia.app.ui.components.base.preferenceClick
 import cc.novelia.app.ui.settings.BOOK_SCOPE_KEY
+import cc.novelia.app.ui.settings.LocalRecentSettings
 import cc.novelia.app.ui.settings.SettingTarget
 import cc.novelia.app.ui.settings.SettingsSearch
+import cc.novelia.app.ui.settings.SettingActions
 import cc.novelia.app.ui.settings.preferenceTabs
 import cc.novelia.app.ui.settings.settingHighlight
 import cc.novelia.app.ui.markdown.format
@@ -89,7 +93,7 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
         val origin = state?.origin
         if(origin != null && origin.isAttached) offset = origin.localPositionOf(child, Offset.Zero).y.roundToInt()
     } else Modifier
-    Column(Modifier.fillMaxWidth().then(position).settingHighlight(key.takeIf { active })) { content() }
+    Column(Modifier.fillMaxWidth().then(position).settingHighlight(key.takeIf { active })) { SettingActions(key, content) }
     if(active) {
         val scroll = state.scrollStates[state.tab.intValue]
         val inset = with(LocalDensity.current) { 8.dp.roundToPx() }
@@ -132,6 +136,7 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
     epubTocByReadingOrder: Boolean?, onEpubTocByReadingOrder: (Boolean) -> Unit,
     onChange: (ReaderSettings) -> Unit) {
     val defaults = defaultSettings.takeIf { perBook == true }
+    val history = LocalRecentSettings.current
     val typography = requireNotNull(value.typographyDp)
     val defaultTypography = defaults?.typographyDp
     var tab by state.tab
@@ -146,6 +151,7 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
             nightEditorOpen = false
         })
     if(previewZones) ReaderTapZonePreview(value, onSave = {
+        history?.record("tap")
         onChange(value.withTapZoneMap(it))
         previewZones = false
     }, onDismiss = { previewZones = false })
@@ -234,7 +240,9 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
                                 ChoiceRow("阅读主题", listOf("跟随应用", "纸张", "浅色", "深色", "黑白", "自定义"), ReaderSettings.THEMES.indexOf(value.resolvedTheme),
                                     defaultSelected = defaults?.let { ReaderSettings.THEMES.indexOf(it.resolvedTheme) }) { onChange(value.withTheme(ReaderSettings.THEMES[it])) }
                             }
-                            if(value.resolvedTheme == "custom") ReaderThemeEditor(value, defaults, onChange)
+                            if(value.resolvedTheme == "custom") SettingActions("reader-theme") {
+                                ReaderThemeEditor(value, defaults, preferenceChange(onChange))
+                            }
                             PreferenceTarget("line") {
                                 ReaderSlider("行距 ${formatReaderDp(typography.lineSpacing)} dp", typography.lineSpacing, ReaderTypographyDp.LINE_SPACING_RANGE,
                                     modifier = Modifier.testTag("reader-line-height"), defaultValue = defaultTypography?.lineSpacing, livePreviewStep = if(livePreview) 1f else null,
@@ -252,7 +260,7 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
                             }
                         }
                         PreferenceTarget("night") {
-                            key(perBook) { ReaderNightPreferences(storedValue, { editNight() }, onStoredChange) }
+                            key(perBook) { ReaderNightPreferences(storedValue, preferenceClick { editNight() }, preferenceChange(onStoredChange)) }
                         }
                     }
                     1 -> {
@@ -317,7 +325,7 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
                             }
                         }
                         PreferenceTarget("brightness") {
-                            key(perBook) { ReaderBrightnessPreferences(storedValue, onStoredChange) }
+                            key(perBook) { ReaderBrightnessPreferences(storedValue, preferenceChange(onStoredChange)) }
                         }
                         ReaderPreferenceSection("目录", "宽屏目录与 EPUB 目录显示", Icons.AutoMirrored.Outlined.List) {
                             PreferenceTarget("toc") {
@@ -344,7 +352,7 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
                                     if(enabled) {
                                         val items = if(top) value.resolvedTopReadingStatusItems else value.resolvedReadingStatusItems
                                         ReaderPreferenceGroup("${edge}栏内容与顺序", items.joinToString(" · ") { cc.novelia.app.data.model.ReaderStatusItems.labels.getValue(it) }.ifEmpty { "无" },
-                                            expandedBar == edge, { expandedBar = if(expandedBar == edge) "" else edge }) {
+                                            expandedBar == edge, preferenceClick { expandedBar = if(expandedBar == edge) "" else edge }) {
                                             ReaderStatusBarPreferences(value, top, defaults) { onChange(if(top) value.copy(topReadingStatusItems = it) else value.copy(readingStatusItems = it)) }
                                         }
                                     }
@@ -357,7 +365,7 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
                                 TogglePreference("阅读进度条", "展开工具栏时显示，可快速跳转本章位置", value.showProgressBar, defaultValue = defaults?.showProgressBar) { onChange(value.copy(showProgressBar = it)) }
                             }
                             PreferenceTarget("toolbar") {
-                                if(storedValue.nightReading) AppTextButton(onClick = { editNight(1) }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                if(storedValue.nightReading) AppTextButton(onClick = preferenceClick { editNight(1) }, modifier = Modifier.padding(horizontal = 12.dp)) {
                                     Text("在夜间预设中调整工具栏外观")
                                 }
                                 else {

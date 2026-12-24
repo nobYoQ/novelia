@@ -211,7 +211,7 @@ class SettingsCategoriesTest {
             SettingsScreen(AppController(app, rememberNavController(), rememberCoroutineScope(), remember { SnackbarHostState() }))
         } }
         compose.onNodeWithText("阅读与朗读").assertIsDisplayed()
-        compose.onNodeWithText("默认阅读偏好").assertDoesNotExist()
+        compose.onNode(hasText("默认阅读偏好") and !hasAnyAncestor(hasTestTag("recent-settings"))).assertDoesNotExist()
         saveTestScreenshot("problem-settings-categories.png")
         option("网络与同步").performClick()
         option("书源线路").assertIsDisplayed()

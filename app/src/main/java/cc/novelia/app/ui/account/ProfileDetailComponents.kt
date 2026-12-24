@@ -26,6 +26,8 @@ import cc.novelia.app.ui.components.base.AppLazyColumn
 import cc.novelia.app.ui.components.base.ChoiceRow
 import cc.novelia.app.ui.components.base.EmptyState
 import cc.novelia.app.ui.components.base.Screen
+import cc.novelia.app.ui.components.base.preferenceChange
+import cc.novelia.app.ui.components.base.preferenceClick
 
 /** “我的”二级页共用内容宽度，保留系统栏、返回和电子纸翻屏行为。 */
 @Composable internal fun ProfileDetailScreen(
@@ -71,7 +73,7 @@ import cc.novelia.app.ui.components.base.Screen
     modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null,
 ) {
-    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = appRoundedCornerShape(24.dp),
+    Surface(onClick = preferenceClick(onClick), modifier = modifier.fillMaxWidth(), shape = appRoundedCornerShape(24.dp),
         color = wallpaperCardColor(MaterialTheme.colorScheme.surfaceContainerLow), contentColor = MaterialTheme.colorScheme.onSurface,
         border = profileCardBorder()) {
         Row(Modifier.heightIn(min = 80.dp).padding(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -88,7 +90,7 @@ import cc.novelia.app.ui.components.base.Screen
 }
 
 @Composable internal fun ProfileToggle(title: String, subtitle: String, value: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    ProfileDetailCard(Modifier.toggleable(value, enabled = enabled, role = Role.Switch, onValueChange = onChange)) {
+    ProfileDetailCard(Modifier.toggleable(value, enabled = enabled, role = Role.Switch, onValueChange = preferenceChange(onChange))) {
         Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 18.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
