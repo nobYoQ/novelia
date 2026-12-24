@@ -1,7 +1,7 @@
 package cc.novelia.app.data.model
 
 import cc.novelia.app.data.storage.appJson
-import cc.novelia.app.ui.discover.visibleBook
+import cc.novelia.app.ui.discover.bookVisibility
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertFalse
@@ -11,6 +11,8 @@ import org.junit.Test
 
 class BookVisibilityTest {
     private val book = BookCard(BookRef("syosetu", "n1"), "作品")
+    private fun visibleBook(book: BookCard, state: LibraryState, account: String? = null) =
+        bookVisibility(state, account).visible(book)
 
     @Test fun localAndCloudFavoriteFiltersAreIndependentAndUseBookIdentity() {
         val cloud = book.copy(ref = BookRef("wenku", "n1"), favored = "reading")

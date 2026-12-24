@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -28,8 +29,10 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cc.novelia.app.ui.components.base.AppLazyColumn
-import cc.novelia.app.ui.components.base.CollapsibleCloudFilters
-import cc.novelia.app.ui.components.base.rememberCloudFilterCollapse
+import cc.novelia.app.data.network.CloudWebFilter
+import cc.novelia.app.ui.shelf.CompactCloudControls
+import cc.novelia.app.ui.shelf.ShelfControlsPanel
+import cc.novelia.app.ui.shelf.ShelfControlsToggle
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.LocalEInkMode
 import cc.novelia.app.ui.theme.LocalReducedMotion
@@ -44,13 +47,13 @@ import org.junit.runner.RunWith
 class FilterPositionTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun cloudFilterDoesNotScrollResultsWhenToggledAtTheTop() = checkTopPosition(assistant = false)
+    @Test fun cloudToolbarDoesNotScrollResultsWhenToggledAtTheTop() = checkTopPosition(assistant = false)
     @Test fun auxiliarySearchDoesNotScrollResultsWhenToggledAtTheTop() = checkTopPosition(assistant = true)
-    @Test fun cloudFilterKeepsScrolledBookAttachedToTheViewportThroughoutAnimation() = checkTopPosition(assistant = false, initialIndex = 40)
+    @Test fun cloudToolbarKeepsScrolledBookAttachedToTheViewportThroughoutAnimation() = checkTopPosition(assistant = false, initialIndex = 40)
     @Test fun auxiliarySearchKeepsScrolledBookAttachedToTheViewportThroughoutAnimation() = checkTopPosition(assistant = true, initialIndex = 40)
-    @Test fun reducedMotionFilterPreservesTheScrolledBook() = checkTopPosition(assistant = false, initialIndex = 40, reduced = true)
+    @Test fun reducedMotionToolbarPreservesTheScrolledBook() = checkTopPosition(assistant = false, initialIndex = 40, reduced = true)
     @Test fun eInkAssistantPreservesTheScrolledBook() = checkTopPosition(assistant = true, initialIndex = 40, eInk = true)
-    @Test fun cloudFilterDoesNotJumpWhenToggledFromTheEnd() = checkTopPosition(assistant = false, atEnd = true)
+    @Test fun cloudToolbarDoesNotJumpWhenToggledFromTheEnd() = checkTopPosition(assistant = false, atEnd = true)
     @Test fun auxiliarySearchDoesNotJumpWhenToggledFromTheEnd() = checkTopPosition(assistant = true, atEnd = true)
 
     private fun checkTopPosition(assistant: Boolean, initialIndex: Int = 0, reduced: Boolean = false, eInk: Boolean = false, atEnd: Boolean = false) {
@@ -60,19 +63,20 @@ class FilterPositionTest {
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalReducedMotion provides reduced, LocalEInkMode provides eInk) {
-                Column(Modifier.fillMaxSize()) {
-                    if(assistant) SearchAssistantPanel("", emptyList(), expanded, { expanded = it }, {}, { _, _ -> }, {})
-                    else CollapsibleCloudFilters(expanded, { expanded = !expanded }, "全部收藏", 220.dp) {
-                        Text("筛选条件", Modifier.height(220.dp))
-                    }
-                    AppLazyColumn(Modifier.weight(1f), state = list, listModifier = Modifier.testTag("result-viewport")) {
-                        items(100, key = { it }) { index ->
-                            // 发现列表行也带有位置动画，同时验证它与视口大小变化的交互。
-                            val motion = if(assistant && !reduced && !eInk) Modifier.animateItem(
-                                fadeInSpec = tween(AppMotion.Quick), placementSpec = tween(AppMotion.Standard), fadeOutSpec = tween(AppMotion.Exit)) else Modifier
-                            Text("书目 $index", motion.fillMaxWidth().height((96 + index % 3 * 16).dp).testTag("result-$index"))
+                    Column(Modifier.fillMaxSize()) {
+                        if(assistant) SearchAssistantPanel("", emptyList(), expanded, { expanded = it }, {}, { _, _ -> }, {})
+                        else CompactCloudControls(emptyList(), null, {}, "update", {}, 0, CloudWebFilter(), { _, _ -> },
+                            "", {}, {}, {}, expanded = false, onExpanded = {}, countLabel = "100 本", maxHeight = 220.dp,
+                            active = true, visible = true, collapsed = !expanded,
+                            footer = { ShelfControlsToggle(expanded, false, true) { expanded = !expanded } }) {}
+                        AppLazyColumn(Modifier.weight(1f), state = list, listModifier = Modifier.testTag("result-viewport")) {
+                            items(100, key = { it }) { index ->
+                                // 发现列表行也带有位置动画，同时验证它与视口大小变化的交互。
+                                val motion = if(assistant && !reduced && !eInk) Modifier.animateItem(
+                                    fadeInSpec = tween(AppMotion.Quick), placementSpec = tween(AppMotion.Standard), fadeOutSpec = tween(AppMotion.Exit)) else Modifier
+                                Text("书目 $index", motion.fillMaxWidth().height((96 + index % 3 * 16).dp).testTag("result-$index"))
+                            }
                         }
-                    }
                     }
                 }
             }
@@ -105,28 +109,27 @@ class FilterPositionTest {
         compose.mainClock.autoAdvance = true
     }
 
-    @Test fun automaticCollapseDoesNotCancelTheGestureOrTriggerAnotherCollapse() {
-        var expanded by mutableStateOf(true)
+    @Test fun endingSearchEditingDoesNotCancelTheGestureOrTriggerAnotherCollapse() {
+        val draft = TextFieldState()
+        var editing by mutableStateOf(false)
         var collapses = 0
         val list = LazyListState(40, 13)
         compose.setContent {
             MaterialTheme {
-                Column(Modifier.fillMaxSize()) {
-                    CollapsibleCloudFilters(expanded, { expanded = !expanded }, "全部收藏", 160.dp) {
-                        Text("完整条件", Modifier.height(160.dp))
-                    }
-                    val collapse = rememberCloudFilterCollapse(true, expanded) { collapses++; expanded = false }
-                    AppLazyColumn(Modifier.weight(1f).testTag("scrolling-results")
-                        .nestedScroll(collapse), state = list) {
+                DiscoverSearchLayout(draft, "", editing, { if(!it) collapses++; editing = it }, {}) { onPageTurn ->
+                    AppLazyColumn(Modifier.fillMaxSize(), state = list, listModifier = Modifier.testTag("scrolling-results"),
+                        onPageTurn = onPageTurn) {
                         items(200, key = { it }) { Text("书目 $it", Modifier.height(64.dp)) }
                     }
                 }
             }
         }
-        compose.onNodeWithTag("scrolling-results").performTouchInput { swipeUp() }
+        compose.onNodeWithTag("discover-search-bar").performClick()
+        compose.onNodeWithTag("discover-search-input").assertIsDisplayed()
+        compose.onNodeWithTag("scrolling-results").performTouchInput { swipeUp(durationMillis = 600) }
         compose.waitForIdle()
         compose.runOnIdle {
-            assertFalse(expanded)
+            assertFalse(editing)
             assertEquals(1, collapses)
             assertTrue(list.firstVisibleItemIndex > 40)
         }
@@ -153,24 +156,25 @@ class FilterPositionTest {
         compose.onNodeWithText("章节数小于").assertIsNotDisplayed()
     }
 
-    @Test fun cloudFilterReturnsToTheTopAfterAnimatedCollapse() = checkFilterReopen(false)
-    @Test fun cloudFilterReturnsToTheTopWithReducedMotion() = checkFilterReopen(true)
+    @Test fun shelfToolbarReturnsToTheTopAfterAnimatedCollapse() = checkToolbarReopen(false)
+    @Test fun shelfToolbarReturnsToTheTopWithReducedMotion() = checkToolbarReopen(true)
 
-    private fun checkFilterReopen(reduced: Boolean) {
+    private fun checkToolbarReopen(reduced: Boolean) {
         var expanded by mutableStateOf(true)
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalReducedMotion provides reduced) {
-                    CollapsibleCloudFilters(expanded, { expanded = !expanded }, "全部收藏", 180.dp) {
+                    ShelfControlsPanel(true, !expanded, Modifier.heightIn(max = 180.dp), "controls", onCollapsed = {},
+                        footer = { ShelfControlsToggle(expanded, false, true) { expanded = !expanded } }) {
                         repeat(20) { Text("条件 $it", Modifier.height(60.dp).testTag("condition-$it")) }
                     }
                 }
             }
         }
         compose.onNodeWithTag("condition-19").performScrollTo().assertIsDisplayed()
-        compose.runOnIdle { expanded = false }
-        compose.waitForIdle()
-        compose.runOnIdle { expanded = true }
+        compose.onNodeWithTag("shelf-controls-toggle").performClick()
+        compose.onNodeWithTag("controls").assertDoesNotExist()
+        compose.onNodeWithTag("shelf-controls-toggle").performClick()
         compose.onNodeWithTag("condition-0").assertIsDisplayed()
         compose.onNodeWithTag("condition-19").assertIsNotDisplayed()
     }

@@ -52,7 +52,7 @@ import cc.novelia.app.ui.components.base.QuickFilterButton
                 if(filters.isEmpty()) Text(resultLabel, Modifier.weight(1f).padding(start = 8.dp), maxLines = 1,
                     overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                 else filters.take(visibleCount).forEach { filter ->
-                    QuickFilterButton(filter, Modifier.weight(1f), compact = true)
+                    QuickFilterButton(filter, Modifier.weight(1f))
                 }
                 if(wenkuGrid != null) LayoutToggleButton(wenkuGrid, onToggleLayout, Modifier.testTag("discover-layout-toggle"))
                 if(compact) AppIconButton(onClick = onFilter) {

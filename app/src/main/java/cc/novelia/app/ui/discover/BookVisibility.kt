@@ -30,7 +30,7 @@ internal data class BookVisibility(
         (!hideCloudFavorites || bookFavoriteState(book.ref, false, book.favored, account, pending).cloudFolder == null)
 }
 
-private fun bookVisibility(state: LibraryState, account: String?) = BookVisibility(
+internal fun bookVisibility(state: LibraryState, account: String?) = BookVisibility(
     state.blockedBooks, state.blockedTags, state.blockedAuthors,
     if(state.hideLocalFavorites) state.books.mapTo(mutableSetOf()) { it.book.ref.key } else emptySet(),
     state.hideCloudFavorites, account,
@@ -39,8 +39,6 @@ private fun bookVisibility(state: LibraryState, account: String?) = BookVisibili
             (it.path.startsWith("user/favored-web/") || it.path.startsWith("user/favored-wenku/"))
     } else emptyList(),
 )
-
-fun visibleBook(book: BookCard, state: LibraryState, account: String? = null): Boolean = bookVisibility(state, account).visible(book)
 
 @Composable internal fun rememberBookVisibility(state: LibraryState, account: String?): BookVisibility =
     remember(state.blockedBooks, state.blockedTags, state.blockedAuthors, state.books,

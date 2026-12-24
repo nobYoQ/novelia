@@ -1,13 +1,14 @@
 package cc.novelia.app.ui.reader
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -17,8 +18,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.reader.*
-import cc.novelia.app.ui.components.base.CollapsibleCloudFilters
 import cc.novelia.app.ui.components.base.rememberCloudFilterCollapse
+import cc.novelia.app.ui.shelf.ShelfControlsPanel
+import cc.novelia.app.ui.shelf.ShelfControlsToggle
 import cc.novelia.app.ui.theme.LocalReducedMotion
 import org.junit.Assert.*
 import org.junit.Rule
@@ -137,14 +139,15 @@ class EInkAndCloudFilterTest {
         compose.runOnIdle { assertFalse(settings.rowShowPartialLines) }
     }
 
-    @Test fun filterAnimationResizesGraduallyAndReducedMotionFinishesImmediately() {
+    @Test fun shelfToolbarResizesGraduallyAndReducedMotionFinishesImmediately() {
         var expanded by mutableStateOf(false)
         var reduced by mutableStateOf(false)
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalReducedMotion provides reduced) {
-                    CollapsibleCloudFilters(expanded, { expanded = !expanded }, "全部收藏", 220.dp, Modifier.width(375.dp).testTag("filters")) {
-                        Box(Modifier.fillMaxWidth().height(160.dp)) { Text("筛选条件") }
+                    ShelfControlsPanel(true, !expanded, Modifier.width(375.dp).testTag("filters"), "controls",
+                        onCollapsed = {}, footer = { ShelfControlsToggle(expanded, false, true) { expanded = !expanded } }) {
+                        Text("筛选条件", Modifier.height(160.dp))
                     }
                 }
             }
@@ -279,30 +282,31 @@ class EInkAndCloudFilterTest {
         compose.runOnIdle { assertEquals(0, state.pageIndex) }
     }
 
-    @Test fun filtersCollapseOnListScrollExpandOnTapAndRespectSwitch() {
-        var expanded by mutableStateOf(true)
+    @Test fun collapseOnlyCountsConsecutiveUpwardUserScrollAndNeverConsumesIt() {
+        lateinit var connection: NestedScrollConnection
         var enabled by mutableStateOf(true)
+        var collapses = 0
         compose.setContent {
-            MaterialTheme {
-                Column(Modifier.width(375.dp).fillMaxHeight()) {
-                    CollapsibleCloudFilters(expanded, { expanded = !expanded }, "全部收藏 · 更新时间", 220.dp) {
-                        Text("完整筛选条件")
-                        Switch(enabled, { enabled = it })
-                    }
-                    val collapse = rememberCloudFilterCollapse(enabled, expanded) { expanded = false }
-                    LazyColumn(Modifier.weight(1f).testTag("results").nestedScroll(collapse)) {
-                        items(40) { Text("小说 $it", Modifier.height(72.dp)) }
-                    }
-                }
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                connection = rememberCloudFilterCollapse(enabled, expanded = true) { collapses++ }
             }
         }
-        compose.onNodeWithTag("results").performTouchInput { swipeUp() }
-        compose.onNodeWithText("展开筛选").assertIsDisplayed()
-        compose.onNodeWithText("完整筛选条件").assertDoesNotExist()
-        compose.onNodeWithText("展开筛选").performClick()
-        compose.onNodeWithText("完整筛选条件").assertIsDisplayed()
-        compose.onNode(isToggleable()).performClick()
-        compose.onNodeWithTag("results").performTouchInput { swipeUp() }
-        compose.onNodeWithText("完整筛选条件").assertIsDisplayed()
+        fun scroll(y: Float, source: NestedScrollSource = NestedScrollSource.UserInput) {
+            assertEquals(Offset.Zero, connection.onPreScroll(Offset(0f, y), source))
+        }
+        compose.runOnIdle {
+            scroll(-64f, NestedScrollSource.SideEffect)
+            scroll(-24f)
+            scroll(1f)
+            scroll(-24f)
+            assertEquals(0, collapses)
+            scroll(-8f)
+            assertEquals(1, collapses)
+            enabled = false
+        }
+        compose.runOnIdle {
+            scroll(-64f)
+            assertEquals(1, collapses)
+        }
     }
 }
