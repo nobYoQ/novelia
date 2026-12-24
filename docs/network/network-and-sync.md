@@ -2,7 +2,9 @@
 
 [网络目录](README.md) · [文档首页](../README.md)
 
-客户端连接三类服务：小说原站或镜像、独立论坛、用户自己的 WebDAV。它们共享部分底层能力，但账号、请求和同步规则不能混用。
+本页介绍小说原站或镜像、独立论坛和用户自己的 WebDAV。三者共享部分底层能力，但账号、请求和同步规则不能混用。
+
+另外，[应用更新](../../app/src/main/java/cc/novelia/app/data/appupdate/AppRelease.kt)会查询 GitHub Releases。[词条助手](../features/reader.md#词条助手)在用户确认后将所选正文片段发送到自选模型服务，发送范围见[安全与隐私](../quality/security-and-privacy.md)。
 
 ## 请求从哪里发出
 

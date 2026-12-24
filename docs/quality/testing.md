@@ -12,7 +12,10 @@
 # Debug 构建、JVM 单元测试、Lint，并归档 APK
 ./scripts/build-debug.ps1 -Verify
 
-# 含 R8 的本地 Release 检查，使用测试证书
+# Release 构建、JVM 单元测试和 Lint。未签名 APK 不能直接安装
+./scripts/build-release.ps1 -Unsigned -Verify
+
+# 持有项目共用预览签名时可改用此命令，构建会校验证书指纹
 ./scripts/build-release.ps1 -Verify
 
 # 聚焦一个逻辑测试

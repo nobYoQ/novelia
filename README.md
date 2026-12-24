@@ -14,7 +14,7 @@
   <p>
     <a href="#屏幕截图">屏幕截图</a> ·
     <a href="#功能一览">功能一览</a> ·
-    <a href="#使用">开始使用</a> ·
+    <a href="#下载与反馈">开始使用</a> ·
     <a href="docs/maintenance/troubleshooting.md">排障指南</a> ·
     <a href="docs/README.md">项目文档</a>
   </p>
@@ -69,11 +69,11 @@ Windows 推荐使用 PowerShell 7，在仓库根目录执行：
 # 构建 Debug APK
 ./scripts/build-debug.ps1
 
-# 构建本地 Release APK，同时运行单元测试和 Lint
-./scripts/build-release.ps1 -Verify
+# 构建未签名 Release APK，同时运行 Release 单元测试和 Lint
+./scripts/build-release.ps1 -Unsigned -Verify
 ```
 
-本地 Release 使用测试证书签名，保留 R8 压缩与资源收缩。正式发行请遵循 [发布指南](docs/maintenance/releasing.md)。
+未签名 APK 不能直接安装。持有项目共用预览签名的维护者可运行 `./scripts/build-release.ps1 -Verify` 构建可安装的本地 Release，脚本会校验证书指纹。两种 Release 构建都启用 R8 压缩与资源收缩。正式发行请遵循[发布指南](docs/maintenance/releasing.md)。
 
 <details>
 <summary><strong>构建参数、输出位置与其他平台</strong></summary>
@@ -81,7 +81,7 @@ Windows 推荐使用 PowerShell 7，在仓库根目录执行：
 - 默认生成通用 APK；`-Abi arm64-v8a` 可限定设备架构。
 - 已有完整依赖缓存时可加 `-Offline`；首次构建需要连接 Google Maven、Maven Central 和 Gradle 分发服务。
 - `-Verify` 运行对应变体的 JVM 单元测试和 Lint，不运行设备测试。
-- APK 与 SHA-256 校验文件位于 `outputs/packages/debug/` 或 `outputs/packages/release-local/`，日志位于 `outputs/logs/`；本地 Release 同时保留 R8 映射。重复构建会覆盖相同版本、模式和 ABI 的产物，不会自动安装或上传。
+- APK 与 SHA-256 校验文件按构建模式保存在 `outputs/packages/` 下的 `debug/`、`release-unsigned/` 或 `release-local/` 目录，日志位于 `outputs/logs/`。本地 Release 同时保留 R8 映射。重复构建会覆盖相同版本、模式和 ABI 的产物，不会自动安装或上传。
 - 脚本自动查找 JDK / SDK；`./build.ps1 -CheckEnvironment` 只检查环境。完整路径优先级、手动配置及缓存目录见 [构建指南](docs/development/getting-started.md#自动检测与手动配置)。
 
 Linux / macOS 使用 Gradle Wrapper：

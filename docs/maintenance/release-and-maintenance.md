@@ -16,7 +16,7 @@ flowchart LR
     F --> G[发布新版本]
 ```
 
-版本只从 [version.properties](../../version.properties) 读取。维护者递增版本码，汇总 PR 到 Release 正文；当前没有独立 CHANGELOG，也没有自动发布工作流。
+版本只从 [version.properties](../../version.properties) 读取。维护者递增版本码，汇总 PR 到 Release 正文，手动发布正式版。项目没有独立 CHANGELOG。默认分支构建成功后，[Preview APK 工作流](../../.github/workflows/preview-apk.yml) 会自动更新 `preview` 预发布版。
 
 本地打包允许未提交代码，默认本地 Release 使用测试签名。正式附件准备要求干净工作区、匹配标签和长期证书，两者用途不同。
 

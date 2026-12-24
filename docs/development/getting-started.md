@@ -45,15 +45,15 @@ APK 归档到 `outputs/packages/debug/`，日志在 `outputs/logs/`。脚本不�
 | 命令 | 结果 |
 | --- | --- |
 | `./scripts/build-debug.ps1` | Debug APK |
-| `./scripts/build-release.ps1 -Verify` | 启用 R8 和资源收缩的本地 Release；使用与 Actions 共用的固定测试证书，并运行 Release 单元测试、Lint |
-| `./scripts/build-release.ps1 -Unsigned` | 未签名 Release，不能直接安装 |
+| `./scripts/build-release.ps1 -Unsigned -Verify` | 构建未签名 Release，运行 Release 单元测试和 Lint。无需共用预览签名，APK 不能直接安装 |
+| `./scripts/build-release.ps1 -Verify` | 持有与 Actions 共用的预览签名时，校验证书指纹并构建可安装的本地 Release，同时运行 Release 单元测试和 Lint |
 | `./build.ps1 -Tasks @(...)` | 执行指定 Gradle 任务，不整理 APK 归档 |
 | `./scripts/prepare-release.ps1 ...` | 正式签名与发行附件，前提见[发布指南](../maintenance/releasing.md) |
 
 Debug 和本地 Release 都支持 `-Abi`、`-Offline` 和 `-Verify`。默认的 `universal` 同时编译四种 ECH 架构。指定 `arm64-v8a`、`armeabi-v7a`、`x86_64` 或 `x86` 时，Go 只编译对应架构。单独构建 ECH 也可运行 `./scripts/build-ech.ps1 -Abi arm64-v8a`。各单架构产物分别保存在 `native/ech/build/<ABI>/`，切回同一架构时 Gradle 可复用已有 AAR。
 
 ```powershell
-./scripts/build-release.ps1 -Abi arm64-v8a -Verify
+./scripts/build-release.ps1 -Abi arm64-v8a -Unsigned -Verify
 ./scripts/build-debug.ps1 -Offline
 ```
 
@@ -61,7 +61,7 @@ Debug 和本地 Release 都支持 `-Abi`、`-Offline` 和 `-Verify`。默认的 
 
 普通应用包名为 `cc.novelia.app`，Debug 默认没有独立后缀。安装到已有同包名应用的设备时，需要签名兼容且版本满足升级要求。不同签名之间迁移前先[备份阅读资料](../data/backup-and-recovery.md)。大书库测试脚本通过 `-PisolatedLibraryTests=true` 使用独立 Debug 包名 `cc.novelia.app.librarytest`，不会覆盖已有应用。
 
-Windows 构建默认将 Gradle 缓存放在 `.gradle-home/`、Android 工具偏好放在 `.local/android/`；显式缓存配置或已有环境变量仍可覆盖。`build.ps1` 的临时文件放在 `outputs/tmp/`，JVM 单元测试的临时夹具放在 `app/build/tmp/<测试任务>/fixtures/`。`scripts/test-large-library.ps1` 会为本次运行明确选择项目内缓存路径，并把设备性能报告取回 `outputs/performance/`。
+Windows 构建默认将 Gradle 缓存放在 `.gradle-home/`、Android 工具偏好放在 `.local/android/.android/`，显式配置或已有环境变量仍可覆盖。根目录的 `.android/` 存放测试签名，清理缓存时务必保留。`build.ps1` 的临时文件放在 `outputs/tmp/`，JVM 单元测试的临时夹具放在 `app/build/tmp/<测试任务>/fixtures/`。`scripts/test-large-library.ps1` 会为本次运行明确选择项目内缓存路径，并把设备性能报告取回 `outputs/performance/`。
 
 ## GitHub Actions 自动预览包
 
@@ -137,7 +137,7 @@ gh auth login
 | JDK | `build.ps1` 手动配置 → `JAVA_HOME` / `JDK_HOME` / `STUDIO_JDK` → PATH → 常见 Android Studio/JDK 安装目录 |
 | SDK | 手动配置 → `local.properties` 的 `sdk.dir` → `ANDROID_HOME` / `ANDROID_SDK_ROOT` → 默认目录 → PATH 中的 adb |
 | Gradle 缓存 | 手动配置 → `GRADLE_USER_HOME` → 项目 `.gradle-home/` |
-| Android 用户目录 | 手动配置 → `ANDROID_USER_HOME` → 项目 `.android/` |
+| Android 用户目录 | 手动配置 → `ANDROID_USER_HOME` → 项目 `.local/android/.android/` |
 
 通常设置环境变量即可：
 

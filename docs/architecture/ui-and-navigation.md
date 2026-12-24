@@ -8,18 +8,22 @@
 
 | 路由 | 用途 |
 | --- | --- |
-| `shelf`、`discover?query={query}`、`community`、`profile` | 四个根标签 |
+| `shelf`、`discover?query={query}&category={category}`、`community?category={category}&query={query}`、`profile` | 书架、发现、社区、我的四个根标签 |
 | `rank`、`keywords` | 排行榜、标签库 |
 | `book/{provider}/{id}`、`reader/{provider}/{id}/{chapter}` | 书籍详情、阅读器 |
+| `local-series/edit/{id}?folder={folderId}&volumes={volumes}` | 新建或编辑本地总集 |
 | `article/{id}`、`compose?article={article}&draft={draft}` | 文章详情、新建/编辑/续写草稿 |
 | `login`、`forum-login` | 小说服务登录、独立论坛登录 |
-| `forum-rules`、`forum-strikes` | 社区守则、处罚记录 |
+| `forum-rules`、`forum-strikes`、`forum-blacklist`、`forum-history` | 社区守则、处罚记录、论坛黑名单、论坛浏览历史 |
 | `settings?section={section}`、`backup`、`sync` | 设置分类（section 可省略）、资料备份、网络与同步；`section=NETWORK` 与 `sync` 共用页面 |
+| `sticker-packs`、`custom-themes`、`tts-settings` | 贴纸集、自定义主题、系统朗读设置 |
+| `chapter-cache`、`unidentified-chapters`、`cached-chapter/{file}?book={book}` | 章节缓存管理、未识别的旧版缓存、按文件阅读缓存章节 |
 | `edge-toolbar`、`edge-toolbar-edit` | 边缘工具栏偏好、快捷入口编辑 |
 | `webdav`、`webdav-server` | WebDAV 同步、服务器配置 |
 | `updates`、`downloads`、`tools` | 更新中心、下载、文件工具 |
-| `notes`、`blocked`、`history` | 笔记、屏蔽、阅读历史 |
+| `notes`、`blocked`、`history`、`reading-stats?book={book}` | 笔记、屏蔽、阅读历史、阅读统计 |
 | `wenku-new`、`edit/{provider}/{id}`、`glossary/{provider}/{id}` | 文库创建、资料编辑、术语 |
+| `local-glossaries`、`local-glossary/{provider}/{id}` | 本地术语表列表、单书本地术语表 |
 | `about`、`licenses`、`web?url={url}` | 关于、许可证、网页兜底 |
 | `ocr` | 旧返回栈兼容入口，重定向至工具页 |
 
@@ -62,7 +66,9 @@ c.openMarkdownLink(url, baseUrl)
 
 ## 状态和异步加载
 
-应用启动先显示 [StartupScreen](../../app/src/main/java/cc/novelia/app/startup/StartupScreen.kt)，按书库、连接配置和会话、标签、界面缓存的实际准备步骤更新状态。`NoveliaApplication.initialization` 在 IO 作用域完成这些准备，`MainActivity` 观察 `startup.progress`，完成后才装配主导航。初始化失败保留加载界面，点击重试继续；协程取消不会转成可重试错误。加载页不添加最短等待，已有进程恢复时可直接进入主界面。网络更新检查、同步和清理仍按后台任务运行。
+冷启动时，[StartupScreen](../../app/src/main/java/cc/novelia/app/startup/StartupScreen.kt) 依次显示“读取书库”和“准备连接”。`NoveliaApplication.initialization` 在 IO 作用域读取书库、书源线路和小说会话。`MainActivity` 观察 `startup.progress`，就绪后装配主导航。初始化失败时保留加载界面，点击重试可继续。协程取消不会转成可重试错误。加载页不设最短等待时间，已有进程恢复时可直接进入主界面。
+
+主界面显示首帧后，应用在后台收集书架标签并扫描贴纸集和草稿。后台 WebDAV 同步也可以触发同一次标签收集。这些任务不阻塞主导航，更新检查、同步和清理也在后台运行。
 
 | 状态 | 放置方式 |
 | --- | --- |
@@ -86,9 +92,10 @@ c.openMarkdownLink(url, baseUrl)
 
 | 条件 | 当前行为 |
 | --- | --- |
-| Activity 可用宽度至少 600 dp | 根标签改用侧边导航 |
-| 书架局部宽度至少 840 dp | 书架与详情双栏 |
-| 阅读器局部宽度至少 840 dp | 常驻目录侧栏 |
+| 根导航可用宽度至少 600 dp | 根标签改用侧边导航 |
+| 书架可用宽度至少 840 dp | 书架与详情双栏 |
+| 书架宽度不足 840 dp、高度至少 480 dp | 扣除书架栏和分隔线后，剩余宽度足够显示详情时也用双栏。详情至少需要 400 dp，大字号下最多需要 480 dp |
+| 阅读器可用宽度至少 840 dp | 关闭双页模式且开启宽屏目录时显示目录侧栏。双页模式用浮层显示目录 |
 | 减少动效或系统关闭动画 | 取消动画、波纹和弹性反馈 |
 | 电子纸 | 使用静态交互，通用列表支持按屏翻动 |
 
