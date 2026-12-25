@@ -83,7 +83,7 @@ private enum class VolumeSheet { Latest, Published, Chinese, Japanese }
     val latest = remember(published, latestDate) { latestDate?.let { date -> published.firstOrNull { it.publishAt == date } } }
     var sheet by rememberSaveable(book.ref.key) { mutableStateOf<VolumeSheet?>(null) }
     val subtitle = when {
-        target != null -> listOf(target.first.title, target.second.continueChapterLabel).filter(String::isNotBlank).joinToString(" · ")
+        target != null -> target.second.continueChapterLabel
         zh + jp > 0 -> "中文文件 $zh 卷 · 日文分卷 $jp 卷"
         mountedCount > 0 -> "本机已挂载 $mountedCount 卷"
         published.isNotEmpty() -> "已出版 ${published.size} 卷"
@@ -93,7 +93,7 @@ private enum class VolumeSheet { Latest, Published, Chinese, Japanese }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         BookReadingCard(if(target != null) "继续阅读" else "查看分卷", subtitle, onRead = {
             if(target != null) c.read(target.first.ref, target.second.chapterId) else onVolumes()
-        }) {
+        }, volumeTitle = target?.first?.volumeDisplayTitle) {
             if(latestDate != null) {
                 val action = if(published.isEmpty()) Modifier else Modifier.motionClickable {
                     sheet = if(latest != null) VolumeSheet.Latest else VolumeSheet.Published

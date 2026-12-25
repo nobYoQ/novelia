@@ -4,9 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
@@ -31,14 +28,12 @@ import cc.novelia.app.ui.theme.monochromeBorder
 internal val WebTagMenuSize = 32.dp
 private val TagInset = 10.dp
 private val TagGap = 6.dp
-private val WarningSize = 14.dp
-private val WarningGap = 4.dp
 
 @Composable internal fun LocalSeriesTags(tags: List<String>, labels: Map<String, String>) {
     val ordered = remember(tags) { tags.filter(String::isNotBlank).distinct() }
     if(ordered.isEmpty()) return
     SelectionContainer {
-        CollapsibleTagFlow(ordered, emptySet(), TagInset, "local-series-tags-toggle", label = { labels[it] ?: it }) { _, text ->
+        CollapsibleTagFlow(ordered, 0, TagInset, "local-series-tags-toggle", label = { labels[it] ?: it }) { _, text ->
             Box(Modifier.heightIn(min = WebTagMenuSize).padding(horizontal = TagInset, vertical = 6.dp),
                 contentAlignment = Alignment.Center) {
                 Text(text, style = MaterialTheme.typography.labelMedium)
@@ -54,14 +49,13 @@ private val WarningGap = 4.dp
     onSearch: (String) -> Unit,
     more: @Composable (String) -> Unit,
 ) {
-    CollapsibleTagFlow(tags, warnings, WebTagMenuSize, "web-tags-toggle",
+    CollapsibleTagFlow(tags, warnings.size, WebTagMenuSize, "web-tags-toggle",
         label = { tag -> labels[tag] ?: KeywordEntry(tag).displayTranslation.ifBlank { tag } }) { tag, text ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f, fill = false).heightIn(min = WebTagMenuSize)
+            Box(Modifier.weight(1f, fill = false).heightIn(min = WebTagMenuSize)
                 .clickable(role = Role.Button, onClickLabel = "搜索标签 $tag") { onSearch(tag) }
                 .padding(start = TagInset, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WarningGap)) {
-                if(tag in warnings) Icon(Icons.Outlined.WarningAmber, "内容提醒", Modifier.size(WarningSize))
+                contentAlignment = Alignment.Center) {
                 Text(text, style = MaterialTheme.typography.labelMedium)
             }
             more(tag)
@@ -71,7 +65,7 @@ private val WarningGap = 4.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun CollapsibleTagFlow(
-    tags: List<String>, warnings: Set<String>, endInset: Dp, toggleTag: String,
+    tags: List<String>, minVisible: Int, endInset: Dp, toggleTag: String,
     label: (String) -> String, chipContent: @Composable (String, String) -> Unit,
 ) {
     if(tags.isEmpty()) return
@@ -90,24 +84,21 @@ private val WarningGap = 4.dp
             var used = 0
             var count = 0
             for(tag in tags) {
-                val warning = if(tag in warnings) WarningSize.roundToPx() + WarningGap.roundToPx() else 0
-                val chip = width(label(tag)) + warning + TagInset.roundToPx() + endInset.roundToPx()
+                val chip = width(label(tag)) + TagInset.roundToPx() + endInset.roundToPx()
                 val remaining = tags.size - count - 1
                 val reserve = if(remaining == 0) 0 else TagGap.roundToPx() + width("+$remaining") + 2 * TagInset.roundToPx()
                 if(used + chip + reserve > constraints.maxWidth) break
                 used += chip + TagGap.roundToPx()
                 count++
             }
-            maxOf(1, warnings.size, count)
+            maxOf(1, minVisible, count)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(TagGap), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val shown = if(expanded) tags else tags.take(visible)
             shown.forEach { tag ->
                 key(tag) {
-                    val warning = tag in warnings
                     Surface(shape = shape, border = monochromeBorder(),
-                        color = if(warning) scheme.errorContainer else scheme.surfaceContainer,
-                        contentColor = if(warning) scheme.onErrorContainer else scheme.primary) {
+                        color = scheme.surfaceContainer, contentColor = scheme.primary) {
                         chipContent(tag, label(tag))
                     }
                 }

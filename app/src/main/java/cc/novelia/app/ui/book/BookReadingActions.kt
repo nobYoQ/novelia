@@ -1,6 +1,7 @@
 package cc.novelia.app.ui.book
 
 import cc.novelia.app.ui.theme.DefaultShapes
+import cc.novelia.app.ui.theme.LocalInterfaceFaces
 import cc.novelia.app.ui.theme.appControlShape
 import cc.novelia.app.ui.theme.monochromeBorder
 import cc.novelia.app.ui.theme.wallpaperCardColor
@@ -13,8 +14,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.R
 import cc.novelia.app.data.library.ReadingDestination
@@ -33,29 +37,52 @@ import cc.novelia.app.ui.shelf.BookFavoriteState
 }
 
 @Composable internal fun BookReadingCard(title: String, subtitle: String?, onRead: () -> Unit,
-    enabled: Boolean = true, leadingIcon: ImageVector? = null, summary: (@Composable () -> Unit)? = null) {
+    enabled: Boolean = true, leadingIcon: ImageVector? = null, volumeTitle: String? = null,
+    summary: (@Composable () -> Unit)? = null) {
     Surface(shape = appControlShape(DefaultShapes.large), border = monochromeBorder(),
         color = wallpaperCardColor(MaterialTheme.colorScheme.surfaceContainer)) {
         Column {
-            ReadButton(title, subtitle, enabled, leadingIcon, onRead)
+            ReadButton(title, subtitle, volumeTitle, enabled, leadingIcon, onRead)
             summary?.invoke()
         }
     }
 }
 
-@Composable private fun ReadButton(title: String, subtitle: String?, enabled: Boolean, leadingIcon: ImageVector?, onRead: () -> Unit) {
+@Composable private fun ReadButton(title: String, subtitle: String?, volumeTitle: String?, enabled: Boolean,
+    leadingIcon: ImageVector?, onRead: () -> Unit) {
+    // 按两行字号确定高度，只随系统字号变化，不随书名或章节长度变化。
+    val type = MaterialTheme.typography
+    val height = with(LocalDensity.current) {
+        maxOf(76.dp, type.titleMedium.lineHeight.toDp() + type.bodyMedium.lineHeight.toDp() + 28.dp)
+    }
     AppButton(onClick = onRead, enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).testTag("book-read-action"),
-        shape = DefaultShapes.large, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+        modifier = Modifier.fillMaxWidth().height(height).testTag("book-read-action"),
+        shape = DefaultShapes.large, contentPadding = PaddingValues(horizontal = 16.dp)) {
         if(leadingIcon == null) Icon(painterResource(R.drawable.ic_desktop_book), null, Modifier.size(26.dp))
         else Icon(leadingIcon, null, Modifier.size(26.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            if(subtitle != null) Text(subtitle, Modifier.testTag("book-resume-chapter"),
-                style = MaterialTheme.typography.bodyMedium)
+            Text(title, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if(subtitle != null) ReadingPosition(subtitle, volumeTitle)
         }
         Spacer(Modifier.width(8.dp))
         Icon(Icons.Outlined.ChevronRight, null, Modifier.size(20.dp))
+    }
+}
+
+@Composable private fun ReadingPosition(subtitle: String, volumeTitle: String?) {
+    val style = MaterialTheme.typography.bodyMedium
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val label = if(volumeTitle.isNullOrBlank()) subtitle else {
+            val prefix = "$volumeTitle · "
+            val faces = LocalInterfaceFaces.current
+            val measurer = rememberTextMeasurer()
+            fun width(text: String) = measurer.measure(faces.interfaceText(text), style, softWrap = false).size.width
+            // 卷名和章名放不下时，至少给章节留半行，避免长文件名挤掉阅读位置。
+            if(width(prefix) <= constraints.maxWidth / 2 || width(prefix + subtitle) <= constraints.maxWidth)
+                prefix + subtitle else subtitle
+        }
+        Text(label, Modifier.testTag("book-resume-chapter"), style = style,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }

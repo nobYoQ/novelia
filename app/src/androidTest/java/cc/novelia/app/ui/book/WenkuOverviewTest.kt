@@ -6,8 +6,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -21,6 +23,8 @@ import cc.novelia.app.ui.saveTestScreenshot
 import cc.novelia.app.ui.theme.AppInteractionMode
 import cc.novelia.app.ui.theme.NoveliaTheme
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
@@ -91,6 +95,31 @@ class WenkuOverviewTest {
         compose.onNodeWithText("local/volume-2/chapter-5").assertIsDisplayed()
     }
 
+    @Test fun longVolumeAndChapterKeepTheSameCompactResumeButton() = withBook(theme = "dark") { app ->
+        val button = compose.onNodeWithTag("book-read-action").performScrollTo()
+        val shortHeight = button.assertTextContains("第 2 卷 · 第 5 章　灯塔的回声").fetchSemanticsNode().size.height
+        val file = "朝霧澪 - 夏の終わりの郵便局Ⅰ　十年後から届いた手紙を頼りに、あの日の海辺で君を待ち続けることにした.epub"
+        val chapter = "第 3 話「灯台の明かりが消える前に、君に伝えておきたかったこと」"
+        app.store.update { state ->
+            val renamed = state.books.map { if(it.book.ref == second) it.copy(book = it.book.copy(title = file)) else it }
+            state.copy(books = renamed, positions = state.positions + (second.key to Position("chapter-3", title = chapter, updatedAt = 4)))
+        }
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("book-read-action") and hasText("第 3 話", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        button.assertTextContains("继续阅读")
+        assertEquals(shortHeight, button.fetchSemanticsNode().size.height)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("book-resume-chapter", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val line = layouts.single()
+        assertEquals(1, line.lineCount)
+        assertTrue("章号应在可见范围内", line.layoutInput.text.text.take(line.getLineEnd(0, visibleEnd = true)).contains("第 3 話"))
+        saveTestScreenshot("wenku-long-resume.png")
+        button.performClick()
+        compose.onNodeWithText("local/volume-2/chapter-3").assertIsDisplayed()
+    }
+
     @Test fun withoutProgressMainButtonOpensVolumesAndSecondaryActionOpensPublications() = withBook(false) {
         compose.onNodeWithTag("book-read-action").assertTextContains("查看分卷")
         saveTestScreenshot("wenku-unread.png")
@@ -121,12 +150,12 @@ class WenkuOverviewTest {
         return app
     }
 
-    private fun withBook(started: Boolean = true, check: (NoveliaApplication) -> Unit) {
+    private fun withBook(started: Boolean = true, theme: String = "light", check: (NoveliaApplication) -> Unit) {
         val app = application()
         val before = app.store.state.value
         try {
             app.store.update { it.copy(books = books, positions = if(started) positions else emptyMap()) }
-            compose.setContent { NoveliaTheme("light") { AppInteractionMode(false, true) {
+            compose.setContent { NoveliaTheme(theme) { AppInteractionMode(false, true) {
                 val nav = rememberNavController()
                 val scope = rememberCoroutineScope()
                 val c = remember { AppController(app, nav, scope, SnackbarHostState()).also {

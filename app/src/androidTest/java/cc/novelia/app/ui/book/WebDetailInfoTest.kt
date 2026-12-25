@@ -40,6 +40,7 @@ class WebDetailInfoTest {
             titleZh = "夏日尽头的邮局", titleJp = "夏の終わりの郵便局", type = "连载中",
             authors = listOf(Author("朝雾澪")), lastReadChapterId = "36", wenkuId = "summer",
             introductionZh = "海边的邮局每年只开七天。哥哥失踪后的第三年，我收到了他从十年后寄来的信。\n信里夹着一张泛黄的船票。\n哥哥在背面写道，“在夏天结束前，别让最后一班船靠岸。”",
+            attentions = listOf("暴力描写"),
             keywords = listOf("奇幻", "青春", "时间旅行", "治愈", "海边小镇", "亲情", "夏日", "邮局"),
             updateAt = updated, totalCharacters = 326418, visited = 184032, jp = 128, sakura = 128, gpt = 112, youdao = 76,
             toc = (1..128).map { n ->
@@ -66,7 +67,10 @@ class WebDetailInfoTest {
         compose.onNodeWithText("关闭").performClick()
         compose.onNodeWithTag("book-intro-toggle").performScrollTo().assertTextContains("展开").performClick()
         compose.onNodeWithTag("book-intro-toggle").performScrollTo().assertTextContains("收起").performClick()
+        compose.onNodeWithContentDescription("更多标签操作 暴力描写").performScrollTo().assertHasClickAction()
+        compose.onNodeWithContentDescription("内容提醒", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("web-tags-toggle").performScrollTo().performClick()
+        saveTestScreenshot("web-detail-tags.png")
         compose.onNodeWithContentDescription("更多标签操作 邮局").performScrollTo().performClick()
         compose.onNodeWithText("编辑标签翻译").assertIsDisplayed()
         compose.onNodeWithText("屏蔽标签").assertIsDisplayed()

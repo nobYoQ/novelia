@@ -43,13 +43,13 @@ internal fun localSeriesProgress(volume: SavedBook, position: Position?): BookPr
         else -> "添加分卷"
     }
     val subtitle = when {
-        target != null -> listOf(target.first.volumeDisplayTitle, target.second.continueChapterLabel)
-            .filter(String::isNotBlank).joinToString(" · ")
+        target != null -> target.second.continueChapterLabel
         volumes.isNotEmpty() -> volumes.first().book.volumeDisplayTitle
         else -> "从本地书架选择"
     }
     Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
-        BookReadingCard(title, subtitle, onRead, leadingIcon = if(volumes.isEmpty()) Icons.Outlined.Add else null) {
+        BookReadingCard(title, subtitle, onRead, leadingIcon = if(volumes.isEmpty()) Icons.Outlined.Add else null,
+            volumeTitle = target?.first?.volumeDisplayTitle) {
             progress?.fraction?.let { fraction ->
                 val label = if(progress.localFraction != null) "约 ${progress.percent}%" else "${progress.percent}%"
                 VolumeProgress(fraction, label)
