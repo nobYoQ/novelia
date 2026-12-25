@@ -85,7 +85,6 @@ import cc.novelia.app.ui.components.book.bookRowStatus
 import cc.novelia.app.ui.components.base.ChoiceRow
 import cc.novelia.app.ui.components.base.ConfirmDialog
 import cc.novelia.app.ui.components.documents.CreateBookDocument
-import cc.novelia.app.ui.components.documents.DocumentPickerFallback
 import cc.novelia.app.ui.components.documents.DocumentPickerTypes
 import cc.novelia.app.ui.components.documents.rememberOpenMultipleDocumentsPicker
 import cc.novelia.app.files.exporting.prepareLocalBookExport
@@ -184,7 +183,7 @@ import kotlinx.coroutines.withContext
             onSharedDocumentsConsumed(sharedDocuments)
         }
     }
-    val importer = rememberOpenMultipleDocumentsPicker(DocumentPickerTypes.Books) { uris ->
+    val importer = rememberOpenMultipleDocumentsPicker(DocumentPickerTypes.Books, c.snackbar, fallbackEnabled = !importing) { uris ->
         importModel.start(uris)
     }
     val importLocalFiles = {
@@ -284,7 +283,6 @@ import kotlinx.coroutines.withContext
     }) { padding ->
         ShelfPager(tab, { tab = it }, enabled = !batchWorking && !cloudBusy, modifier = Modifier.padding(padding),
             controls = {
-                DocumentPickerFallback(importer, enabled = !importing)
                 DocumentImportPanel(importModel, c::book)
             }) { page ->
             val active = page == tab

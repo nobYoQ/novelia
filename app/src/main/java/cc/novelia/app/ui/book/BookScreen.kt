@@ -10,7 +10,6 @@ import cc.novelia.app.ui.components.base.AppPageTabs
 import cc.novelia.app.ui.components.base.AppButton
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.AppIconButton
-import cc.novelia.app.ui.components.documents.DocumentPickerFallback
 import cc.novelia.app.ui.components.documents.DocumentPickerTypes
 import cc.novelia.app.ui.components.documents.rememberOpenDocumentPicker
 import androidx.compose.animation.core.tween
@@ -142,7 +141,7 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(ref, profile?.username) { favorite = null }
     var progressChoice by remember { mutableStateOf<Pair<ReadingDestination, ReadingDestination>?>(null) }
     var uploadBusy by remember { mutableStateOf(false) }
-    val uploader = rememberOpenDocumentPicker(DocumentPickerTypes.Volumes) { uri -> uri?.let { c.action("分卷上传完成") { uploadBusy = true; try { withContext(Dispatchers.IO) { val (name, bytes) = readDocument(c, it); require(name.substringAfterLast('.').lowercase() in listOf("epub", "txt") && bytes.size <= 40 * 1024 * 1024) { "文库上传支持不超过 40 MB 的 EPUB / TXT" }; val file = File(c.app.cacheDir, "upload-${System.nanoTime()}"); try { file.writeBytes(bytes); c.api.uploadVolume(ref, name, file) } finally { file.delete() } }; version++ } finally { uploadBusy = false } } } }
+    val uploader = rememberOpenDocumentPicker(DocumentPickerTypes.Volumes, c.snackbar, fallbackEnabled = !uploadBusy && tab == 1) { uri -> uri?.let { c.action("分卷上传完成") { uploadBusy = true; try { withContext(Dispatchers.IO) { val (name, bytes) = readDocument(c, it); require(name.substringAfterLast('.').lowercase() in listOf("epub", "txt") && bytes.size <= 40 * 1024 * 1024) { "文库上传支持不超过 40 MB 的 EPUB / TXT" }; val file = File(c.app.cacheDir, "upload-${System.nanoTime()}"); try { file.writeBytes(bytes); c.api.uploadVolume(ref, name, file) } finally { file.delete() } }; version++ } finally { uploadBusy = false } } } }
     Screen(if(ref.isWenku) "文库详情" else "作品详情", onBack, actions = {
         ContentShareButton(ref.url, shareCard, "分享作品", c::share)
         Box { AppIconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "更多操作") }; AppDropdownMenu(menu, { menu = false }) {
@@ -202,8 +201,7 @@ import kotlinx.coroutines.withContext
                             if(detail.volumeJp.isNotEmpty() || detail.volumeZh.isNotEmpty()) item { MetaParagraph("译文情况", "中文文件 ${detail.volumeZh.size} 卷 · 日文分卷 ${detail.volumeJp.size} 卷\nSakura ${detail.volumeJp.sumOf { it.sakura }} · GPT ${detail.volumeJp.sumOf { it.gpt }} · 有道 ${detail.volumeJp.sumOf { it.youdao }} / ${detail.volumeJp.sumOf { it.total }}") }
                         }
                         1 -> WenkuVolumesPanel(c, book, detail, uploadBusy,
-                            onUpload = uploader.launch, onRefresh = refresh,
-                            pickerFallback = { if(detail != null) DocumentPickerFallback(uploader, enabled = !uploadBusy) })
+                            onUpload = uploader.launch, onRefresh = refresh)
                         2 -> NovelCommentsPanel(c, "wenku-${ref.id}")
                     }
             }

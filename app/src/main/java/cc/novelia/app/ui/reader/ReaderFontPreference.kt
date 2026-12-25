@@ -27,9 +27,9 @@ import cc.novelia.app.ui.account.ProfileMenuRow
 import cc.novelia.app.ui.components.base.preferenceClick
 import cc.novelia.app.ui.components.base.*
 import cc.novelia.app.ui.components.base.AppText as Text
-import cc.novelia.app.ui.components.documents.DocumentPickerFallback
 import cc.novelia.app.ui.components.documents.DocumentPickerTypes
 import cc.novelia.app.ui.components.documents.rememberOpenMultipleDocumentsPicker
+import cc.novelia.app.ui.feedback.StickerSnackbarHost
 import cc.novelia.app.ui.theme.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -101,6 +101,15 @@ import kotlinx.coroutines.launch
     }
 }
 
+// 字体面板使用独立窗口，提示浮在滚动区内，避免挡住底部的导入和完成按钮。
+@Composable private fun ColumnScope.FontOptionList(snackbar: SnackbarHostState, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.weight(1f)) {
+        AppScrollColumn(Modifier.fillMaxSize(), contentModifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            content = content)
+        Box(Modifier.align(Alignment.BottomCenter)) { StickerSnackbarHost(snackbar) }
+    }
+}
+
 @Composable private fun ColumnScope.ReaderFontOptions(context: Context, fonts: LanguageFonts, defaults: LanguageFonts?,
     reader: Boolean, language: FontLanguage, select: (FontLanguage) -> Unit, onChange: (LanguageFonts) -> Unit,
     onDismiss: () -> Unit) {
@@ -137,7 +146,9 @@ import kotlinx.coroutines.launch
     val displayedFonts = if (reader) fonts else fonts.withInterfaceDefaults()
     val faces = rememberLanguageFaces(displayedFonts, if (reader) LocalInterfaceFaces.current else null, context)
     val font = faces[language]
-    val picker = rememberOpenMultipleDocumentsPicker(DocumentPickerTypes.Fonts) { uris ->
+    val enabled = !importing && !deleting
+    val snackbar = remember { SnackbarHostState() }
+    val picker = rememberOpenMultipleDocumentsPicker(DocumentPickerTypes.Fonts, snackbar, fallbackEnabled = enabled) { uris ->
         if(uris.isNotEmpty()) scope.launch {
             importing = true
             feedback = null
@@ -160,13 +171,12 @@ import kotlinx.coroutines.launch
         }
     }
     val colors = MaterialTheme.colorScheme
-    val enabled = !importing && !deleting
     val library = (importedFonts + listOfNotNull(choice?.custom?.takeIf { it.valid })).distinctBy { it.id }
     fun choose(value: FontChoice?) { feedback = null; onChange(fonts.with(language, value)) }
 
     FontLanguageTabs(language, enabled, select)
     key(language) {
-        AppScrollColumn(Modifier.weight(1f), contentModifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
+        FontOptionList(snackbar) {
             val label = displayedFonts[language]?.label ?: if (reader) "跟随界面 · ${LocalInterfaceFonts.current[language]?.label ?: "系统默认"}" else "系统默认"
             FontSpecimen(language, font, label)
             if (!font.available) Text("字体在本机不可用，暂用系统字体。请重新导入。", style = MaterialTheme.typography.bodySmall,
@@ -206,7 +216,6 @@ import kotlinx.coroutines.launch
         }
     }
     HorizontalDivider(color = colors.outlineVariant)
-    DocumentPickerFallback(picker, enabled = enabled)
     feedback?.let { Text(it, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), style = MaterialTheme.typography.bodySmall) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

@@ -30,6 +30,27 @@ class ReadingHistoryRemovalTest {
         }
     }
 
+    @Test fun batchRemovalMigratesOnceAndOnlyRemovesSelectedLocalHistory() {
+        val other = BookRef("local", "other")
+        val legacy = LibraryState(
+            books = listOf(SavedBook(BookCard(web, "网络小说",
+                cloudReading = CloudReadingProgress("reader", lastReadAt = 1234)))),
+            positions = listOf(local, web, other).associate { it.key to position },
+            notes = listOf(Note("note", local.key, position.chapterId, 3, "摘录", "笔记")),
+            historyPaused = true,
+        )
+        assertSame(legacy, legacy.withoutReadingHistory(emptySet()))
+        val before = legacy.withMigratedReadingHistory()
+        val keys = setOf(local.key, web.key, "local/missing")
+        val after = legacy.withoutReadingHistory(keys)
+        assertEquals(before.copy(readingHistory = before.readingHistory.filterKeys { it == other.key }), after)
+        assertEquals(setOf(other.key), after.readingHistory.keys)
+        assertEquals(setOf(SyncDomain.HISTORY), WebDavProjection.affectedLibraryDomains(before, after))
+        val reloaded = appJson.decodeFromString<LibraryState>(appJson.encodeToString(after)).withMigratedReadingHistory()
+        assertEquals(after, reloaded)
+        assertEquals(after, reloaded.withoutReadingHistory(keys))
+    }
+
     @Test fun deletingFromLegacyStateMigratesOtherBooksOnlyOnceAndNewReadingCanAddHistoryAgain() {
         val legacy = LibraryState(positions = mapOf(local.key to position, web.key to position))
         val removed = legacy.withoutReadingHistory(local)

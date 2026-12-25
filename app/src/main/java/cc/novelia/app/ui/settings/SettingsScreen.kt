@@ -6,7 +6,6 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import cc.novelia.app.ui.components.documents.DocumentPickerFallback
 import cc.novelia.app.ui.components.documents.DocumentPickerTypes
 import cc.novelia.app.ui.components.documents.rememberOpenDocumentPicker
 import androidx.compose.animation.AnimatedContent
@@ -106,7 +105,7 @@ internal enum class SettingsSection(val title: String, val summary: String) {
         reader = result.tab != null || result.key == "preferences"
     }
     val targetKey = searchTarget?.takeIf { it.section == selectedSection && it.tab == null }?.key
-    val keywordTransfer = rememberKeywordTransfer(c)
+    val keywordTransfer = rememberKeywordTransfer(c, selectedSection == SettingsSection.KEYWORDS)
     val keywordLibrary by c.app.keywords.state.collectAsStateWithLifecycle()
     val cacheRevision by c.store.chapterCacheRevision.collectAsStateWithLifecycle()
     var storageRefresh by remember { mutableIntStateOf(0) }
@@ -122,7 +121,7 @@ internal enum class SettingsSection(val title: String, val summary: String) {
             }
         }
     }
-    val importSettings = rememberOpenDocumentPicker(DocumentPickerTypes.Json) { uri ->
+    val importSettings = rememberOpenDocumentPicker(DocumentPickerTypes.Json, c.snackbar, fallbackEnabled = selectedSection == SettingsSection.STORAGE) { uri ->
         if (uri != null) c.action {
             val missingImages = c.store.customThemes.change {
                 val backup = appJson.decodeFromString<SettingsBackup>(readDocument(c, uri).second.toString(Charsets.UTF_8))
@@ -287,7 +286,6 @@ internal enum class SettingsSection(val title: String, val summary: String) {
         item { ProfileSectionTitle("应用设置导入与导出") }
         item(key = "export") { ProfileMenuRow("导出普通设置", "阅读偏好、外观与屏蔽名单，不含账号会话", Icons.Outlined.IosShare, { exportSettings.launch("novelia-settings.json") }) }
         item(key = "import") { ProfileMenuRow("导入普通设置", "从 Novelia 设置文件恢复偏好", Icons.Outlined.FileOpen, { importSettings.launch() }) }
-        if(importSettings.showFallback) item { DocumentPickerFallback(importSettings) }
         item { ProfileSectionTitle("本地数据与卸载") }
         item(key = "uninstall") { ProfileSummary("卸载时保留应用数据", if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
             "已启用系统保留选项。卸载时请在系统确认框中勾选“保留应用数据”；不勾选会删除应用数据。选项是否显示及默认勾选状态由系统决定。重新安装相同签名的应用可继续使用保留的数据；卸载前仍建议导出阅读资料备份。"

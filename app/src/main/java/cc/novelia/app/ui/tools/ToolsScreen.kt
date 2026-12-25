@@ -9,7 +9,6 @@ import cc.novelia.app.ui.components.base.AppButton
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.AppOutlinedButton
 import androidx.activity.compose.rememberLauncherForActivityResult
-import cc.novelia.app.ui.components.documents.DocumentPickerFallback
 import cc.novelia.app.ui.components.documents.DocumentPickerTypes
 import cc.novelia.app.ui.components.documents.rememberOpenDocumentPicker
 import androidx.compose.foundation.layout.*
@@ -46,7 +45,7 @@ import cc.novelia.app.files.exporting.PendingExportFiles
     val exportFiles = remember(c.store) { PendingExportFiles(c.store.exportsDir) }
     var pendingExportId by rememberSaveable { mutableStateOf<String?>(null) }
     var preparingExport by remember { mutableStateOf(false) }
-    val picker = rememberOpenDocumentPicker(if(tool < 2) DocumentPickerTypes.Epub else DocumentPickerTypes.Text) { uri -> uri?.let { c.action { val file = withContext(Dispatchers.IO) { readDocument(c, it) }; picked = file; if(tool >= 2) input = withContext(Dispatchers.Default) { DocumentTools.decodeText(file.second) } } } }
+    val picker = rememberOpenDocumentPicker(if(tool < 2) DocumentPickerTypes.Epub else DocumentPickerTypes.Text, c.snackbar, fallbackEnabled = !busy) { uri -> uri?.let { c.action { val file = withContext(Dispatchers.IO) { readDocument(c, it) }; picked = file; if(tool >= 2) input = withContext(Dispatchers.Default) { DocumentTools.decodeText(file.second) } } } }
     val exporter = rememberLauncherForActivityResult(CreateBookDocument()) { uri ->
         val id = pendingExportId
         pendingExportId = null
@@ -78,7 +77,6 @@ import cc.novelia.app.files.exporting.PendingExportFiles
         ProfileChoiceRow("工具", tools, tool) { if (!busy) { tool = it; output = ""; resultBytes = null; error = null } }
         ProfileDetailCard {
         AppOutlinedButton(onClick = { picker.launch() }, Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 20.dp), enabled = !busy) { Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(picked?.first ?: "选择文件") }
-        DocumentPickerFallback(picker, enabled = !busy)
         if(tool >= 2) AppTextField(input, { input = it }, enabled = !busy, label = { Text("粘贴或编辑文本") }, minLines = 7, maxLines = 14, modifier = Modifier.fillMaxWidth().padding(20.dp))
         AppButton(onClick = {
             val selectedTool = tool; val selectedFile = picked; val selectedInput = input

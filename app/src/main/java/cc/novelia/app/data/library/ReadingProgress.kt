@@ -14,9 +14,13 @@ fun LibraryState.withMigratedReadingHistory(): LibraryState {
     return copy(readingHistory = migrated + readingHistory, historyMigrated = true)
 }
 
+fun LibraryState.withoutReadingHistory(ref: BookRef): LibraryState = withoutReadingHistory(setOf(ref.key))
+
 /** 只删除选定书目的历史摘要，保留续读位置、收藏、笔记和统计。 */
-fun LibraryState.withoutReadingHistory(ref: BookRef): LibraryState = withMigratedReadingHistory().let {
-    it.copy(readingHistory = it.readingHistory - ref.key)
+fun LibraryState.withoutReadingHistory(keys: Set<String>): LibraryState {
+    if (keys.isEmpty()) return this
+    val state = withMigratedReadingHistory()
+    return state.copy(readingHistory = state.readingHistory - keys)
 }
 
 /**

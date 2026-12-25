@@ -51,7 +51,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
 
 @Composable internal fun WenkuVolumesPanel(
     c: AppController, book: BookCard, detail: WenkuDetail?, uploadBusy: Boolean,
-    onUpload: () -> Unit, onRefresh: () -> Unit, pickerFallback: @Composable () -> Unit = {},
+    onUpload: () -> Unit, onRefresh: () -> Unit,
 ) {
     val profile by c.session.profile.collectAsStateWithLifecycle()
     val library by c.store.state.collectAsStateWithLifecycle()
@@ -108,7 +108,6 @@ import cc.novelia.app.ui.theme.appReducedMotion
         return
     }
     Column {
-        pickerFallback()
         if(!selecting) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             if(parent != null) AppTextButton({ managing = true }) { Text("管理挂载") }
             if(files.mounted.isNotEmpty()) {

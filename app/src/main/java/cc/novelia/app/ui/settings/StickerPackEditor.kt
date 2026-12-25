@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun StickerPackEditor(store: StickerPackStore, draft: StickerDraft, onBack: () -> Unit, onSaved: (LocalStickerPack) -> Unit) {
+internal fun StickerPackEditor(store: StickerPackStore, draft: StickerDraft, snackbar: SnackbarHostState, onBack: () -> Unit, onSaved: (LocalStickerPack) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val images = remember(draft) { draft.pack.images() }
@@ -65,7 +65,7 @@ internal fun StickerPackEditor(store: StickerPackStore, draft: StickerDraft, onB
         catch(e: CancellationException) { throw e }
         catch(e: Exception) { error = "草稿暂未保存：${e.friendlyMessage()}" }
     }
-    val singlePicker = rememberOpenDocumentPicker(DocumentPickerTypes.Images) { uri ->
+    val singlePicker = rememberOpenDocumentPicker(DocumentPickerTypes.Images, snackbar, fallbackEnabled = !busy && tab == 0) { uri ->
         val slot = StickerSlot.entries.firstOrNull { it.key == pickingSlot }
         if(uri != null && slot != null) operation {
             store.addImages(draft.id, listOf(slot to {
@@ -74,7 +74,7 @@ internal fun StickerPackEditor(store: StickerPackStore, draft: StickerDraft, onB
             pickingSlot = null
         }
     }
-    val multiplePicker = rememberOpenMultipleDocumentsPicker(DocumentPickerTypes.Images) { uris ->
+    val multiplePicker = rememberOpenMultipleDocumentsPicker(DocumentPickerTypes.Images, snackbar, fallbackEnabled = !busy && tab == 0) { uris ->
         if(uris.isNotEmpty()) operation {
             val names = withContext(Dispatchers.IO) {
                 uris.map { uri -> context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -99,12 +99,10 @@ internal fun StickerPackEditor(store: StickerPackStore, draft: StickerDraft, onB
                     ProfileDetailList(Modifier.fillMaxSize()) {
                         if(tab == 0) {
                             item(key = "summary") { StickerEditorSummary(title, images[StickerSlot.Neutral], images.size) { tab = 1 } }
-                            item(key = "import") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item(key = "import") {
                                 AppOutlinedButton(multiplePicker.launch, enabled = !busy,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sticker-images-import")) { Text("批量添加图片") }
-                                DocumentPickerFallback(multiplePicker, enabled = !busy)
-                                DocumentPickerFallback(singlePicker, enabled = !busy)
-                            } }
+                            }
                             item(key = "pictures-title") { ProfileSectionTitle("点选表情，添加或替换图片") }
                             items(StickerSlot.entries.chunked(columns), key = { "slots-${it.first().key}" }) { row ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

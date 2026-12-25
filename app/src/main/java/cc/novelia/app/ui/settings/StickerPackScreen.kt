@@ -55,7 +55,7 @@ internal fun StickerPackScreen(c: AppController) {
             finally { busy = false }
         }
     }
-    val importer = rememberOpenDocumentPicker(DocumentPickerTypes.Backup) { uri ->
+    val importer = rememberOpenDocumentPicker(DocumentPickerTypes.Backup, c.snackbar, fallbackEnabled = !busy && draftId == null && previewId == null) { uri ->
         if(uri != null) operation {
             val pack = withContext(Dispatchers.IO) {
                 c.app.contentResolver.openInputStream(uri)?.use { store.importArchive(it) } ?: kotlin.error("无法读取贴纸包")
@@ -84,7 +84,7 @@ internal fun StickerPackScreen(c: AppController) {
         }
     }
     if(draft != null) {
-        StickerPackEditor(store, draft, onBack = { draftId = null; cachedDraft = null }, onSaved = { pack ->
+        StickerPackEditor(store, draft, c.snackbar, onBack = { draftId = null; cachedDraft = null }, onSaved = { pack ->
             c.store.update { it.copy(stickerPackId = pack.id) }
             draftId = null
             cachedDraft = null
@@ -128,7 +128,6 @@ internal fun StickerPackScreen(c: AppController) {
                                 primaryModifier = Modifier.testTag("sticker-pack-create"), secondaryModifier = Modifier.testTag("sticker-pack-import"))
                         }
                     }
-                    DocumentPickerFallback(importer, enabled = !busy)
                     if(busy) AppLinearProgressIndicator(Modifier.fillMaxWidth())
                     (error ?: library.error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if(library.drafts.isNotEmpty()) ProfileSectionTitle("未完成的制作 · ${library.drafts.size}")

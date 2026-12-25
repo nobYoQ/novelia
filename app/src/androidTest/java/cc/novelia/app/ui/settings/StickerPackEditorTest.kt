@@ -1,6 +1,7 @@
 package cc.novelia.app.ui.settings
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -30,7 +31,7 @@ class StickerPackEditorTest {
             var savedId: String? = null
             restoration.setContent {
                 val state by store.state.collectAsState()
-                MaterialTheme { StickerPackEditor(store, state.drafts.firstOrNull { it.id == id } ?: initial, {}, { savedId = it.id }) }
+                MaterialTheme { StickerPackEditor(store, state.drafts.firstOrNull { it.id == id } ?: initial, remember { SnackbarHostState() }, {}, { savedId = it.id }) }
             }
             compose.onNodeWithTag("sticker-pack-save").assertIsNotEnabled()
             compose.onNodeWithText("名称与配色").performClick()

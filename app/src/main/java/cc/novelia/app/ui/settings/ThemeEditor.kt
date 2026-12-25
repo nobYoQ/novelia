@@ -71,7 +71,7 @@ private val presetSaver = Saver<ThemePreset, String>(
             finally { busy = false }
         }
     }
-    val picker = rememberOpenDocumentPicker(DocumentPickerTypes.Images) { uri ->
+    val picker = rememberOpenDocumentPicker(DocumentPickerTypes.Images, c.snackbar, fallbackEnabled = !busy && tab == EditorTab.Background && useImage) { uri ->
         if (uri != null) operation {
             val hash = files.pickImage(session) { context.contentResolver.openInputStream(uri) ?: error("无法读取背景图片") }
             picked = hash
@@ -142,7 +142,6 @@ private val presetSaver = Saver<ThemePreset, String>(
                             Text(if (draft.image == null) "选择背景图片" else "更换背景图片")
                         }
                         if (draft.image == null) Text("JPG、PNG 或 WebP，最大 16 MB", style = MaterialTheme.typography.bodySmall)
-                        DocumentPickerFallback(picker, enabled = !busy)
                     }
                     if (draft.image != null) {
                         item { ThemeSlider("图片模糊", draft.blur) { draft = draft.copy(blur = it) } }

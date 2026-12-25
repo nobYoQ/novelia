@@ -58,7 +58,7 @@ class ProfileDetailLayoutTest {
             listOption("启动时检查应用更新").assertIsDisplayed()
             saveTestScreenshot("profile-secondary-network-${if(mode) "eink" else "large-dark"}.png")
             compose.runOnIdle { page = "history" }
-            listOption("原站云端").performClick()
+            compose.onNodeWithText("原站云端").assertIsDisplayed().performClick()
             listOption("登录").assertIsDisplayed()
             compose.runOnIdle { page = "backup" }
             listOption("选择备份并检查").assertIsDisplayed().assertIsEnabled()

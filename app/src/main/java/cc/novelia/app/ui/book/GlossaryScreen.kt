@@ -139,7 +139,7 @@ internal fun AppController.openLocalGlossary(book: BookRef, title: String? = nul
         require(c.store.recoveryIssue.value == null) { "请先恢复本地资料再修改术语表" }
         c.store.updateAndFlush { current -> current.saveLocalGlossary(ref, transform(current.localGlossary(ref)), bookLabel) }
     }
-    val importer = rememberOpenDocumentPicker(DocumentPickerTypes.Json) { uri ->
+    val importer = rememberOpenDocumentPicker(DocumentPickerTypes.Json, c.snackbar, fallbackEnabled = local && !busy) { uri ->
         if (local && uri != null) c.action("已导入本地术语表，重名词条保留原值") {
             val parsed = withContext(Dispatchers.IO) {
                 val (_, bytes) = readDocument(c, uri)
@@ -163,7 +163,6 @@ internal fun AppController.openLocalGlossary(book: BookRef, title: String? = nul
         if (local || canPublish && remote != null) AppIconButton({ editing = "" }) { Icon(Icons.Outlined.Add, "添加词条") }
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (local) DocumentPickerFallback(importer, enabled = !busy)
             val missing = remember(localTerms) { localTerms.values.count { it.translation.isNullOrBlank() } }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val stacked = maxWidth < 320.dp * LocalDensity.current.fontScale

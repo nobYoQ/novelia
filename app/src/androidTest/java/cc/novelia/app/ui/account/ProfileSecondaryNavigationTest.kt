@@ -32,7 +32,7 @@ class ProfileSecondaryNavigationTest {
             compose.runOnIdle { app.store.update { it.copy(theme = "light", reducedMotion = true, reader = it.reader.copy(eInkMode = false)) } }
             compose.onNodeWithText("我的").performClick()
             val pages = listOf(
-                Triple("history", "阅读历史", "历史来源"),
+                Triple("history", "阅读历史", "此设备"),
                 Triple("downloads", "下载管理", "批量操作"),
                 Triple("updates", "书架更新", "检查更新"),
                 Triple("notes", "书签与笔记", "全部书籍"),
