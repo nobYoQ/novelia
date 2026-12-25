@@ -41,6 +41,7 @@ internal fun LazyListScope.mountedVolumeItems(
     c: AppController, library: LibraryState, volumes: List<SavedBook>,
     sourceLabel: (SavedBook) -> String?, action: (@Composable (SavedBook) -> Unit)? = null,
     selectedKeys: Set<String> = emptySet(), onSelect: ((String) -> Unit)? = null, enabled: Boolean = true,
+    localSeries: Boolean = false, currentVolume: BookRef? = null,
 ) {
     items(volumes.size, key = { volumes[it].book.ref.key }, contentType = { "mounted-volume" }) { index ->
         val volume = volumes[index]
@@ -61,25 +62,35 @@ internal fun LazyListScope.mountedVolumeItems(
                 current.withVolumeOrder(parent.book.ref.key, keys)
             }
         }
+        val click: () -> Unit = { if(onSelect != null) onSelect(ref.key) else c.book(ref) }
+        val longClick: (() -> Unit)? = if(onSelect == null && !buttons && volumes.size > 1) ({ menu = true }) else null
+        val trailing: @Composable () -> Unit = {
+            if(onSelect != null) AppCheckbox(ref.key in selectedKeys, onCheckedChange = null, enabled = enabled)
+            else if(action != null) action(volume) else AppIconButton({ c.showBookDetails(ref) }) {
+                Icon(Icons.Outlined.Info, "查看 ${volume.book.title} 详情", if(localSeries) Modifier.size(18.dp) else Modifier)
+            }
+        }
+        val orderButtons: (@Composable () -> Unit)? = if(buttons) ({
+            Column {
+                AppIconButton({ move(-1) }, enabled = index > 0, modifier = Modifier.size(48.dp).testTag("volume-up-${ref.key}")) {
+                    Icon(Icons.Outlined.KeyboardArrowUp, "上移 ${volume.book.title}")
+                }
+                AppIconButton({ move(1) }, enabled = index < volumes.lastIndex, modifier = Modifier.size(48.dp).testTag("volume-down-${ref.key}")) {
+                    Icon(Icons.Outlined.KeyboardArrowDown, "下移 ${volume.book.title}")
+                }
+            }
+        }) else null
         Box {
-            MountedVolumeRow(volume, library.positions[ref.key], onClick = { if(onSelect != null) onSelect(ref.key) else c.book(ref) },
-                checked = if(onSelect != null) ref.key in selectedKeys else null, enabled = enabled,
-                onLongClick = if(onSelect == null && !buttons && volumes.size > 1) ({ menu = true }) else null,
-                sourceLabel = sourceLabel(volume), trailing = {
-                    if(onSelect != null) AppCheckbox(ref.key in selectedKeys, onCheckedChange = null, enabled = enabled)
-                    else if(action != null) action(volume) else AppIconButton({ c.showBookDetails(ref) }) {
-                        Icon(Icons.Outlined.Info, "查看 ${volume.book.title} 详情")
-                    }
-                }, orderButtons = if(buttons) ({
-                    Column {
-                        AppIconButton({ move(-1) }, enabled = index > 0, modifier = Modifier.size(48.dp).testTag("volume-up-${ref.key}")) {
-                            Icon(Icons.Outlined.KeyboardArrowUp, "上移 ${volume.book.title}")
-                        }
-                        AppIconButton({ move(1) }, enabled = index < volumes.lastIndex, modifier = Modifier.size(48.dp).testTag("volume-down-${ref.key}")) {
-                            Icon(Icons.Outlined.KeyboardArrowDown, "下移 ${volume.book.title}")
-                        }
-                    }
-                }) else null)
+            if(localSeries) {
+                LocalSeriesVolumeRow(volume, library.positions[ref.key], sourceLabel(volume),
+                    current = ref == currentVolume,
+                    divider = index > 0 && ref != currentVolume && volumes[index - 1].book.ref != currentVolume,
+                    onClick = click, onLongClick = longClick, trailing = trailing, orderButtons = orderButtons)
+            } else {
+                MountedVolumeRow(volume, library.positions[ref.key], onClick = click, onLongClick = longClick,
+                    checked = if(onSelect != null) ref.key in selectedKeys else null, enabled = enabled,
+                    sourceLabel = sourceLabel(volume), trailing = trailing, orderButtons = orderButtons)
+            }
             if(menu) AppDropdownMenu(true, { menu = false }) {
                 DropdownMenuItem({ Text("上移一位") }, { move(-1) }, enabled = index > 0)
                 DropdownMenuItem({ Text("下移一位") }, { move(1) }, enabled = index < volumes.lastIndex)

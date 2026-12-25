@@ -3,21 +3,30 @@ package cc.novelia.app.ui.book
 import cc.novelia.app.sharing.shareCard
 import cc.novelia.app.ui.components.base.ContentShareButton
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.library.mountedVolumes
 import cc.novelia.app.data.model.BookRef
@@ -27,17 +36,26 @@ import cc.novelia.app.ui.components.base.AppIconButton
 import cc.novelia.app.ui.components.base.ConfirmDialog
 import cc.novelia.app.ui.components.base.EmptyState
 import cc.novelia.app.ui.components.base.Screen
-import cc.novelia.app.ui.components.base.SectionTitle
 import cc.novelia.app.ui.components.base.AppTextButton
+import cc.novelia.app.ui.components.book.LocalSeriesTags
 import cc.novelia.app.ui.components.book.rememberCustomBookCover
-import cc.novelia.app.ui.components.media.MetaParagraph
 import cc.novelia.app.ui.navigation.AppController
+import cc.novelia.app.ui.shelf.ContinueReadingOverlay
 
 @Composable internal fun LocalSeriesScreen(c: AppController, ref: BookRef, onBack: () -> Unit) {
     val state by c.store.state.collectAsStateWithLifecycle()
     val keywordIndex by c.app.keywords.displayIndex.collectAsStateWithLifecycle()
     val parent = remember(state.books, ref) { state.books.firstOrNull { it.book.ref == ref } }
     val volumes = remember(state.books, parent) { parent?.let { state.mountedVolumes(it) }.orEmpty() }
+    val target = rememberVolumeReadingTarget(volumes, state.positions)
+    val editVolumes = { c.editLocalSeries(ref, startAtVolumes = true) }
+    val read = {
+        when {
+            target != null -> c.read(target.first.ref, target.second.chapterId)
+            volumes.isNotEmpty() -> c.book(volumes.first().book.ref)
+            else -> editVolumes()
+        }
+    }
     val sources = rememberVolumeSources(state)
     var menu by remember(ref) { mutableStateOf(false) }
     var dissolving by rememberSaveable(ref.key) { mutableStateOf(false) }
@@ -55,20 +73,32 @@ import cc.novelia.app.ui.navigation.AppController
             }
         }
     }) { padding ->
-        VolumeList(c, state, volumes, "local-series-detail", Modifier.padding(padding)) {
+        val list = rememberLazyListState()
+        // 封面和阅读卡片同属首项，只有整项滚出视口后才需要悬浮续读入口。
+        val pastHeader by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+        val floating = target?.takeIf { pastHeader }
+        BookContentsList(list, floating != null, Modifier.padding(padding),
+            listModifier = Modifier.testTag("local-series-detail"), button = { placement, _ ->
+                ContinueReadingOverlay(floating, { book, position -> c.read(book.ref, position.chapterId) },
+                    placement, expanded = false, tagPrefix = "volume-continue")
+            }) {
             if(parent == null) item { EmptyState("总集已不在书架", "可以返回书架查看其他总集。") }
             else {
-                item {
+                item("header-${ref.key}") {
                     val summary = listOf(parent.book.authors.joinToString("、"), "${volumes.size} 卷", parent.folder)
                         .filter(String::isNotBlank).joinToString(" · ")
                     BookHero(parent.book, summary, state, cover)
+                    LocalSeriesReadingCard(volumes, target, read)
                 }
-                if(parent.book.tags.isNotEmpty()) item {
-                    MetaParagraph("标签", parent.book.tags.joinToString(" · ") { keywordIndex.labels[it] ?: it })
+                val hasTags = parent.book.tags.any(String::isNotBlank)
+                if(hasTags || parent.seriesDescription.isNotBlank()) item("intro-${ref.key}") {
+                    BookIntroduction(parent.seriesDescription, language = null, hasTags = hasTags, showDivider = false) {
+                        LocalSeriesTags(parent.book.tags, keywordIndex.labels)
+                    }
                 }
-                if(parent.seriesDescription.isNotBlank()) item { MetaParagraph("简介", parent.seriesDescription) }
-                item { SectionTitle("分卷目录", if(volumes.isEmpty()) "添加分卷" else "编辑分卷") { c.editLocalSeries(ref, startAtVolumes = true) } }
-                mountedVolumeItems(c, state, volumes, sourceLabel = { sources[it.book.ref] ?: "本地导入" })
+                item("directory") { LocalSeriesDirectoryHeading(volumes.isEmpty(), editVolumes) }
+                mountedVolumeItems(c, state, volumes, sourceLabel = { sources[it.book.ref] ?: "本地导入" },
+                    localSeries = true, currentVolume = target?.first?.ref)
             }
         }
     }
@@ -76,5 +106,22 @@ import cc.novelia.app.ui.navigation.AppController
         ConfirmDialog("解散总集？", "分卷将回到书架，保留文件、封面和阅读进度。", { dissolving = false }, "解散总集") {
             c.action("总集已解散") { deleteBookFiles(c.app, setOf(ref)); onBack() }
         }
+    }
+}
+
+@Composable private fun LocalSeriesDirectoryHeading(empty: Boolean, onEdit: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DetailHeading(Icons.AutoMirrored.Outlined.LibraryBooks, "分卷目录", Modifier.weight(1f))
+            AppTextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Icon(if(empty) Icons.Outlined.Add else Icons.Outlined.Edit, null, Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if(empty) "添加分卷" else "编辑分卷")
+            }
+        }
+        if(empty) Text("暂无分卷", Modifier.padding(vertical = 12.dp),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

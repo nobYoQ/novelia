@@ -1,6 +1,7 @@
 package cc.novelia.app.ui.shelf
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
@@ -51,10 +52,10 @@ class WenkuVolumeFlowTest {
         compose.waitUntil(10_000) { app.store.state.value.positions[volumeRef.key] == expected }
         openVolumeDetails()
         detailScrollTo(hasTestTag("shelf-volume-${volumeRef.key}"))
-        // 书架按已到达的章节显示进度；旧锚点补齐为第 2 / 2 章后应为 100%。
+        // 补齐段落数后，第二章第 3 段之前已读完 2 / 4 段，全书约 75%。
         compose.onNodeWithTag("book-reading-progress-${volumeRef.key}", useUnmergedTree = true)
-            .assertExists().assertContentDescriptionEquals("已读 100%")
-        compose.onNodeWithText("已读 100% · 第二章 重逢").assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(.75f, 0f..1f)).assertContentDescriptionEquals("已读约 75%")
+        compose.onNodeWithText("已读约 75% · 第二章 重逢").assertIsDisplayed()
         assertEquals(document, app.store.document(volumeRef.id))
 
         compose.onNodeWithContentDescription("返回").performClick()
@@ -62,7 +63,7 @@ class WenkuVolumeFlowTest {
         compose.onNodeWithText("我的书架").performClick()
         openVolumeDetails()
         detailScrollTo(hasTestTag("shelf-volume-${volumeRef.key}"))
-        compose.onNodeWithText("已读 100% · 第二章 重逢").assertIsDisplayed()
+        compose.onNodeWithText("已读约 75% · 第二章 重逢").assertIsDisplayed()
         runBlocking { app.store.flush() }
         val reloaded = LocalStore(compose.activity)
         assertEquals(expected, reloaded.state.value.positions[volumeRef.key])
@@ -72,7 +73,7 @@ class WenkuVolumeFlowTest {
         openVolumeDetails()
         detailScrollTo(hasTestTag("shelf-volume-${volumeRef.key}"))
         compose.onNodeWithTag("book-reading-progress-${volumeRef.key}", useUnmergedTree = true)
-            .assertExists().assertContentDescriptionEquals("已读 100%")
+            .assertRangeInfoEquals(ProgressBarRangeInfo(.75f, 0f..1f)).assertContentDescriptionEquals("已读约 75%")
         assertEquals(expected, app.store.state.value.positions[volumeRef.key])
     }
 

@@ -133,7 +133,9 @@ class LocalSeriesFlowTest {
             assertEquals(listOf("ファンタジー", "冒険"), parent.book.tags)
             assertEquals(books.reversed().map { it.key }, parent.volumeOrder)
             compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("测试总集 自定义封面", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("volume-continue-title", true).assertTextEquals("总集测试卷 1")
+            compose.onNodeWithTag("book-read-action").assertTextContains("继续阅读")
+                .assertTextContains("总集测试卷 1 · 原阅读位置")
+            compose.onNodeWithTag("volume-continue-reading").assertDoesNotExist()
             detail.performScrollToNode(hasText("总集简介一"))
             compose.onNodeWithText("总集简介一").assertIsDisplayed()
             detail.performScrollToNode(hasTestTag("shelf-volume-${books[1].key}"))

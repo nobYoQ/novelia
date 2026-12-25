@@ -35,7 +35,7 @@ import cc.novelia.app.ui.components.base.FilterPanelVisibility
 import cc.novelia.app.ui.theme.LocalInterfaceFaces
 import cc.novelia.app.ui.theme.motionClickable
 
-@Composable private fun DetailHeading(icon: ImageVector, title: String, modifier: Modifier = Modifier) {
+@Composable internal fun DetailHeading(icon: ImageVector, title: String, modifier: Modifier = Modifier) {
     Row(modifier.semantics { heading() }, verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
@@ -83,7 +83,7 @@ import cc.novelia.app.ui.theme.motionClickable
 }
 
 @Composable internal fun BookIntroduction(intro: String, language: FontLanguage?, hasTags: Boolean,
-    authors: (@Composable () -> Unit)? = null, tags: @Composable () -> Unit) {
+    authors: (@Composable () -> Unit)? = null, showDivider: Boolean = true, tags: @Composable () -> Unit) {
     if(intro.isBlank() && authors == null && !hasTags) return
     var expanded by rememberSaveable(intro) { mutableStateOf(false) }
     val style = MaterialTheme.typography.bodyLarge
@@ -102,7 +102,7 @@ import cc.novelia.app.ui.theme.motionClickable
             }
         }
         Column {
-            HorizontalDivider()
+            if(showDivider) HorizontalDivider()
             Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {

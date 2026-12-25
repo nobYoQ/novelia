@@ -12,6 +12,7 @@ import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -32,21 +33,22 @@ import cc.novelia.app.ui.shelf.BookFavoriteState
 }
 
 @Composable internal fun BookReadingCard(title: String, subtitle: String?, onRead: () -> Unit,
-    enabled: Boolean = true, summary: (@Composable () -> Unit)? = null) {
+    enabled: Boolean = true, leadingIcon: ImageVector? = null, summary: (@Composable () -> Unit)? = null) {
     Surface(shape = appControlShape(DefaultShapes.large), border = monochromeBorder(),
         color = wallpaperCardColor(MaterialTheme.colorScheme.surfaceContainer)) {
         Column {
-            ReadButton(title, subtitle, enabled, onRead)
+            ReadButton(title, subtitle, enabled, leadingIcon, onRead)
             summary?.invoke()
         }
     }
 }
 
-@Composable private fun ReadButton(title: String, subtitle: String?, enabled: Boolean, onRead: () -> Unit) {
+@Composable private fun ReadButton(title: String, subtitle: String?, enabled: Boolean, leadingIcon: ImageVector?, onRead: () -> Unit) {
     AppButton(onClick = onRead, enabled = enabled,
         modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).testTag("book-read-action"),
         shape = DefaultShapes.large, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
-        Icon(painterResource(R.drawable.ic_desktop_book), null, Modifier.size(26.dp))
+        if(leadingIcon == null) Icon(painterResource(R.drawable.ic_desktop_book), null, Modifier.size(26.dp))
+        else Icon(leadingIcon, null, Modifier.size(26.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)

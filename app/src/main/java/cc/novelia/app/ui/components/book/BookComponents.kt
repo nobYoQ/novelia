@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import cc.novelia.app.ui.theme.appBookCoverShape
+import cc.novelia.app.ui.theme.appRoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Block
@@ -38,6 +39,7 @@ import cc.novelia.app.data.catalog.KeywordEntry
 import cc.novelia.app.data.catalog.providers
 import cc.novelia.app.data.catalog.formatApproximateCharacters
 import cc.novelia.app.data.model.BookCard
+import cc.novelia.app.data.model.SquareCornerTarget
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.appReducedMotion
@@ -113,7 +115,7 @@ import cc.novelia.app.ui.components.keywords.KeywordEditorDialog
 }
 
 @Composable fun BookCover(book: BookCard, modifier: Modifier = Modifier, showFallbackTitle: Boolean = true, useCustomCover: Boolean = true,
-    contentScale: ContentScale = ContentScale.Crop) {
+    contentScale: ContentScale = ContentScale.Crop, thumbnail: Boolean = false) {
     val cover = if(useCustomCover) rememberCustomBookCover(book.ref) else null
     val context = LocalContext.current
     val customRequest = remember(context, cover) {
@@ -123,13 +125,13 @@ import cc.novelia.app.ui.components.keywords.KeywordEditorDialog
     val custom = customRequest.takeUnless { customFailed }
     val source = custom ?: book.cover?.takeIf { it.isNotBlank() }
     var loaded by remember(source) { mutableStateOf(false) }
-    val shape = appBookCoverShape()
+    val shape = if(thumbnail) appRoundedCornerShape(4.dp, SquareCornerTarget.Covers) else appBookCoverShape()
     val border = monochromeBorder()
     val outline = if(border != null) Modifier.border(border, shape) else Modifier
     Box(modifier.width(76.dp).height(104.dp).clip(shape).then(outline).semantics {
         contentDescription = "${book.title} ${when { !loaded -> "默认封面"; custom != null -> "自定义封面"; else -> "封面" }}"
     }, contentAlignment = Alignment.Center) {
-        DefaultBookCover(book, Modifier.matchParentSize().clearAndSetSemantics {}, showTitle = showFallbackTitle)
+        DefaultBookCover(book, Modifier.matchParentSize().clearAndSetSemantics {}, showTitle = showFallbackTitle, thumbnail = thumbnail)
         if(source != null) {
             val reducedMotion = appReducedMotion()
             var memoryCached by remember(source) { mutableStateOf(false) }
