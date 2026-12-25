@@ -150,18 +150,14 @@ import cc.novelia.app.ui.navigation.loginForFavorite
                     c.action {
                         val queued = c.addCloudFavorite(book, folder, detailKey.binding)
                         dismiss()
-                        if(!queued) {
-                            if(favored.isNullOrBlank()) onAdded()
-                            c.message("已加入云端收藏")
-                        }
+                        if(!queued && favored.isNullOrBlank()) onAdded()
                     }
                 }, selected = folder.id == favoriteState.cloudFolder)
             }
             favoriteState.cloudFolder?.let { folder -> item {
                 MenuRow("取消云端收藏", "本地书架和阅读记录保留", Icons.Outlined.BookmarkRemove, { c.action {
-                    val queued = c.cloudMutation("DELETE", "$path/$folder/$bookId")
+                    c.cloudMutation("DELETE", "$path/$folder/$bookId")
                     dismiss()
-                    if(!queued) c.message("已取消云端收藏")
                 } })
             } }
             item { MenuRow("新建云端收藏夹", Icons.Outlined.CreateNewFolder, create) }

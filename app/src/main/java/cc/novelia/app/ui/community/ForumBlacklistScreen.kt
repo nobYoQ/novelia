@@ -36,7 +36,7 @@ import java.time.Instant
     fun setBlocked(userId: Long, blocked: Boolean) {
         if(saving) return
         saving = true
-        c.action(if(blocked) "已加入账号黑名单" else "已取消拉黑") {
+        c.action {
             try {
                 require(!blocked || userId != profile?.userId) { "不能拉黑自己" }
                 api.setBlocked(userId, blocked, binding)

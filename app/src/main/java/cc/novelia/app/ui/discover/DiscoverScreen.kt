@@ -314,7 +314,6 @@ import kotlinx.coroutines.sync.withPermit
             c.store.flush()
             if(isNew && value.hasSameConditions(currentPreset(value.category))) setActivePreset(value.category, value.id)
             presetToSave = null
-            c.message("已保存搜索组合：${value.name}")
         }
     } }
 }

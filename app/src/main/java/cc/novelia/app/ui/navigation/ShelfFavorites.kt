@@ -25,6 +25,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 
+internal fun CloudCopyResult.localFavoriteWarning(folder: String): String? = when(this) {
+    CloudCopyResult.LocalOnly, CloudCopyResult.AlreadySaved, CloudCopyResult.Saved -> null
+    CloudCopyResult.LoginRequired -> "已加入本地「$folder」，登录后可在书架同步到云端"
+    CloudCopyResult.Queued -> "已加入本地「$folder」，云端收藏待同步"
+}
+
 internal fun AppController.addLocalFavorite(book: BookCard, folder: String, onAdded: () -> Unit = {}) {
     val binding = session.capture()
     action {
@@ -34,7 +40,6 @@ internal fun AppController.addLocalFavorite(book: BookCard, folder: String, onAd
             (if(folder in state.folders) state else state.createShelfFolder(folder)).withSavedBook(book, folder)
         }
         if (adding && store.state.value.books.any { it.book.ref == book.ref }) onAdded()
-        val saved = "已加入本地「$folder」"
         try {
             val result = store.state.value.copyLocalFavoriteToCloud(book.ref, folder, binding.account, currentFolder = {
                 session.ensureCurrent(binding)
@@ -42,15 +47,9 @@ internal fun AppController.addLocalFavorite(book: BookCard, folder: String, onAd
             }, cloudFolders = { session.ensureCurrent(binding); folders() }, save = { target ->
                 cloudMutation("PUT", book.ref.cloudFavoritePath(target), notifyQueued = false, binding = binding)
             })
-            message(when(result) {
-                CloudCopyResult.LocalOnly -> saved
-                CloudCopyResult.LoginRequired -> "$saved；登录后可在书架同步到云端"
-                CloudCopyResult.AlreadySaved -> "$saved；已保留原云端收藏"
-                CloudCopyResult.Queued -> "$saved；云端收藏待同步"
-                CloudCopyResult.Saved -> "$saved，并已保存到云端"
-            })
+            result.localFavoriteWarning(folder)?.let { message(it) }
         } catch(error: CancellationException) { throw error }
-        catch(error: Exception) { message("$saved；云端未保存：${error.friendlyMessage()}") }
+        catch(error: Exception) { message("已加入本地「$folder」，云端未保存：${error.friendlyMessage()}") }
     }
 }
 

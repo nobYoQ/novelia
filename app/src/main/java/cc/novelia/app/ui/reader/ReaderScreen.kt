@@ -1827,7 +1827,6 @@ import kotlinx.serialization.encodeToString
                 state.copy(notes = updated)
             }
             bookmarkFeedback?.cancel()
-            bookmarkFeedback = scope.launch { c.snackbar.showSnackbar("笔记已保存") }
         } }
         }
         }

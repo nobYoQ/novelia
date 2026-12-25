@@ -27,7 +27,7 @@ import cc.novelia.app.ui.navigation.AppController
             val targetBlocked = !currentBlocked
             confirm = false
             saving = true
-            c.action(if(targetBlocked) "已拉黑 $username" else "已取消拉黑 $username") {
+            c.action {
                 try {
                     api.setBlocked(userId, targetBlocked, binding)
                     session.ensureCurrent(binding)

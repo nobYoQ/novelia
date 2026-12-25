@@ -73,7 +73,7 @@ import cc.novelia.app.ui.navigation.AppController
                                         val result = synchronizePending(c.app, manual = true, binding = binding)
                                         c.session.ensureCurrent(binding)
                                         val remaining = c.store.state.value.pending.count { it.account == binding.account }
-                                        c.message(if(remaining == 0) "同步完成" else "已同步 ${result.completed} 项，剩余 $remaining 项请查看下方原因")
+                                        if(remaining > 0) c.message("已同步 ${result.completed} 项，剩余 $remaining 项请查看下方原因")
                                     } finally { busy = false }
                                 }
                             }, enabled = !busy && !running && pending.isNotEmpty()) {

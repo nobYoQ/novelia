@@ -24,7 +24,7 @@ import cc.novelia.app.ui.navigation.AppController
         menu = false
         if(busy) return
         busy = true
-        c.action("分卷已按网站${if(descending) "倒序" else "正序"}排列") {
+        c.action {
             try {
                 val ref = BookRef.fromKey(parentKey)
                 val stored = c.store.state.value.books.firstOrNull { it.book.ref == ref }?.book?.volumeIds.orEmpty()

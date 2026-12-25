@@ -196,10 +196,9 @@ private fun rememberHistoryCatalogs(c: AppController, books: List<BookCard>, bin
                     try {
                         c.session.ensureCurrent(target.binding)
                         // 与阅读进度共用队列，以删除意图替换同书尚未上传的进度。
-                        val queued = c.cloudMutation("DELETE", "user/read-history/${target.book.ref.key}")
+                        c.cloudMutation("DELETE", "user/read-history/${target.book.ref.key}")
                         c.session.ensureCurrent(target.binding)
                         version++
-                        if(!queued) c.message("云端阅读历史已删除")
                     } finally { deleting = false }
                 }
             }

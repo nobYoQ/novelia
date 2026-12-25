@@ -599,7 +599,7 @@ import kotlinx.coroutines.withContext
         }) { Text("恢复自动管理") }
     } }, confirmButton = {})
     renamingDocument?.let { saved -> TextPrompt("重命名本地小说", "名称", saved.book.title, { renamingDocument = null }) { name ->
-        c.action("小说已重命名") { withContext(Dispatchers.IO) { c.store.renameDocument(saved.book.ref.id, name) } }
+        c.action { withContext(Dispatchers.IO) { c.store.renameDocument(saved.book.ref.id, name) } }
     } }
     selected?.let { saved -> AppSheet(onDismissRequest = { selected = null }) { AppScrollColumn(modifier = Modifier.navigationBarsPadding(), contentModifier = Modifier.padding(bottom = 28.dp)) {
         Text(saved.book.title, Modifier.padding(20.dp), language = saved.book.displayLanguage, style = MaterialTheme.typography.titleLarge, maxLines = 2)

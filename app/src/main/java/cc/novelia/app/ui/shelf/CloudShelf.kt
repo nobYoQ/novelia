@@ -299,7 +299,7 @@ import cc.novelia.app.ui.navigation.AppController
                     selection = selection.filterKeys { it in result.failed }
                     managing = result.failed.isNotEmpty()
                     if(result.removed.isNotEmpty()) { page = 0; version++ }
-                    c.message(buildList {
+                    if(result.queued.isNotEmpty() || result.failed.isNotEmpty()) c.message(buildList {
                         if(result.removed.isNotEmpty()) add("已取消 ${result.removed.size} 本")
                         if(result.queued.isNotEmpty()) add("${result.queued.size} 本待同步")
                         if(result.failed.isNotEmpty()) add("${result.failed.size} 本失败，已保留选择：${result.failed.values.first().friendlyMessage()}")

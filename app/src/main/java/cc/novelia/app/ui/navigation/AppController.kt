@@ -444,7 +444,7 @@ class AppController(val app: NoveliaApplication, val nav: NavHostController, val
             synchronizePending(app, manual = true, bookKey = ref.key, binding = binding)
             session.ensureCurrent(binding)
             val remaining = store.state.value.pending.count { it.account == binding.account && pendingBookKey(it) == ref.key }
-            message(if (remaining == 0) "本书同步完成" else "本书仍有 $remaining 项待同步，请查看书目下方的原因")
+            if (remaining > 0) message("本书仍有 $remaining 项待同步，请查看书目下方的原因")
         }
     }
 }

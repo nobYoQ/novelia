@@ -98,7 +98,7 @@ private enum class LoginMode { LOGIN, REGISTER, RESET_PASSWORD }
             false
         } catch (_: Exception) { true }
         finishLoginNavigation(c, forum)
-        c.message(if (syncFailed) "已登录，自动同步未能启动，请在“网络与同步”中重试" else "已登录")
+        if (syncFailed) c.message("已登录，自动同步未能启动，请在“网络与同步”中重试")
     }
     fun submit() {
         if(!canSubmit) return

@@ -71,7 +71,6 @@ import kotlinx.coroutines.launch
                                     try {
                                         c.store.bookCovers.replaceFromPublication(c.app, ref, cover)
                                         onDismiss()
-                                        c.message("已更换本机封面")
                                     } catch(cancelled: CancellationException) {
                                         throw cancelled
                                     } catch(error: Exception) {

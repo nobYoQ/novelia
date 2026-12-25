@@ -35,7 +35,6 @@ import kotlinx.coroutines.withContext
             try {
                 withContext(Dispatchers.IO) { c.app.bookSources.select(source) }
                 open = false
-                c.message("已切换至${source.title}")
                 if(c.session.profile.value == null) c.go("login")
             } finally { busy = false }
         }

@@ -74,7 +74,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
                 ForumAccountAction.BLACKLIST -> c.requireForumLogin { c.go("forum-blacklist") }
                 ForumAccountAction.STRIKES -> c.requireForumLogin { c.go("forum-strikes") }
                 ForumAccountAction.RULES -> c.go("forum-rules")
-                ForumAccountAction.LOGOUT -> c.action("已退出论坛登录") { c.forumSession.logout(); source = 0 }
+                ForumAccountAction.LOGOUT -> c.action { c.forumSession.logout(); source = 0 }
             }
         }
     }) { padding ->
