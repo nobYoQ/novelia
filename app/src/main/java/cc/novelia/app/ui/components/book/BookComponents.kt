@@ -51,40 +51,63 @@ import cc.novelia.app.ui.components.base.AppChipFlowRow
 import cc.novelia.app.ui.components.base.AppSelectionChip
 import cc.novelia.app.ui.components.keywords.KeywordEditorDialog
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable fun TagList(tags: List<String>, c: AppController) {
+    BookTags(tags, c, Modifier.padding(horizontal = 20.dp), warnings = null)
+}
+
+@Composable internal fun WebDetailTags(
+    tags: List<String>, c: AppController, modifier: Modifier = Modifier, attentions: List<String> = emptyList(),
+) {
+    val warnings = remember(attentions) { attentions.filter(String::isNotBlank).toSet() }
+    BookTags(tags, c, modifier, warnings)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun BookTags(tags: List<String>, c: AppController, modifier: Modifier, warnings: Set<String>?) {
     val library by c.store.state.collectAsStateWithLifecycle()
     val entries by c.app.keywords.state.collectAsStateWithLifecycle()
     val persistenceError by c.app.keywords.persistenceError.collectAsStateWithLifecycle()
     val keywordIndex by c.app.keywords.displayIndex.collectAsStateWithLifecycle()
-    val lookup = keywordIndex.entries
+    val ordered = remember(tags, warnings) { (warnings.orEmpty() + tags.filter(String::isNotBlank)).toList() }
     var editing by remember { mutableStateOf<KeywordEntry?>(null) }
-    AppChipFlowRow(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-        tags.filter(String::isNotBlank).distinct().forEach { tag ->
-            val entry = lookup[tag] ?: KeywordEntry(tag)
-            var menu by remember(tag) { mutableStateOf(false) }
-            AppSelectionChip(false, onClick = {
-                c.app.keywords.enqueueUsed(listOf(tag))
-                val expression = if(KeywordCatalog.canSearch(tag)) "$tag$" else tag
-                c.go("discover?query=${android.net.Uri.encode(expression)}")
-            }, label = { Text(entry.label) }, trailingIcon = {
-                Box {
-                    AppIconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.MoreVert, "更多标签操作 $tag", Modifier.size(18.dp)) }
-                    val blocked = tag in library.blockedTags
-                    AppDropdownMenu(menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("编辑标签翻译") }, onClick = { menu = false; editing = entry },
-                            leadingIcon = { Icon(Icons.Outlined.Edit, null) })
-                        DropdownMenuItem(text = { Text(if(blocked) "取消屏蔽标签" else "屏蔽标签") }, onClick = {
-                            c.store.update { current -> current.copy(blockedTags = if(tag in current.blockedTags) current.blockedTags - tag else current.blockedTags + tag) }
-                            menu = false
-                            c.message(if(blocked) "已取消屏蔽标签 ${entry.label}" else "已屏蔽标签 ${entry.label}")
-                        }, leadingIcon = { Icon(if(blocked) Icons.AutoMirrored.Outlined.Undo else Icons.Outlined.Block, null) })
-                    }
+    val search: (String) -> Unit = { tag ->
+        c.app.keywords.enqueueUsed(listOf(tag))
+        val expression = if(KeywordCatalog.canSearch(tag)) "$tag$" else tag
+        c.go("discover?query=${android.net.Uri.encode(expression)}")
+    }
+    val more: @Composable (String) -> Unit = { tag ->
+        val entry = keywordIndex.entries[tag] ?: KeywordEntry(tag)
+        var menu by remember(tag) { mutableStateOf(false) }
+        Box {
+            AppIconButton(onClick = { menu = true }, modifier = Modifier.size(if(warnings != null) WebTagMenuSize else 48.dp)) {
+                Icon(Icons.Outlined.MoreVert, "更多标签操作 $tag", Modifier.size(if(warnings != null) 16.dp else 18.dp))
+            }
+            val blocked = tag in library.blockedTags
+            AppDropdownMenu(menu, onDismissRequest = { menu = false }) {
+                if(warnings != null && entry.label != tag) {
+                    Text(entry.label, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
                 }
-            })
+                DropdownMenuItem(text = { Text("编辑标签翻译") }, onClick = { menu = false; editing = entry },
+                    leadingIcon = { Icon(Icons.Outlined.Edit, null) })
+                DropdownMenuItem(text = { Text(if(blocked) "取消屏蔽标签" else "屏蔽标签") }, onClick = {
+                    c.store.update { current -> current.copy(blockedTags = if(tag in current.blockedTags) current.blockedTags - tag else current.blockedTags + tag) }
+                    menu = false
+                    c.message(if(blocked) "已取消屏蔽标签 ${entry.label}" else "已屏蔽标签 ${entry.label}")
+                }, leadingIcon = { Icon(if(blocked) Icons.AutoMirrored.Outlined.Undo else Icons.Outlined.Block, null) })
+            }
         }
     }
-    persistenceError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp)) }
+    Column(modifier) {
+        if(warnings != null) {
+            WebTagFlow(ordered, warnings, keywordIndex.labels, search, more)
+        } else AppChipFlowRow(Modifier.padding(vertical = 10.dp)) {
+            ordered.forEach { tag ->
+                val entry = keywordIndex.entries[tag] ?: KeywordEntry(tag)
+                AppSelectionChip(false, onClick = { search(tag) }, label = { Text(entry.label) }, trailingIcon = { more(tag) })
+            }
+        }
+        persistenceError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    }
     editing?.let { KeywordEditorDialog(it, { editing = null }, c.app.keywords::setTranslation,
         categories = entries.categories, onSaveDetails = c.app.keywords::editEntry) }
 }

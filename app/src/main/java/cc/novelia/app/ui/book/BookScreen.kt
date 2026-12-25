@@ -73,6 +73,7 @@ import cc.novelia.app.ui.components.media.IllustrationViewer
 import cc.novelia.app.ui.components.base.Screen
 import cc.novelia.app.ui.components.base.SectionTitle
 import cc.novelia.app.ui.components.book.TagList
+import cc.novelia.app.ui.components.book.WebDetailTags
 import cc.novelia.app.ui.components.base.displayDate
 import cc.novelia.app.ui.components.documents.readDocument
 import cc.novelia.app.ui.components.base.rememberDebouncedQuery
@@ -259,35 +260,31 @@ import kotlinx.coroutines.withContext
             val continueReading: () -> Unit = { start?.let { if(localDestination != null && cloudDestination != null && localDestination.chapterId != cloudDestination.chapterId) progressChoice = localDestination to cloudDestination else read(it) } }
             AdaptiveBookDetail(tab, { tab = it }, listOf("简介", directoryTab, "讨论"), tabState) { panel ->
                     when(panel) {
-                        0 -> AppLazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        0 -> AppLazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                             item { BookHero(book, listOfNotNull(detail.type.takeIf(String::isNotBlank), providers[ref.provider],
-                                "离线资料".takeIf { showingOfflineDetail }).joinToString(" · "), state, coverActions.cover, bottomPadding = 0.dp) }
+                                "离线资料".takeIf { showingOfflineDetail }).joinToString(" · "), state, coverActions.cover, bottomPadding = 12.dp) }
                             item { BookReadingActions(destination, continuing,
                                 favoriteState = favoriteState, onLocalFavorite = { favorite = book to false }, onCloudFavorite = { favorite = book to true },
                                 feedback = favoriteFeedback,
                                 onRead = continueReading,
-                                onDownload = { download = book }) }
-                            item { BookUpdateSummary(detail) { id -> read(id) } }
-                            if(!continuing && (state.positions.containsKey(ref.key) || detail.lastReadChapterId != null)) item { Text("原进度章节已不在目录中，将从第一章开始。", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            item { FlowRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("${book.total} 章", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                BookCharacterCount(detail.totalCharacters)
-                                Text("${detail.visited} 浏览", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } }
-                            item { MetaParagraph("简介", detail.introductionZh?.takeIf(String::isNotBlank) ?: detail.introductionJp, translatedTitleLanguage(detail.introductionZh)) }
-                            item { TagList(detail.keywords + detail.attentions, c) }
-                            item { SectionTitle("作者"); detail.authors.filter { it.name.isNotBlank() }.forEach { author ->
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    AppTextButton(onClick = { c.go("discover?query=${android.net.Uri.encode(author.name)}") }, Modifier.weight(1f)) { Text(author.name) }
-                                    AppIconButton(onClick = { c.store.update { it.copy(blockedAuthors = it.blockedAuthors + author.name.trim()) }; c.message("已屏蔽作者 ${author.name}") }) {
-                                        Icon(Icons.Outlined.PersonOff, "屏蔽作者 ${author.name}")
-                                    }
-                                }
-                            } }
-                            item { MetaParagraph("译文进度", "原文 ${detail.jp} · Sakura ${detail.sakura} · GPT ${detail.gpt} · 有道 ${detail.youdao}") }
-                            detail.wenkuId?.let { id -> item { MenuRow("关联文库版", Icons.Outlined.LibraryBooks, { c.book(BookRef("wenku", id)) }) } }
-                            item { AppTextButton(onClick = refresh, Modifier.fillMaxWidth()) { Text("刷新书籍资料") } }
+                                onDownload = { download = book },
+                                updateSummary = { BookUpdateSummary(detail) { id -> read(id) } }) }
+                            if(!continuing && (state.positions.containsKey(ref.key) || detail.lastReadChapterId != null)) item {
+                                Text("原进度章节已不在目录中，将从第一章开始。", Modifier.padding(horizontal = 24.dp).padding(top = 12.dp),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            item { Box(Modifier.padding(horizontal = 20.dp)) { BookStatistics(book.total, detail.totalCharacters, detail.visited) } }
+                            item(key = "intro-${ref.key}") {
+                                WebDetailIntroduction(detail,
+                                    onSearchAuthor = { name -> c.go("discover?query=${android.net.Uri.encode(name)}") },
+                                    onBlockAuthor = { name ->
+                                        c.store.update { it.copy(blockedAuthors = it.blockedAuthors + name.trim()) }
+                                        c.message("已屏蔽作者 $name")
+                                    },
+                                    tags = { WebDetailTags(detail.keywords, c, attentions = detail.attentions) })
+                            }
+                            item(key = "translations-${ref.key}") { WebDetailTranslations(detail) }
+                            linkedWenkuId?.let { id -> item { WebDetailLibrary { c.book(BookRef("wenku", id)) } } }
                         }
                         1 -> {
                             if(!cachedWithoutToc.isNullOrEmpty()) CachedChapterList(c, ref, cachedWithoutToc, retry = refresh) { read(it) }

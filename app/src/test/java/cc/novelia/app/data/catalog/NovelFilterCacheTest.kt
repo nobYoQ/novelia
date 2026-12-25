@@ -96,6 +96,9 @@ class NovelFilterCacheTest {
         assertEquals("1 亿字", formatApproximateCharacters(99_999_999))
         assertEquals("1.2 亿字", formatApproximateCharacters(123_456_789))
         assertEquals("123,456 字", formatExactCharacters(123_456))
+        assertEquals("999 浏览", formatApproximateVisits(999))
+        assertEquals("18.4 万浏览", formatApproximateVisits(184_032))
+        assertEquals("1 亿浏览", formatApproximateVisits(99_999_999))
         assertEquals("不超过 123456 字", CharacterCountFilter(maximum = 123_456).summary())
     }
 }
