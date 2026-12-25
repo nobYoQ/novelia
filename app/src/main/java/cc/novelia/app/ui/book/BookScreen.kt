@@ -68,13 +68,10 @@ import cc.novelia.app.sharing.shareCard
 import cc.novelia.app.ui.components.book.BookCover
 import cc.novelia.app.ui.components.base.EmptyState
 import cc.novelia.app.ui.components.base.MenuRow
-import cc.novelia.app.ui.components.media.MetaParagraph
 import cc.novelia.app.ui.components.media.IllustrationViewer
 import cc.novelia.app.ui.components.base.Screen
 import cc.novelia.app.ui.components.base.SectionTitle
-import cc.novelia.app.ui.components.book.TagList
-import cc.novelia.app.ui.components.book.WebDetailTags
-import cc.novelia.app.ui.components.base.displayDate
+import cc.novelia.app.ui.components.book.BookDetailTags
 import cc.novelia.app.ui.components.documents.readDocument
 import cc.novelia.app.ui.components.base.rememberDebouncedQuery
 import cc.novelia.app.ui.components.book.cachedChapterSnapshot
@@ -92,7 +89,6 @@ import cc.novelia.app.ui.shelf.FavoriteSheet
 import cc.novelia.app.ui.shelf.ContinueReadingOverlay
 import cc.novelia.app.ui.components.book.LocalBookListPresentation
 import cc.novelia.app.ui.shelf.bookFavoriteState
-import cc.novelia.app.ui.shelf.WenkuSiteOrderActions
 import cc.novelia.app.data.library.withCloudReadingMetadata
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.LocalThemePreset
@@ -175,31 +171,13 @@ import kotlinx.coroutines.withContext
             val refresh: () -> Unit = { version++ }
             AdaptiveBookDetail(tab, { tab = it }, listOf("简介", "分卷", "讨论"), rememberSaveableStateHolder()) { panel ->
                     when(panel) {
-                        0 -> AppLazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                            if(detail == null) {
-                                item { BookHero(book, "本机书架资料", state, coverActions.cover) }
-                                if(book.tags.isNotEmpty()) item { TagList(book.tags, c) }
-                                return@AppLazyColumn
-                            }
-                            item { BookHero(book, "${detail.level} · ${detail.volumes.size} 卷", state, coverActions.cover) {
+                        0 -> WenkuOverview(c, book, detail, state, localSaved, onVolumes = { tab = 1 }) {
+                            if(detail == null) BookHero(book, "本机书架资料", state, coverActions.cover)
+                            else BookHero(book, "${detail.level} · ${detail.volumes.size} 卷", state, coverActions.cover) {
                                 BookFavoriteActions(favoriteState, { favorite = book to false }, { favorite = book to true },
                                     feedback = favoriteFeedback,
                                     onRelatedWeb = if(relatedWebRefs.isEmpty()) null else ({ relatedWeb = true }))
-                            } }
-                            detail.latestPublishAt?.takeIf { it > 0 }?.let { item { MetaParagraph("最近出版", displayDate(it)) } }
-                            item { MetaParagraph("简介", detail.introduction) }
-                            item { TagList(detail.keywords, c) }
-                            if(state.books.any { it.parentWenkuKey == ref.key }) item { WenkuSiteOrderActions(c, ref.key) }
-                            item { WenkuPublicationInfo(detail) { name ->
-                                c.store.rememberSearch(name)
-                                c.go("discover?query=${android.net.Uri.encode(name)}&category=2")
-                            } }
-                            detail.authors.filter(String::isNotBlank).forEach { author -> item {
-                                MenuRow("屏蔽作者：$author", "在发现列表中隐藏这位作者的作品", Icons.Outlined.PersonOff, {
-                                    c.store.update { it.copy(blockedAuthors = it.blockedAuthors + author.trim()) }; c.message("已屏蔽作者 $author")
-                                })
-                            } }
-                            if(detail.volumeJp.isNotEmpty() || detail.volumeZh.isNotEmpty()) item { MetaParagraph("译文情况", "中文文件 ${detail.volumeZh.size} 卷 · 日文分卷 ${detail.volumeJp.size} 卷\nSakura ${detail.volumeJp.sumOf { it.sakura }} · GPT ${detail.volumeJp.sumOf { it.gpt }} · 有道 ${detail.volumeJp.sumOf { it.youdao }} / ${detail.volumeJp.sumOf { it.total }}") }
+                            }
                         }
                         1 -> WenkuVolumesPanel(c, book, detail, uploadBusy,
                             onUpload = uploader.launch, onRefresh = refresh)
@@ -281,7 +259,7 @@ import kotlinx.coroutines.withContext
                                         c.store.update { it.copy(blockedAuthors = it.blockedAuthors + name.trim()) }
                                         c.message("已屏蔽作者 $name")
                                     },
-                                    tags = { WebDetailTags(detail.keywords, c, attentions = detail.attentions) })
+                                    tags = { BookDetailTags(detail.keywords, c, attentions = detail.attentions) })
                             }
                             item(key = "translations-${ref.key}") { WebDetailTranslations(detail) }
                             linkedWenkuId?.let { id -> item { WebDetailLibrary { c.book(BookRef("wenku", id)) } } }

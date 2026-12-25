@@ -55,7 +55,7 @@ import cc.novelia.app.ui.components.keywords.KeywordEditorDialog
     BookTags(tags, c, Modifier.padding(horizontal = 20.dp), warnings = null)
 }
 
-@Composable internal fun WebDetailTags(
+@Composable internal fun BookDetailTags(
     tags: List<String>, c: AppController, modifier: Modifier = Modifier, attentions: List<String> = emptyList(),
 ) {
     val warnings = remember(attentions) { attentions.filter(String::isNotBlank).toSet() }

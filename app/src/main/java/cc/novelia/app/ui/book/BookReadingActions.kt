@@ -25,28 +25,33 @@ import cc.novelia.app.ui.shelf.BookFavoriteState
     updateSummary: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BookFavoriteActions(favoriteState, onLocalFavorite, onCloudFavorite, onDownload = onDownload, feedback = feedback)
-        Surface(shape = appControlShape(DefaultShapes.large), border = monochromeBorder(),
-            color = wallpaperCardColor(MaterialTheme.colorScheme.surfaceContainer)) {
-            Column {
-                ReadChapterButton(destination, continuing, onRead)
-                updateSummary?.invoke()
-            }
+        BookReadingCard(if(continuing) "继续阅读" else "开始阅读",
+            destination?.let { if(it.title.isBlank()) "第 ${it.number} 章" else it.label },
+            onRead, enabled = destination != null, summary = updateSummary)
+    }
+}
+
+@Composable internal fun BookReadingCard(title: String, subtitle: String?, onRead: () -> Unit,
+    enabled: Boolean = true, summary: (@Composable () -> Unit)? = null) {
+    Surface(shape = appControlShape(DefaultShapes.large), border = monochromeBorder(),
+        color = wallpaperCardColor(MaterialTheme.colorScheme.surfaceContainer)) {
+        Column {
+            ReadButton(title, subtitle, enabled, onRead)
+            summary?.invoke()
         }
     }
 }
 
-@Composable private fun ReadChapterButton(destination: ReadingDestination?, continuing: Boolean, onRead: () -> Unit) {
-    AppButton(onClick = onRead, enabled = destination != null,
+@Composable private fun ReadButton(title: String, subtitle: String?, enabled: Boolean, onRead: () -> Unit) {
+    AppButton(onClick = onRead, enabled = enabled,
         modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).testTag("book-read-action"),
         shape = DefaultShapes.large, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
         Icon(painterResource(R.drawable.ic_desktop_book), null, Modifier.size(26.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(if(continuing) "继续阅读" else "开始阅读", style = MaterialTheme.typography.titleMedium)
-            destination?.let { chapter ->
-                Text(if(chapter.title.isBlank()) "第 ${chapter.number} 章" else chapter.label,
-                    Modifier.testTag("book-resume-chapter"), style = MaterialTheme.typography.bodyMedium)
-            }
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if(subtitle != null) Text(subtitle, Modifier.testTag("book-resume-chapter"),
+                style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.width(8.dp))
         Icon(Icons.Outlined.ChevronRight, null, Modifier.size(20.dp))

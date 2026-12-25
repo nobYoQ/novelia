@@ -48,29 +48,8 @@ import cc.novelia.app.ui.theme.motionClickable
     val intro = detail.introductionZh?.takeIf(String::isNotBlank) ?: detail.introductionJp
     val names = remember(detail.authors) { detail.authors.map { it.name }.filter(String::isNotBlank).distinct() }
     val hasTags = detail.keywords.any(String::isNotBlank) || detail.attentions.any(String::isNotBlank)
-    if(intro.isBlank() && names.isEmpty() && !hasTags) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            when {
-                intro.isNotBlank() -> DetailHeading(Icons.AutoMirrored.Outlined.Subject, "简介")
-                names.isNotEmpty() -> DetailHeading(Icons.Outlined.PersonOutline, "作者")
-                else -> DetailHeading(Icons.Outlined.Sell, "标签")
-            }
-            if(names.isNotEmpty()) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    AuthorMenu(names, onSearchAuthor, onBlockAuthor)
-                }
-            }
-        }
-        if(intro.isNotBlank()) ExpandableIntroduction(intro, translatedTitleLanguage(detail.introductionZh))
-        if(hasTags) {
-            if(intro.isNotBlank()) Spacer(Modifier.height(8.dp))
-            tags()
-        }
-        Spacer(Modifier.height(12.dp))
-    }
+    BookIntroduction(intro, translatedTitleLanguage(detail.introductionZh), hasTags,
+        authors = if(names.isEmpty()) null else ({ AuthorMenu(names, onSearchAuthor, onBlockAuthor) }), tags = tags)
 }
 
 @Composable private fun AuthorMenu(names: List<String>, onSearch: (String) -> Unit, onBlock: (String) -> Unit) {
@@ -85,27 +64,35 @@ import cc.novelia.app.ui.theme.motionClickable
             if(names.size > 1) Text("等 ${names.size} 人", style = MaterialTheme.typography.bodySmall, color = color)
             Icon(Icons.Outlined.ChevronRight, null, Modifier.size(17.dp), tint = color)
         }
-        AppDropdownMenu(open, onDismissRequest = { open = false }) {
-            names.forEachIndexed { index, name ->
-                if(index > 0) HorizontalDivider()
-                DropdownMenuItem(text = { Text("查看 $name 的作品") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                    onClick = { open = false; onSearch(name) })
-                DropdownMenuItem(text = { Text("屏蔽作者 $name") }, leadingIcon = { Icon(Icons.Outlined.PersonOff, null) },
-                    onClick = { open = false; onBlock(name) })
-            }
+        ContributorMenu(open, { open = false }, names, onSearch, onBlock)
+    }
+}
+
+@Composable internal fun ContributorMenu(open: Boolean, onDismiss: () -> Unit, names: List<String>,
+    onSearch: (String) -> Unit, onBlock: ((String) -> Unit)? = null, blocked: Set<String> = emptySet()) {
+    AppDropdownMenu(open, onDismissRequest = onDismiss) {
+        names.forEachIndexed { index, name ->
+            if(index > 0) HorizontalDivider()
+            DropdownMenuItem(text = { Text("查看 $name 的作品") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                onClick = { onDismiss(); onSearch(name) })
+            if(onBlock != null) DropdownMenuItem(text = { Text(if(name in blocked) "取消屏蔽作者 $name" else "屏蔽作者 $name") },
+                leadingIcon = { Icon(if(name in blocked) Icons.Outlined.PersonOutline else Icons.Outlined.PersonOff, null) },
+                onClick = { onDismiss(); onBlock(name) })
         }
     }
 }
 
-@Composable private fun ExpandableIntroduction(intro: String, language: FontLanguage?) {
+@Composable internal fun BookIntroduction(intro: String, language: FontLanguage?, hasTags: Boolean,
+    authors: (@Composable () -> Unit)? = null, tags: @Composable () -> Unit) {
+    if(intro.isBlank() && authors == null && !hasTags) return
     var expanded by rememberSaveable(intro) { mutableStateOf(false) }
     val style = MaterialTheme.typography.bodyLarge
     val faces = LocalInterfaceFaces.current
     val styled = remember(faces, intro, language) { faces.interfaceText(intro, language) }
     val measurer = rememberTextMeasurer()
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         val lines = 2
-        val overflow = measurer.measure(styled, style, maxLines = lines,
+        val overflow = intro.isNotBlank() && measurer.measure(styled, style, maxLines = lines,
             constraints = Constraints(maxWidth = constraints.maxWidth)).hasVisualOverflow
         val toggle = @Composable { modifier: Modifier ->
             AppTextButton(onClick = { expanded = !expanded }, modifier = modifier.testTag("book-intro-toggle"),
@@ -114,20 +101,41 @@ import cc.novelia.app.ui.theme.motionClickable
                 Icon(if(expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(17.dp))
             }
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Column {
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                when {
+                    intro.isNotBlank() -> DetailHeading(Icons.AutoMirrored.Outlined.Subject, "简介")
+                    authors != null -> DetailHeading(Icons.Outlined.PersonOutline, "作者")
+                    else -> DetailHeading(Icons.Outlined.Sell, "标签")
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    if(authors != null) authors() else if(overflow) toggle(Modifier)
+                }
+            }
+            if(intro.isNotBlank()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 SelectionContainer(Modifier.weight(1f).alignBy(LastBaseline)) {
                     Text(styled, Modifier.testTag("book-introduction"), style = style, fontFamily = faces.chinese.family,
                         maxLines = if(expanded) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis)
                 }
-                if(overflow && !expanded) toggle(Modifier.alignBy(LastBaseline))
+                if(authors != null && overflow && !expanded) toggle(Modifier.alignBy(LastBaseline))
             }
-            if(overflow && expanded) toggle(Modifier)
+            if(authors != null && overflow && expanded) toggle(Modifier.align(Alignment.End))
+            if(hasTags) {
+                if(intro.isNotBlank()) Spacer(Modifier.height(8.dp))
+                tags()
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
 
 @Composable internal fun WebDetailTranslations(detail: WebDetail) {
+    BookTranslations(detail.jp, detail.sakura, detail.gpt, detail.youdao)
+}
+
+@Composable internal fun BookTranslations(original: Int, sakura: Int, gpt: Int, youdao: Int) {
     var expanded by rememberSaveable { mutableStateOf(true) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         HorizontalDivider()
@@ -136,14 +144,14 @@ import cc.novelia.app.ui.theme.motionClickable
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             DetailHeading(Icons.Outlined.Translate, "译文进度", Modifier.weight(1f))
             SelectionContainer {
-                Text("原文 ${detail.jp} 章", style = MaterialTheme.typography.bodySmall,
+                Text("原文 $original 章", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             FilterPanelExpandIcon(expanded)
         }
         FilterPanelVisibility(expanded) {
             // 三个引擎分别与原文比较。原文章数缺失时只展示实际章数，避免虚构进度。
-            TranslationRows(listOf("Sakura" to detail.sakura, "GPT" to detail.gpt, "有道" to detail.youdao), detail.jp)
+            TranslationRows(listOf("Sakura" to sakura, "GPT" to gpt, "有道" to youdao), original)
         }
     }
 }

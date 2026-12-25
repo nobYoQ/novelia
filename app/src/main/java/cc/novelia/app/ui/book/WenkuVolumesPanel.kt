@@ -11,11 +11,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.*
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.model.BookCard
+import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.WenkuDetail
 import cc.novelia.app.data.library.siteVolumeIds
 import cc.novelia.app.data.library.wenkuVolumeFiles
@@ -40,6 +43,8 @@ import cc.novelia.app.ui.shelf.WenkuSiteOrderActions
 import cc.novelia.app.files.downloads.downloadedVolumeForReading
 import cc.novelia.app.data.network.encodeSegment
 import cc.novelia.app.ui.components.book.BookRow
+import cc.novelia.app.ui.components.base.AppLazyColumn
+import cc.novelia.app.ui.components.base.AppSheet
 import cc.novelia.app.ui.components.base.EmptyState
 import cc.novelia.app.ui.components.base.MenuRow
 import cc.novelia.app.ui.components.base.SectionTitle
@@ -65,30 +70,16 @@ import cc.novelia.app.ui.theme.appReducedMotion
     var selecting by rememberSaveable(book.ref.key, account) { mutableStateOf(false) }
     var selection by rememberSaveable(book.ref.key, account) { mutableStateOf(emptyList<String>()) }
     var download by remember(book.ref.key, account) { mutableStateOf(emptyList<String>()) }
-    var opening by remember(book.ref.key) { mutableStateOf<String?>(null) }
     var expandedCover by remember(book.ref.key) { mutableStateOf<String?>(null) }
-    fun openVolume(volumeId: String) {
-        if(opening != null) return
-        opening = volumeId
-        c.action {
-            try { c.book(downloadedVolumeForReading(c.app, book.ref, volumeId)) }
-            finally { opening = null }
-        }
-    }
     val available = remember(translated) {
-        translated.values.filter { it.total > 0 && maxOf(it.sakura, it.gpt, it.youdao) >= it.total }.map { it.volumeId }.distinct()
+        translated.values.filter { it.complete }.map { it.volumeId }
     }
     val selected = available.filter { it in selection }
     val reducedMotion = appReducedMotion()
-    val orderedVolumes = remember(translated) {
-        val ranks = siteVolumeIds(translated.values.map { "jp:${it.volumeId}" }).withIndex().associate { it.value to it.index }
-        translated.values.sortedBy { ranks["jp:${it.volumeId}"] }
-    }
-    val volumeRow: @Composable LazyItemScope.(String, JapaneseVolume?) -> Unit = { id, volume ->
-        WenkuFileRow(id, volume, id in available, id in files.downloadedIds, selecting, id in selected, opening != null,
-            reducedMotion, onSelect = { checked -> selection = if(checked) selection + id else selection - id },
-            onRead = { openVolume(id) }, onDownload = { download = listOf(id) })
-    }
+    val orderedVolumes = remember(translated) { translated.siteOrder() }
+    val volumeRow = wenkuFileRow(c, book.ref, files.downloadedIds, selecting, selected,
+        onSelect = { id, checked -> selection = if(checked) selection + id else selection - id },
+        onDownload = { download = listOf(it) })
     LaunchedEffect(translated, available) {
         selection = selection.filter { it in available }
         if(translated.isEmpty()) selecting = false
@@ -159,9 +150,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
             }
             if(profile == null) item { EmptyState("登录后查看文库文件", action = "登录", onAction = { c.go("login") }) }
             if(detail.volumeZh.isNotEmpty() && profile?.role == "admin") item { SectionTitle("中文文件") }
-            if(profile?.role == "admin") items(detail.volumeZh, key = { "zh-$it" }, contentType = { "chinese-volume" }) { name ->
-                MenuRow(name, Icons.Outlined.OpenInNew, { c.external("https://n.novelia.cc/files-wenku/${book.ref.id}/${encodeSegment(name)}") })
-            }
+            if(profile?.role == "admin") chineseVolumeItems(c, book.ref, detail.volumeZh)
             if(detail.volumes.isNotEmpty()) item { SectionTitle("出版卷目") }
             items(detail.volumes, key = { "published-${it.asin}" }, contentType = { "book" }) { volume ->
                 BookRow(BookCard(book.ref, volume.titleZh ?: volume.title, volume.title, volume.cover, volume.publisher.orEmpty()), {
@@ -183,6 +172,64 @@ import cc.novelia.app.ui.theme.appReducedMotion
     }
     if(download.isNotEmpty()) DownloadSheet(c, book, download, onQueued = { selecting = false; selection = emptyList() }) { download = emptyList() }
     expandedCover?.let { IllustrationViewer(it, imageLabel = "封面") { expandedCover = null } }
+}
+
+private fun LazyListScope.chineseVolumeItems(c: AppController, ref: BookRef, volumes: List<String>) {
+    items(volumes, key = { "zh-$it" }, contentType = { "chinese-volume" }) { name ->
+        MenuRow(name, Icons.AutoMirrored.Outlined.OpenInNew, { c.external("https://n.novelia.cc/files-wenku/${ref.id}/${encodeSegment(name)}") })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun WenkuChineseSheet(c: AppController, ref: BookRef, volumes: List<String>, dismiss: () -> Unit) {
+    AppSheet(dismiss) {
+        SectionTitle("中文文件")
+        AppLazyColumn(fillHeight = false) { chineseVolumeItems(c, ref, volumes) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun WenkuJapaneseSheet(c: AppController, book: BookCard, volumes: List<JapaneseVolume>, dismiss: () -> Unit) {
+    val library by c.store.state.collectAsStateWithLifecycle()
+    val profile by c.session.profile.collectAsStateWithLifecycle()
+    val files = remember(library.books, library.downloadLinks, library.downloads, book.ref) { library.wenkuVolumeFiles(book.ref) }
+    val ordered = remember(volumes) { volumes.associateBy { it.volumeId }.siteOrder() }
+    var download by remember(book.ref, profile?.username) { mutableStateOf<String?>(null) }
+    val row = wenkuFileRow(c, book.ref, files.downloadedIds, onDownload = { download = it })
+    AppSheet(dismiss) {
+        SectionTitle("日文分卷")
+        AppLazyColumn(fillHeight = false) {
+            items(ordered, key = { it.volumeId }) { row(it.volumeId, it) }
+        }
+    }
+    download?.let { DownloadSheet(c, book, listOf(it), onQueued = dismiss) { download = null } }
+}
+
+private val JapaneseVolume.complete get() = total > 0 && maxOf(sakura, gpt, youdao) >= total
+
+private fun Map<String, JapaneseVolume>.siteOrder(): List<JapaneseVolume> =
+    siteVolumeIds(keys.map { "jp:$it" }).map { getValue(it.removePrefix("jp:")) }
+
+// 分卷页和简介里的文件列表共用打开、下载和可用性判断，批量选择只在分卷页开启。
+@Composable private fun wenkuFileRow(
+    c: AppController, ref: BookRef, downloaded: Set<String>, selecting: Boolean = false,
+    selected: List<String> = emptyList(), onSelect: (String, Boolean) -> Unit = { _, _ -> },
+    onDownload: (String) -> Unit,
+): @Composable LazyItemScope.(String, JapaneseVolume?) -> Unit {
+    var opening by remember(ref) { mutableStateOf(false) }
+    val reducedMotion = appReducedMotion()
+    return { id, volume ->
+        WenkuFileRow(id, volume, volume?.complete == true, id in downloaded, selecting, id in selected, opening,
+            reducedMotion, onSelect = { onSelect(id, it) }, onRead = {
+                if(!opening) {
+                    opening = true
+                    c.action {
+                        try { c.book(downloadedVolumeForReading(c.app, ref, id)) }
+                        finally { opening = false }
+                    }
+                }
+            }, onDownload = { onDownload(id) })
+    }
 }
 
 @Composable private fun LazyItemScope.WenkuFileRow(

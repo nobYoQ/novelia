@@ -52,15 +52,8 @@ private fun siteVolumeRank(volume: SavedBook, siteIds: List<String>, linkedIds: 
 }
 
 /** 不可匹配的卷保留已有相对顺序并置于末尾；倒序只反转网站可匹配部分。 */
-fun LibraryState.withWenkuSiteOrder(parentKey: String, siteIds: List<String>, descending: Boolean = false): LibraryState {
-    val parent = books.firstOrNull { it.book.ref.key == parentKey && it.book.ref.isWenku }
-        ?: error("请先收藏目标文库小说")
-    val previous = parent.volumeOrder.withIndex().associate { it.value to it.index }
-    val volumes = books.filter { it.book.ref.isLocal && it.parentWenkuKey == parentKey }
-        .sortedWith { a, b ->
-            val order = (previous[a.book.ref.key] ?: Int.MAX_VALUE).compareTo(previous[b.book.ref.key] ?: Int.MAX_VALUE)
-            if(order != 0) order else compareVolumeTitles(a.book.title, b.book.title)
-        }
+internal fun LibraryState.wenkuSiteOrder(parent: SavedBook, siteIds: List<String>, descending: Boolean): List<String> {
+    val volumes = mountedVolumes(parent)
     val linkedIds = downloadLinks.filter { it.sourceBook == parent.book.ref && it.volumeId != null }
         .groupBy({ it.localBook }, { requireNotNull(it.volumeId) })
     val ranks = volumes.associate { it.book.ref.key to siteVolumeRank(it, siteIds, linkedIds[it.book.ref].orEmpty()) }
@@ -68,8 +61,13 @@ fun LibraryState.withWenkuSiteOrder(parentKey: String, siteIds: List<String>, de
         val order = ranks.getValue(a.book.ref.key)!!.compareTo(ranks.getValue(b.book.ref.key)!!)
         if(descending) -order else order
     }
-    val ordered = matched + volumes.filter { ranks[it.book.ref.key] == null }
-    return withVolumeOrder(parentKey, ordered.map { it.book.ref.key }).let { state ->
+    return (matched + volumes.filter { ranks[it.book.ref.key] == null }).map { it.book.ref.key }
+}
+
+fun LibraryState.withWenkuSiteOrder(parentKey: String, siteIds: List<String>, descending: Boolean = false): LibraryState {
+    val parent = books.firstOrNull { it.book.ref.key == parentKey && it.book.ref.isWenku }
+        ?: error("请先收藏目标文库小说")
+    return withVolumeOrder(parentKey, wenkuSiteOrder(parent, siteIds, descending)).let { state ->
         state.copy(books = state.books.map { saved ->
             if(saved.book.ref.key == parentKey) saved.copy(siteVolumeOrderDescending = descending,
                 book = saved.book.copy(volumeIds = siteIds)) else saved

@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -55,16 +56,22 @@ private fun recentUpdateTime(timestamp: Long): String? {
     Box(Modifier.fillMaxWidth().testTag("book-update-summary")) {
         val action = if(chapter == null) Modifier else Modifier.testTag("book-update-chapter")
             .motionClickable { onReadChapter(chapter.chapterId) }.semantics { role = Role.Button }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(action).padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            UpdateText(chapter?.let { if(it.title.isBlank()) "第 ${it.number} 章" else it.label }, time, timeAction, Modifier.weight(1f))
-            if(chapter != null) Icon(Icons.Outlined.ChevronRight, "阅读此章节", Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        BookUpdateRow(Icons.Outlined.History, "最新", chapter?.let { if(it.title.isBlank()) "第 ${it.number} 章" else it.label },
+            time, action, if(chapter != null) "阅读此章节" else null, timeAction)
     }
 }
 
-@Composable private fun UpdateText(title: String?, time: String, timeAction: Modifier, modifier: Modifier) {
+@Composable internal fun BookUpdateRow(icon: ImageVector, label: String, title: String?, time: String,
+    modifier: Modifier, actionLabel: String?, timeAction: Modifier = Modifier) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(modifier).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        UpdateText(icon, label, title, time, timeAction, Modifier.weight(1f))
+        if(actionLabel != null) Icon(Icons.Outlined.ChevronRight, actionLabel, Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable private fun UpdateText(icon: ImageVector, label: String, title: String?, time: String, timeAction: Modifier, modifier: Modifier) {
     val styles = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
     val faces = LocalInterfaceFaces.current
@@ -76,15 +83,15 @@ private fun recentUpdateTime(timestamp: Long): String? {
         // 按当前字体实测，长章名另起一行，避免时间挤占标题宽度。
         val inline = title != null && with(density) {
             iconSize.roundToPx() + 3 * gap.roundToPx() +
-                measurer.measure(faces.interfaceText("最新"), styles.labelLarge, softWrap = false).size.width +
+                measurer.measure(faces.interfaceText(label), styles.labelLarge, softWrap = false).size.width +
                 measurer.measure(faces.interfaceText(title), styles.bodyMedium, softWrap = false).size.width +
                 measurer.measure(faces.interfaceText(time), styles.bodySmall, softWrap = false).size.width <= constraints.maxWidth
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.History, null, Modifier.size(iconSize), tint = colors.primary)
-                Text("最新", style = styles.labelLarge, color = colors.primary)
+                Icon(icon, null, Modifier.size(iconSize), tint = colors.primary)
+                Text(label, style = styles.labelLarge, color = colors.primary)
                 if(inline) Text(title, Modifier.weight(1f), style = styles.bodyMedium)
                 Text(time, timeAction, style = styles.bodySmall, color = colors.onSurfaceVariant)
             }

@@ -11,21 +11,27 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.data.model.LibraryState
+import cc.novelia.app.data.model.Position
 import cc.novelia.app.data.model.SavedBook
 import cc.novelia.app.ui.components.base.AppLazyColumn
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.shelf.ContinueReadingOverlay
 
+@Composable internal fun rememberVolumeReadingTarget(
+    volumes: List<SavedBook>, positions: Map<String, Position>,
+): Pair<BookCard, Position>? = remember(volumes, positions) {
+    volumes.asSequence().mapNotNull { volume ->
+        positions[volume.book.ref.key]?.takeIf { it.chapterId.isNotBlank() }?.let { volume.book to it }
+    }.maxByOrNull { (_, position) -> position.updatedAt }
+}
+
 @Composable internal fun VolumeList(
     c: AppController, library: LibraryState, volumes: List<SavedBook>, tag: String,
     modifier: Modifier = Modifier, showContinue: Boolean = true, content: LazyListScope.() -> Unit,
 ) {
-    val latest = remember(volumes, library.positions) {
-        volumes.mapNotNull { volume -> library.positions[volume.book.ref.key]?.let { volume.book to it } }
-            .maxByOrNull { (_, position) -> position.updatedAt }
-    }
-    val target = latest.takeIf { showContinue }
+    val target = rememberVolumeReadingTarget(volumes, library.positions).takeIf { showContinue }
     BookContentsList(rememberLazyListState(), target != null, modifier, listModifier = Modifier.testTag(tag),
         button = { placement, expanded ->
             ContinueReadingOverlay(target, { book, position -> c.read(book.ref, position.chapterId) },

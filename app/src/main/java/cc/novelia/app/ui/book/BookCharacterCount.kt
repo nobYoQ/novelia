@@ -4,6 +4,7 @@ import cc.novelia.app.ui.components.base.AppTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Visibility
@@ -52,15 +53,21 @@ import java.util.Locale
         title = "作品字数", exactTag = "exact-character-count")
 }
 
-@Composable private fun BookStat(icon: ImageVector, label: String, modifier: Modifier, stacked: Boolean,
-    exact: String? = null, title: String = "", exactTag: String = "") {
+@Composable internal fun BookStat(icon: ImageVector, label: String, modifier: Modifier, stacked: Boolean,
+    exact: String? = null, title: String = "", exactTag: String = "", onOpen: (() -> Unit)? = null,
+    showChevron: Boolean = false) {
     var expanded by rememberSaveable(exact) { mutableStateOf(false) }
-    val area = modifier.then(if(exact == null) Modifier.semantics(mergeDescendants = true) {}
-        else Modifier.motionClickable { expanded = true })
+    val area = modifier.then(when {
+        onOpen != null -> Modifier.motionClickable(onClick = onOpen)
+        exact != null -> Modifier.motionClickable { expanded = true }
+        else -> Modifier.semantics(mergeDescendants = true) {}
+    })
         .heightIn(min = 48.dp).padding(horizontal = 3.dp)
     val content = @Composable {
         Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
         Text(label, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        if(showChevron && !stacked) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if(stacked) Column(area, horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) { content() }
