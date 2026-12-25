@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.first
 
 /** 同一章内跨布局保留的恢复状态；不持有存储、导航或协程作用域。 */
 internal class ReaderPositionState(position: Position?, paragraphs: List<ReadingParagraph>, settings: ReaderSettings) {
-    var viewportWidth by mutableIntStateOf(0)
     var previousPagination by mutableStateOf(settings.staticPagination)
     var previousPager: ReaderPager? = null
     var restoringAnchor by mutableStateOf(false)
@@ -58,11 +57,11 @@ internal class ReaderPositionLayout(
 @Composable internal fun rememberReaderPositionLayout(
     position: Position?, paragraphs: List<ReadingParagraph>, settings: ReaderSettings,
     scroll: LazyListState, eInk: ReaderPager,
-    fontKey: Any = settings.readingFonts, chapterStart: Int = 0,
+    fontKey: Any = settings.readingFonts, chapterStart: Int = 0, viewportWidth: Int = 0,
 ): ReaderPositionLayout {
     val state = remember { ReaderPositionState(position, paragraphs, settings) }
     val generation = remember(paragraphs, settings.typographyDp, settings.fontSize, settings.lineHeight, settings.letterSpacing, settings.paragraphSpacing,
-        settings.width, settings.resolvedIndentSize, settings.parallel, settings.paginationMode, state.viewportWidth, fontKey,
+        settings.width, settings.resolvedIndentSize, settings.parallel, settings.paginationMode, viewportWidth, fontKey,
         settings.horizontalMargin, settings.verticalMargin, settings.showWideToc,
         settings.showEpubRuby, settings.epubFootnotePopup, settings.showEpubStyles) { Any() }
     val layouts = remember(generation) { mutableStateMapOf<Int, ParagraphScrollLayout>() }

@@ -305,7 +305,8 @@ import kotlinx.serialization.encodeToString
         val chapterId = section.id
         val chapter = section.chapter
         val loadedSections = if (continuous) window.chapters else listOf(section)
-        for (loaded in loadedSections) key(loaded) { PrepareScrollChapter(loaded, settings) }
+        val preparing = if (continuous) window.pendingPrevious?.let { listOf(it) + loadedSections } else null
+        for (loaded in preparing ?: loadedSections) key(loaded) { PrepareScrollChapter(loaded, settings) }
         val sections = loadedSections.filter { it.paragraphs != null }
         LaunchedEffect(continuous, window) { if (!continuous) window.collapse() }
         SideEffect { readerEntry?.savedStateHandle?.set("readerScrollChapter", chapterId) }
@@ -448,8 +449,10 @@ import kotlinx.serialization.encodeToString
         val fixedPager = remember(section) { EInkPageState(position) }
         val rowPager = remember(section) { RowPagingState(position) }
         val eInk: ReaderPager = if(settings.rowPagination) rowPager else fixedPager
+        // 跨章仍是同一个列表。若每章都从宽度 0 开始，首次测量会误触发重排定位并中断惯性。
+        var viewportWidth by remember(scroll) { mutableIntStateOf(0) }
         val positionLayout = key(section) {
-            rememberReaderPositionLayout(position, paragraphs, settings, scroll, eInk, readerFont, chapterStart)
+            rememberReaderPositionLayout(position, paragraphs, settings, scroll, eInk, readerFont, chapterStart, viewportWidth)
         }
         val positionState = positionLayout.state
         val layoutGeneration = positionLayout.layoutGeneration
@@ -1401,9 +1404,9 @@ import kotlinx.serialization.encodeToString
                 .then(readerInteractionModifier { recordReadingInteraction(); pauseReadingAutomation() }).align(Alignment.TopCenter).fillMaxHeight()
                 .windowInsetsPadding(bodyInsets).padding(bottom = persistentBottomHeight).fillMaxWidth()
                 .onSizeChanged { size ->
-                    if(positionState.viewportWidth != 0 && positionState.viewportWidth != size.width && positionLayout.localItemIndex > 0)
+                    if(viewportWidth != 0 && viewportWidth != size.width && positionLayout.localItemIndex > 0)
                         positionState.pendingScrollRestore = ReadingRestoreAnchor(positionState.scrollAnchor.first, positionState.scrollAnchor.third, positionState.scrollAnchor.second)
-                    positionState.viewportWidth = size.width
+                    viewportWidth = size.width
                 }
                 .clipToBounds()
                 .readerTapFeedback(tapNavigation, foreground, settings.eInkMode || eInkInteraction)

@@ -19,6 +19,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
+// 小范围前插可由 LazyColumn 就近查找稳定键，长章可能超出查找范围，需要手动定位。
+private const val MAX_KEYED_PREPEND = 64
+
 /** 跨章时直接复用后台准备的字符索引。仅调整缩进时无需重新转换整章正文。 */
 internal class PreparedScrollChapter(val paragraphs: List<ReadingParagraph>, settings: ReaderSettings) {
     private val indent = settings.resolvedIndentSize
@@ -52,6 +55,21 @@ internal class ReaderChapterWindow(initial: ScrollChapter) {
 
     var hasEarlier by mutableStateOf(false)
         private set
+    var pendingPrevious by mutableStateOf<ScrollChapter?>(null)
+        private set
+
+    suspend fun prepend(section: ScrollChapter, scroll: LazyListState) {
+        // 拖动时就整理正文。长章只延后提交，避免 requestScrollToItem 取消正在进行的滚动。
+        pendingPrevious = section
+        try {
+            snapshotFlow {
+                section.prepared != null && (section.itemCount <= MAX_KEYED_PREPEND || !scroll.isScrollInProgress)
+            }.first { it }
+            insert(section, previous = true)
+        } finally {
+            pendingPrevious = null
+        }
+    }
 
     fun focus(section: ScrollChapter) {
         if (current !== section) {
@@ -156,7 +174,8 @@ private fun List<ScrollChapter>.indexOfScrollItem(key: String): Int? {
             val indexBefore = scroll.firstVisibleItemIndex
             val key = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.index == indexBefore }?.key as? String
             val indexAfter = key?.let(sections::indexOfScrollItem)
-            if (indexAfter != null && indexAfter != indexBefore) {
+            if (indexAfter != null && indexAfter != indexBefore &&
+                !(scroll.isScrollInProgress && indexAfter - indexBefore in 1..MAX_KEYED_PREPEND)) {
                 scroll.requestScrollToItem(indexAfter, scroll.firstVisibleItemScrollOffset)
             }
         }
@@ -191,14 +210,15 @@ internal class ChapterBoundary {
                 // 文库本常有成串的短对话。提前约两屏读取并整理下一章，仍只预备相邻一章。
                 // 网络章节沿用原阈值，避免提前发起额外请求。
                 val ahead = if (edge.chapter.localContent != null) (visible.size * 2).coerceIn(4, 24) else 2
-                item != null && (if (previous) item.index <= ahead else item.index >= edgeIndex - ahead) &&
+                // 回看已经回收的章节时，屏顶进入窗口首章就准备上一章，不等滑到章首。
+                item != null && (previous || item.index >= edgeIndex - ahead) &&
                     scrollChapterId(item.key) == edge.id
             }.first { it }
             try {
                 val (chapter, cached) = latestLoad(target)
                 currentCoroutineContext().ensureActive()
-                if (previous) snapshotFlow { !scroll.isScrollInProgress }.first { it }
-                window.insert(ScrollChapter(target, chapter, cached), previous)
+                val section = ScrollChapter(target, chapter, cached)
+                if (previous) window.prepend(section, scroll) else window.insert(section, previous = false)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { boundary.failure = e }
         }

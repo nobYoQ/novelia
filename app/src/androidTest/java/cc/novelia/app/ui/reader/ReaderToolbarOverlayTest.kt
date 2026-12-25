@@ -816,6 +816,41 @@ class ReaderToolbarOverlayTest {
         assertEquals(top + 40f, paragraph.fetchSemanticsNode().positionInRoot.y, 1f)
     }
 
+    @Test fun draggingBackAcrossChaptersKeepsFollowingTheFingerWhilePrepending() = withReader(
+        ReaderSettings(continuousChapters = true, showWideToc = false), listOf(
+            LocalChapter("first", "出发", List(32) { "沿途第${it}段。" }),
+            LocalChapter("second", "途中", List(24) { "河岸第${it}段。".repeat(24) }),
+            LocalChapter("third", "抵达", List(32) { "城中第${it}段。".repeat(8) })
+        )
+    ) { app, ref ->
+        val list = compose.onNodeWithTag("reader-scroll")
+        fun indexOf(key: String) = list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](key)
+        fun scrollTo(key: String) {
+            compose.waitUntil(10_000) { indexOf(key) >= 0 }
+            list.performScrollToKey(key)
+        }
+        list.performTouchInput { click(center) }
+        scrollTo("first|p31")
+        scrollTo("second|p23")
+        scrollTo("third|title")
+        compose.waitUntil(10_000) { indexOf("first|title") < 0 }
+        val heading = compose.onNode(hasText("抵达") and hasAnyAncestor(hasTestTag("reader-scroll")))
+        val start = heading.fetchSemanticsNode().positionInRoot.y
+        val density = compose.activity.resources.displayMetrics.density
+        list.performTouchInput {
+            down(Offset(centerX, height * .25f))
+            moveBy(Offset(0f, 96.dp.toPx()), 200)
+        }
+        // 保持按下，触发章节切换、首次测宽以及窗口头部回填。
+        compose.waitUntil(10_000) { indexOf("first|title") >= 0 }
+        val middle = heading.fetchSemanticsNode().positionInRoot.y
+        assertTrue("切章时不能跳到段首", (middle - start) / density in 65f..97f)
+        list.performTouchInput { moveBy(Offset(0f, 48.dp.toPx()), 200) }
+        assertEquals(middle + 48f * density, heading.fetchSemanticsNode().positionInRoot.y, 2f)
+        list.performTouchInput { up() }
+        waitForChapter(app, ref, "second")
+    }
+
     @Test fun continuousAutoReadingStopsWhenTheWholeBookFitsOnScreen() = withReader(
         ReaderSettings(continuousChapters = true, autoReadIntervalSeconds = 5), listOf(
             LocalChapter("first", "清晨", listOf("天色微亮。")),
