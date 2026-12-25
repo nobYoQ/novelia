@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -26,10 +28,28 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.LocalEInkMode
 import cc.novelia.app.ui.theme.appReducedMotion
+
+/** 只移动横条，不改变章末高度、按钮位置和滚动边界。短章还要用上正文未占满的空间。 */
+internal fun Modifier.chapterPullHintPosition(
+    menu: Boolean, clearance: Dp, scroll: LazyListState, rows: RowPagingState?,
+) = graphicsLayer {
+    val spare = if (rows != null) {
+        val layout = rows.layout
+        if (layout == null || rows.endContentHeight == 0) 0f
+        else layout.height - layout.totalHeight - rows.endContentHeight + rows.viewportTop
+    } else {
+        val info = scroll.layoutInfo
+        val footer = info.visibleItemsInfo.lastOrNull()
+        if (footer == null || footer.index != info.totalItemsCount - 1) 0f
+        else (info.viewportEndOffset - footer.offset - footer.size).toFloat()
+    }
+    translationY = spare.coerceAtLeast(0f) + if (menu) 0f else (clearance - 24.dp).toPx()
+}
 
 /** 复用已有章末句子作为上拉提示，不额外增加提示面板。 */
 @Composable internal fun ReaderChapterPullHint(

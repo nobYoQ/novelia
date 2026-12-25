@@ -131,7 +131,8 @@ internal class ReaderChapterOverscrollGesture(private val threshold: Float) {
 
     val progress: Float get() = (distance / threshold).coerceIn(0f, 1f)
     val ready: Boolean get() = active && distance >= threshold
-    val offset: Float get() = distance * .8f
+    // 到达松手阈值后加大阻力，继续拖动也只再抬高约 11 dp。
+    val offset: Float get() = distance.coerceAtMost(threshold) * .8f + (distance - threshold).coerceAtLeast(0f) * .2f
 
     fun begin() { active = true; distance = 0f; suppressFling = false }
 

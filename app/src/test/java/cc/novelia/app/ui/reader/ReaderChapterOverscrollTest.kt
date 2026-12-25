@@ -89,6 +89,7 @@ class ReaderChapterOverscrollTest {
         gesture.begin()
         assertEquals(-1000f, gesture.pull(-1000f, atEnd = true), 0f)
         assertEquals(112f, gesture.distance, 0f)
+        assertEquals(56f, gesture.offset, .001f)
         assertEquals(1f, gesture.progress, 0f)
         assertTrue(gesture.release())
         assertTrue(gesture.suppressFling)

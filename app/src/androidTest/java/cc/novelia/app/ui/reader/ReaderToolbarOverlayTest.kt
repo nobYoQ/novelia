@@ -918,6 +918,7 @@ class ReaderToolbarOverlayTest {
         body.performTouchInput { down(center); moveBy(Offset(0f, -100f * density), delayMillis = 200) }
         compose.onNodeWithText("松手加载下一章").assertIsDisplayed()
         compose.onAllNodesWithTag("reader-chapter-pull-hint", useUnmergedTree = true).assertCountEquals(1)
+        assertPullHintNearBottom()
         assertEquals(count, pageCounter())
         compose.runOnIdle { assertEquals("first", app.store.state.value.positions[ref.key]?.chapterId) }
         screenshot("reader-row-pull-ready")
@@ -967,6 +968,7 @@ class ReaderToolbarOverlayTest {
         compose.onNodeWithText("松手加载下一章").assertIsDisplayed()
         val pulledFooterTop = compose.onNodeWithText("本章完", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
         assertTrue("短距离上拉时正文应跟随手指移动", footerTop - pulledFooterTop > 30f * density)
+        assertPullHintNearBottom()
         compose.runOnIdle { assertEquals("达到阈值但未松手不能切章", "first", app.store.state.value.positions[ref.key]?.chapterId) }
         screenshot("reader-pull-ready")
         compose.onNodeWithTag("reader-scroll").performTouchInput { up() }
@@ -1061,6 +1063,7 @@ class ReaderToolbarOverlayTest {
         val restingTop = compose.onNodeWithText("本章完", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
         body.performTouchInput { down(center); moveBy(Offset(0f, -80f * density), delayMillis = 200) }
         compose.onNodeWithText("松手加载下一章").assertIsDisplayed()
+        assertPullHintNearBottom()
         assertEquals("电子纸上拉反馈不连续移动正文", restingTop, compose.onNodeWithText("本章完", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top, .5f)
         compose.runOnIdle { assertEquals("first", app.store.state.value.positions[ref.key]?.chapterId) }
         body.performTouchInput { cancel() }
@@ -1171,6 +1174,14 @@ class ReaderToolbarOverlayTest {
         compose.mainClock.advanceTimeBy(500)
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(chapterId, app.store.state.value.positions[ref.key]?.chapterId) }
+    }
+
+    private fun assertPullHintNearBottom() {
+        val hint = compose.onNodeWithTag("reader-chapter-pull-hint", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val bottom = compose.onNodeWithTag("reader-reading-status-bar").fetchSemanticsNode().boundsInRoot.top
+        val distance = (bottom - hint.center.y) / compose.activity.resources.displayMetrics.density
+        assertTrue("横条应在下一章按钮下方", hint.top > compose.onNodeWithText("阅读下一章").fetchSemanticsNode().boundsInRoot.bottom)
+        assertTrue("横条中心距正文底边 ${distance}dp", distance in 32f..112f)
     }
 
     private fun scrollToChapterEnd() {
