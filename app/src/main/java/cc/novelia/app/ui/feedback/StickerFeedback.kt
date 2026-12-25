@@ -1,9 +1,6 @@
 package cc.novelia.app.ui.feedback
 
-import cc.novelia.app.ui.theme.DefaultShapes
-import cc.novelia.app.ui.theme.appPanelShape
-import cc.novelia.app.ui.components.base.AppTextButton
-import cc.novelia.app.ui.components.base.AppIconButton
+import cc.novelia.app.ui.components.base.AppSnackbar
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOut
@@ -15,7 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
-import androidx.compose.material.icons.outlined.Close
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,10 +31,18 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import cc.novelia.app.BuildConfig
 import cc.novelia.app.data.model.DownloadEntry
+import cc.novelia.app.data.model.ReaderSettings
+import cc.novelia.app.data.model.readingAppearance
 import cc.novelia.app.ui.downloads.DownloadStatusIcon
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.theme.AppMotion
+import cc.novelia.app.ui.theme.AppInteractionMode
+import cc.novelia.app.ui.theme.LocalEInkMode
+import cc.novelia.app.ui.theme.LocalThemePreset
+import cc.novelia.app.ui.theme.ReaderAnnotationTheme
+import cc.novelia.app.ui.theme.ReaderNightTheme
 import cc.novelia.app.ui.theme.appReducedMotion
+import cc.novelia.app.ui.theme.readerColors
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
@@ -160,30 +164,32 @@ internal data class StickerSnackbarVisuals(
     val downloadComplete: Boolean = false,
 ) : SnackbarVisuals
 
+/** 全局提示位于正文主题之外，阅读时复用本书的批注面板配色。 */
+@Composable internal fun ReaderSnackbarHost(state: SnackbarHostState, settings: ReaderSettings) {
+    val eInk = settings.eInkMode || LocalEInkMode.current
+    ReaderNightTheme(settings.nightReading, eInk) {
+        AppInteractionMode(eInk, eInk) {
+            val colors = readerColors(settings.readingAppearance(), MaterialTheme.colorScheme, LocalThemePreset.current != null)
+            ReaderAnnotationTheme(colors) { StickerSnackbarHost(state) }
+        }
+    }
+}
+
 @Composable
 fun StickerSnackbarHost(state: SnackbarHostState) {
     val render: @Composable (SnackbarData) -> Unit = { data ->
         val visuals = data.visuals
-        if(visuals is StickerSnackbarVisuals) {
-            Snackbar(
-                modifier = Modifier.padding(12.dp).heightIn(min = 80.dp),
-                actionOnNewLine = visuals.actionLabel != null,
-                action = visuals.actionLabel?.let { label -> ({ AppTextButton(onClick = data::performAction) { Text(label) } }) },
-                dismissAction = if(visuals.withDismissAction) ({ AppIconButton(onClick = data::dismiss) { Icon(Icons.Outlined.Close, "关闭提示") } }) else null,
-                shape = appPanelShape(DefaultShapes.extraSmall)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if(visuals.downloadComplete) key(data) {
-                        Box(Modifier.size(56.dp)) {
-                            StickerIllustration(visuals.sticker, Modifier.fillMaxSize())
-                            DownloadStatusIcon("已完成", Modifier.align(Alignment.BottomEnd).size(28.dp),
-                                animateInitialCompletion = true)
-                        }
-                    } else StickerAccent(visuals.sticker, data, Modifier.size(56.dp))
-                    Text(visuals.message, Modifier.weight(1f))
+        val leading: (@Composable () -> Unit)? = if (visuals is StickerSnackbarVisuals) ({
+            if (visuals.downloadComplete) key(data) {
+                Box(Modifier.size(44.dp)) {
+                    StickerIllustration(visuals.sticker, Modifier.fillMaxSize())
+                    DownloadStatusIcon("已完成", Modifier.align(Alignment.BottomEnd).size(22.dp),
+                        animateInitialCompletion = true)
                 }
-            }
-        } else Snackbar(data, shape = appPanelShape(DefaultShapes.extraSmall))
+            } else StickerAccent(visuals.sticker, data, Modifier.size(44.dp))
+        }) else null
+        AppSnackbar(visuals.message, visuals.actionLabel, data::performAction,
+            onDismiss = if (visuals.withDismissAction) data::dismiss else null, leading = leading)
     }
     if(!appReducedMotion()) SnackbarHost(state, snackbar = render)
     else {

@@ -19,6 +19,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.model.ReaderBrightness
+import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.data.model.activeBrightness
 import cc.novelia.app.data.model.readingAppearance
 import cc.novelia.app.data.storage.LocalStore
@@ -30,7 +31,7 @@ internal val LocalReaderBrightness = compositionLocalOf<Float?> { null }
 internal val LocalReaderBrightnessPreview = staticCompositionLocalOf<(ReaderBrightness?) -> Unit> { {} }
 
 /** 挂在章节导航外，切章时沿用窗口亮度、光线采样和转场底色。 */
-@Composable internal fun ReaderWindowHost(store: LocalStore, bookKey: String?, content: @Composable (Modifier) -> Unit) {
+@Composable internal fun ReaderWindowHost(store: LocalStore, bookKey: String?, content: @Composable (Modifier, ReaderSettings?) -> Unit) {
     val settings = if (bookKey != null) {
         val library = store.state.collectAsStateWithLifecycle()
         val reader by remember(library, bookKey) {
@@ -45,7 +46,7 @@ internal val LocalReaderBrightnessPreview = staticCompositionLocalOf<(ReaderBrig
     }
     CompositionLocalProvider(LocalReaderBrightness provides brightness, LocalReaderBrightnessPreview provides { preview = it }) {
         ApplyReaderWindowBrightness(LocalContext.current.activityOrNull()?.window)
-        content(backdrop)
+        content(backdrop, settings)
     }
 }
 

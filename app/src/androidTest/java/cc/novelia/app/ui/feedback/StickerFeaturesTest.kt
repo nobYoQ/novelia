@@ -81,7 +81,7 @@ class StickerFeaturesTest {
             compose.runOnIdle { ReadAloudService.status.value = ReadAloudService.SLEEP_TIMER_FINISHED }
             compose.onNodeWithContentDescription("朗读定时已结束，打开朗读设置").performClick()
             compose.onNodeWithText("朗读定时已结束").assertIsDisplayed()
-            compose.onNodeWithText("设置").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("语言与连续听书").performScrollTo().assertIsDisplayed()
             screenshot("v2-sleep-timer")
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             compose.waitUntil(5000) { compose.onAllNodesWithContentDescription("返回").fetchSemanticsNodes().isNotEmpty() }
@@ -90,7 +90,9 @@ class StickerFeaturesTest {
             openMenu("下载管理")
             compose.onNodeWithText("下载中 · 70%").assertIsDisplayed()
             compose.runOnIdle { app.store.update { it.copy(downloads = listOf(entry.copy(status = "已完成", progress = 100))) } }
-            compose.onNodeWithText("「森林来信」下载完成").assertIsDisplayed()
+            val inSnackbar = hasAnyAncestor(hasTestTag("app-snackbar"))
+            compose.onNode(hasText("「森林来信」下载完成") and inSnackbar).assertIsDisplayed()
+            compose.onNode(hasText("查看下载") and inSnackbar).assertIsDisplayed()
             screenshot("v2-download-complete")
             compose.onNodeWithContentDescription("关闭提示").performClick()
             compose.onNodeWithText("开始阅读").performScrollTo().performClick()
@@ -99,9 +101,12 @@ class StickerFeaturesTest {
             compose.onNodeWithContentDescription("返回").performClick()
             compose.onNodeWithContentDescription("返回").performClick()
             openMenu("设置")
+            compose.onNodeWithText("外观与操作").performClick()
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("减少动态效果"))
             compose.onNodeWithText("减少动态效果").assertIsDisplayed()
             compose.onNodeWithText("减少页面切换、列表变化与按压动效").assertDoesNotExist()
             screenshot("v2-settings")
+            compose.onNodeWithContentDescription("返回").performClick()
             compose.onNodeWithContentDescription("返回").performClick()
             openMenu("帮助与关于")
             repeat(5) { compose.onNodeWithText("Android ${BuildConfig.VERSION_NAME}").performClick() }

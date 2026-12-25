@@ -49,12 +49,14 @@ import coil.request.ImageRequest
 import kotlin.math.roundToInt
 import cc.novelia.app.ui.components.base.AppDialog
 import cc.novelia.app.ui.components.base.AppDropdownMenu
+import cc.novelia.app.ui.feedback.StickerSnackbarHost
 import kotlin.math.abs
 
 @Composable
 internal fun IllustrationViewer(model: Any, imageLabel: String = "插图", description: String? = null,
     index: Int = 0, count: Int = 1, busy: Boolean = false, onNavigate: (Int) -> Unit = {},
-    menuContent: (@Composable ColumnScope.(() -> Unit) -> Unit)? = null, onDismiss: () -> Unit) {
+    menuContent: (@Composable ColumnScope.(() -> Unit) -> Unit)? = null,
+    snackbar: SnackbarHostState? = null, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var retry by remember(model, index) { mutableIntStateOf(0) }
     // 限制图片解码内存，同时保留查看插图所需的分辨率。
@@ -162,6 +164,7 @@ internal fun IllustrationViewer(model: Any, imageLabel: String = "插图", descr
                     if(failed) IllustrationLoadError(model, Color.White, imageLabel) {
                         AppFilledTonalButton(onClick = { retry++ }) { Text("重试") }
                     }
+                    if (snackbar != null) Box(Modifier.align(Alignment.BottomCenter)) { StickerSnackbarHost(snackbar) }
                 }
                 if(eInk && transform.scale > 1f) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     listOf(Triple(Icons.Outlined.KeyboardArrowUp, "查看${imageLabel}上方", Offset(0f, viewport.height * .7f)),

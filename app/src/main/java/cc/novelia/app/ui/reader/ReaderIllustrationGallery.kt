@@ -6,12 +6,12 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,9 +73,14 @@ private data class CoverPreview(val target: IllustrationCoverTarget, val revisio
     var busy by remember { mutableStateOf(false) }
     var preview by remember(source) { mutableStateOf<CoverPreview?>(null) }
     var pendingFile by rememberSaveable { mutableStateOf<String?>(null) }
-    fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    // 查看器和取景框各自有独立窗口，只在最上层显示提示，避免被对话框遮住。
+    val snackbar = remember { SnackbarHostState() }
+    fun message(text: String) {
+        scope.launch { snackbar.showSnackbar(text) }
+    }
     fun runAction(work: suspend () -> Unit) {
         if (busy) return
+        snackbar.currentSnackbarData?.dismiss()
         busy = true
         scope.launch(Dispatchers.Main.immediate) {
             try { work() }
@@ -133,6 +138,7 @@ private data class CoverPreview(val target: IllustrationCoverTarget, val revisio
     }
     IllustrationViewer(image.model, description = image.paragraph.imageDescription,
         index = index, count = images.size, busy = busy || pendingFile != null,
+        snackbar = snackbar.takeIf { preview == null },
         onNavigate = { next -> images.getOrNull(next)?.let { onSource(it.paragraph.index) } },
         menuContent = { close ->
             DropdownMenuItem({ Text("保存原图") }, { close(); export(false) })
@@ -154,7 +160,7 @@ private data class CoverPreview(val target: IllustrationCoverTarget, val revisio
     preview?.let { crop ->
         if (targets.none { it.ref == crop.target.ref }) {
             LaunchedEffect(crop) { preview = null; message("书目挂载已变更，请重新选择封面") }
-        } else IllustrationCoverCrop(crop.bitmap, "${crop.target.action} · ${crop.target.title}", busy, { preview = null }) { position ->
+        } else IllustrationCoverCrop(crop.bitmap, "${crop.target.action} · ${crop.target.title}", busy, snackbar, { preview = null }) { position ->
             runAction {
                 try {
                     saveIllustrationCover(context, covers, crop.target.ref, crop.revision, crop.bitmap, position)

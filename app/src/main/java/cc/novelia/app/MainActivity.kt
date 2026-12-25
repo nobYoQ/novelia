@@ -67,6 +67,7 @@ import cc.novelia.app.ui.discover.RankScreen
 import cc.novelia.app.ui.downloads.DownloadsScreen
 import cc.novelia.app.ui.feedback.ObserveDownloadCelebrations
 import cc.novelia.app.ui.feedback.StickerSnackbarHost
+import cc.novelia.app.ui.feedback.ReaderSnackbarHost
 import cc.novelia.app.ui.feedback.LocalStickerPack
 import cc.novelia.app.ui.feedback.StickerPacks
 import cc.novelia.app.ui.feedback.asStickerPack
@@ -269,10 +270,12 @@ class MainActivity : ComponentActivity() {
                 var shelfSelectionMode by remember { mutableStateOf(false) }
                 val updateShelfSelection: (Boolean) -> Unit = remember { { shelfSelectionMode = it } }
                 val hideShelfNavigation = compactShelfDetail || shelfSelectionMode
+                ReaderWindowHost(app.store, readingKey) { backdrop, readerSettings ->
                 Scaffold(modifier = Modifier.fillMaxSize().themePaper(MaterialTheme.colorScheme.background, LocalThemeWallpaper.current, anchorBars = true),
                     containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, snackbarHost = {
                     Box(Modifier.padding(bottom = if(route in roots) navigationBarHeight else 0.dp)) {
-                        StickerSnackbarHost(snackbar)
+                        if (readerSettings != null) ReaderSnackbarHost(snackbar, readerSettings)
+                        else StickerSnackbarHost(snackbar)
                     }
                 }) { padding ->
                     val bottomPadding = PaddingValues(bottom = padding.calculateBottomPadding())
@@ -295,7 +298,6 @@ class MainActivity : ComponentActivity() {
                             navigationBarHeight = barHeight
                             navigationRailWidth = railWidth
                         }
-                        ReaderWindowHost(app.store, readingKey) { backdrop ->
                         NavHost(nav, startDestination = "shelf", modifier = backdrop.fillMaxSize(), enterTransition = {
                             if(reducedMotion || staticReader(initialState) || staticReader(targetState)) return@NavHost EnterTransition.None
                             val from = roots.indexOf(initialState.destination.route)
@@ -396,7 +398,6 @@ class MainActivity : ComponentActivity() {
                             composable("web?url={url}") { SiteWebScreen(controller, it.arguments?.getString("url").orEmpty()) }
                         }
                         }
-                        }
                         val readerEInk = route?.startsWith("reader/") == true && readingKey in appearance.eInkBooks
                         AppInteractionMode(appearance.eInk || readerEInk, appearance.reducedMotion || readerEInk) {
                             EdgeToolbarHost(controller, route, entry?.id,
@@ -405,6 +406,7 @@ class MainActivity : ComponentActivity() {
                                 onExpandedChanged = { edgeToolbarExpanded = it })
                         }
                     }
+                }
                 }
                 }
                 }

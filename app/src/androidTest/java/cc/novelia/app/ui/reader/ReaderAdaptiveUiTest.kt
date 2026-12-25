@@ -1356,7 +1356,11 @@ class ReaderAdaptiveUiTest {
         compose.onNodeWithText("加入本地术语表").assertIsDisplayed()
         assertTrue(app.store.state.value.localGlossary(ref).isEmpty())
         addTerm.performClick()
-        compose.waitUntil(10_000) { "alpha" in app.store.state.value.localGlossary(ref) }
+        // 词条先发布到内存，写盘完成后才会收起选文浮层。
+        compose.waitUntil(10_000) {
+            "alpha" in app.store.state.value.localGlossary(ref) &&
+                compose.onAllNodesWithTag("reader-annotation-callout").fetchSemanticsNodes().isEmpty()
+        }
         compose.onNodeWithTag("reader-annotation-callout").assertDoesNotExist()
         assertEquals("", app.store.state.value.localGlossary(ref).getValue("alpha").translation)
         assertTrue(app.store.state.value.notes.none { it.key == ref.key })

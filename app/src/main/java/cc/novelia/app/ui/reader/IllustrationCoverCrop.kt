@@ -28,6 +28,7 @@ import cc.novelia.app.data.images.validateRasterImage
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.ui.components.base.AppDialog
 import cc.novelia.app.ui.components.base.AppTextButton
+import cc.novelia.app.ui.feedback.StickerSnackbarHost
 import coil.imageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -76,7 +77,7 @@ internal suspend fun saveIllustrationCover(context: Context, store: BookCoverSto
 }
 
 @Composable internal fun IllustrationCoverCrop(bitmap: Bitmap, title: String, busy: Boolean,
-    onDismiss: () -> Unit, onConfirm: (Float) -> Unit) {
+    snackbar: SnackbarHostState, onDismiss: () -> Unit, onConfirm: (Float) -> Unit) {
     var position by rememberSaveable { mutableFloatStateOf(.5f) }
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     val rect = illustrationCoverRect(bitmap.width, bitmap.height, position)
@@ -102,6 +103,7 @@ internal suspend fun saveIllustrationCover(context: Context, store: BookCoverSto
                             srcSize = IntSize(rect.width(), rect.height()),
                             dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
                     }
+                    Box(Modifier.align(Alignment.BottomCenter)) { StickerSnackbarHost(snackbar) }
                 }
                 if (overflow > 0) {
                     Text(if (horizontal) "左右调整取景" else "上下调整取景", style = MaterialTheme.typography.labelMedium)

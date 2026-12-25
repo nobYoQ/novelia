@@ -62,8 +62,8 @@ class ReaderIllustrationGalleryTest {
         return file
     }
 
-    private fun open(eInk: Boolean = false, file: File = illustration(), book: String = "第三卷"): BookCoverStore {
-        val store = BookCoverStore(files.newFolder(), files.newFolder())
+    private fun open(eInk: Boolean = false, file: File = illustration(), book: String = "第三卷",
+        store: BookCoverStore = BookCoverStore(files.newFolder(), files.newFolder())): BookCoverStore {
         val pages = listOf(4, 9).map { ReadingParagraph(it, emptyList(), localImageId = "image", imageDescription = "原始段号 ${it}") }
         compose.setContent {
             var source by remember { mutableIntStateOf(4) }
@@ -123,6 +123,25 @@ class ReaderIllustrationGalleryTest {
         crop("设为本卷封面", 0f)
         assertEquals(Color.RED, color(volume))
         assertEquals(Color.BLUE, color(parent))
+    }
+
+    @Test fun coverFailureAppearsInCropAndRetryReportsSuccessInViewer() {
+        val attempts = AtomicInteger()
+        open(store = BookCoverStore(files.newFolder(), files.newFolder()) {
+            require(attempts.incrementAndGet() > 1) { "封面校验未通过" }
+        })
+        compose.onNodeWithContentDescription("更多插图操作").performClick()
+        compose.onNodeWithText("设为本卷封面").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("使用此封面").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("使用此封面").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("封面校验未通过").fetchSemanticsNodes().isNotEmpty() }
+        val inViewer = hasAnyAncestor(hasTestTag("illustration-viewport"))
+        compose.onNode(hasText("封面校验未通过") and !inViewer).assertIsDisplayed()
+        compose.onNodeWithText("使用此封面").assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("已更换《第三卷》的本机封面").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText("已更换《第三卷》的本机封面") and inViewer).assertIsDisplayed()
+        compose.onNodeWithText("封面校验未通过").assertDoesNotExist()
+        compose.onNodeWithContentDescription("更多插图操作").assertIsEnabled()
     }
 
     @Test fun coverTargetsUseOnlyTheActualMount() {
