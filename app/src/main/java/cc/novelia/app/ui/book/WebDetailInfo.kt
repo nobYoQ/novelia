@@ -32,6 +32,7 @@ import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.components.base.AppTextButton
 import cc.novelia.app.ui.components.base.FilterPanelExpandIcon
 import cc.novelia.app.ui.components.base.FilterPanelVisibility
+import cc.novelia.app.ui.components.book.BookExpandableContent
 import cc.novelia.app.ui.theme.LocalInterfaceFaces
 import cc.novelia.app.ui.theme.motionClickable
 
@@ -98,7 +99,7 @@ import cc.novelia.app.ui.theme.motionClickable
             AppTextButton(onClick = { expanded = !expanded }, modifier = modifier.testTag("book-intro-toggle"),
                 contentPadding = PaddingValues(horizontal = 4.dp)) {
                 Text(if(expanded) "收起" else "展开")
-                Icon(if(expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(17.dp))
+                Box(Modifier.size(17.dp)) { FilterPanelExpandIcon(expanded) }
             }
         }
         Column {
@@ -114,14 +115,18 @@ import cc.novelia.app.ui.theme.motionClickable
                     if(authors != null) authors() else if(overflow) toggle(Modifier)
                 }
             }
-            if(intro.isNotBlank()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                SelectionContainer(Modifier.weight(1f).alignBy(LastBaseline)) {
-                    Text(styled, Modifier.testTag("book-introduction"), style = style, fontFamily = faces.chinese.family,
-                        maxLines = if(expanded) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis)
+            if(intro.isNotBlank()) BookExpandableContent(expanded, Modifier.testTag("book-intro-content")) { showAll ->
+                Column {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                        SelectionContainer(Modifier.weight(1f).alignBy(LastBaseline)) {
+                            Text(styled, Modifier.testTag("book-introduction"), style = style, fontFamily = faces.chinese.family,
+                                maxLines = if(showAll) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis)
+                        }
+                        if(authors != null && overflow && !showAll) toggle(Modifier.alignBy(LastBaseline))
+                    }
+                    if(authors != null && overflow && showAll) toggle(Modifier.align(Alignment.End))
                 }
-                if(authors != null && overflow && !expanded) toggle(Modifier.alignBy(LastBaseline))
             }
-            if(authors != null && overflow && expanded) toggle(Modifier.align(Alignment.End))
             if(hasTags) {
                 if(intro.isNotBlank()) Spacer(Modifier.height(8.dp))
                 tags()

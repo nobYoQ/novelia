@@ -1,5 +1,9 @@
 package cc.novelia.app.ui.book
 
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -62,9 +66,30 @@ class WebDetailInfoTest {
         saveTestScreenshot("web-detail-overview.png")
         compose.onNodeWithTag("book-update-time").assertTextEquals("2 小时前").performClick()
         compose.onNodeWithTag("book-update-time").assertTextEquals(bookUpdateDateTime(updated)!!).performClick()
+        val count = compose.onNodeWithTag("book-character-count").performScrollTo()
+        val bounds = count.fetchSemanticsNode().boundsInWindow
+        count.performClick()
+        compose.onNodeWithTag("exact-character-count").assertTextEquals("326,418 字").assert(hasAnyAncestor(isPopup()))
+        assertEquals(bounds, count.fetchSemanticsNode().boundsInWindow)
+        saveTestScreenshot("web-character-bubble.png")
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+        compose.onNodeWithTag("exact-character-count").assertDoesNotExist()
         compose.onNodeWithTag("book-visits").performScrollTo().assertTextContains("18.4 万浏览").performClick()
-        compose.onNodeWithTag("exact-visits").assertTextEquals("184,032 次浏览")
-        compose.onNodeWithText("关闭").performClick()
+        compose.onNodeWithTag("exact-visits").assertTextEquals("184,032 次浏览").assert(hasAnyAncestor(isPopup()))
+        compose.onAllNodes(isDialog()).assertCountEquals(0)
+        saveTestScreenshot("web-visits-bubble.png")
+        // 通过系统派发气泡外的点击，验证真实窗口的关闭行为。
+        val touch = bounds.center
+        val time = SystemClock.uptimeMillis()
+        for(action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(time, time, action, touch.x, touch.y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try { InstrumentationRegistry.getInstrumentation().uiAutomation.injectInputEvent(event, true) }
+            finally { event.recycle() }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("exact-visits").assertDoesNotExist()
         compose.onNodeWithTag("book-intro-toggle").performScrollTo().assertTextContains("展开").performClick()
         compose.onNodeWithTag("book-intro-toggle").performScrollTo().assertTextContains("收起").performClick()
         compose.onNodeWithContentDescription("更多标签操作 暴力描写").performScrollTo().assertHasClickAction()

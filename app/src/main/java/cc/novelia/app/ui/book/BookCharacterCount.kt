@@ -1,8 +1,6 @@
 package cc.novelia.app.ui.book
 
-import cc.novelia.app.ui.components.base.AppTextButton
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.automirrored.outlined.List
@@ -13,7 +11,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.VerticalDivider
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -25,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.catalog.formatApproximateCharacters
 import cc.novelia.app.data.catalog.formatApproximateVisits
 import cc.novelia.app.data.catalog.formatExactCharacters
-import cc.novelia.app.ui.components.base.AppAlertDialog
 import cc.novelia.app.ui.theme.motionClickable
 import java.text.NumberFormat
 import java.util.Locale
@@ -56,10 +52,10 @@ import java.util.Locale
 @Composable internal fun BookStat(icon: ImageVector, label: String, modifier: Modifier, stacked: Boolean,
     exact: String? = null, title: String = "", exactTag: String = "", onOpen: (() -> Unit)? = null,
     showChevron: Boolean = false) {
-    var expanded by rememberSaveable(exact) { mutableStateOf(false) }
+    var expanded by remember(exact) { mutableStateOf(false) }
     val area = modifier.then(when {
         onOpen != null -> Modifier.motionClickable(onClick = onOpen)
-        exact != null -> Modifier.motionClickable { expanded = true }
+        exact != null -> Modifier.motionClickable { expanded = !expanded }
         else -> Modifier.semantics(mergeDescendants = true) {}
     })
         .heightIn(min = 48.dp).padding(horizontal = 3.dp)
@@ -69,12 +65,11 @@ import java.util.Locale
         if(showChevron && !stacked) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if(stacked) Column(area, horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) { content() }
-    else Row(area, verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) { content() }
-    if(expanded && exact != null) AppAlertDialog(onDismissRequest = { expanded = false },
-        title = { Text(title) },
-        text = { SelectionContainer { Text(exact, Modifier.testTag(exactTag)) } },
-        confirmButton = { AppTextButton(onClick = { expanded = false }, Modifier.heightIn(min = 48.dp)) { Text("关闭") } })
+    Box(area, contentAlignment = Alignment.Center) {
+        if(stacked) Column(horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+        else Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+        if(expanded && exact != null) BookStatBubble(title, exact, exactTag) { expanded = false }
+    }
 }

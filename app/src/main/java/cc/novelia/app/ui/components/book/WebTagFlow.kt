@@ -93,25 +93,27 @@ private val TagGap = 6.dp
             }
             maxOf(1, minVisible, count)
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(TagGap), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val shown = if(expanded) tags else tags.take(visible)
-            shown.forEach { tag ->
-                key(tag) {
-                    Surface(shape = shape, border = monochromeBorder(),
-                        color = scheme.surfaceContainer, contentColor = scheme.primary) {
-                        chipContent(tag, label(tag))
+        BookExpandableContent(expanded, Modifier.testTag("book-tags-content")) { showAll ->
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(TagGap), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val shown = if(showAll) tags else tags.take(visible)
+                shown.forEach { tag ->
+                    key(tag) {
+                        Surface(shape = shape, border = monochromeBorder(),
+                            color = scheme.surfaceContainer, contentColor = scheme.primary) {
+                            chipContent(tag, label(tag))
+                        }
                     }
                 }
-            }
-            if(visible < tags.size) {
-                val hidden = tags.size - visible
-                val action = if(expanded) "收起标签" else "展开其余 $hidden 个标签"
-                Surface(shape = shape, border = monochromeBorder(), color = scheme.surfaceContainer, contentColor = scheme.onSurfaceVariant) {
-                    Box(Modifier.testTag(toggleTag).heightIn(min = WebTagMenuSize)
-                        .semantics { stateDescription = if(expanded) "标签已展开" else "标签已收起" }
-                        .clickable(role = Role.Button, onClickLabel = action) { expanded = !expanded }
-                        .padding(horizontal = TagInset, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        DisableSelection { Text(if(expanded) "收起" else "+$hidden", style = style) }
+                if(visible < tags.size) {
+                    val hidden = tags.size - visible
+                    val action = if(expanded) "收起标签" else "展开其余 $hidden 个标签"
+                    Surface(shape = shape, border = monochromeBorder(), color = scheme.surfaceContainer, contentColor = scheme.onSurfaceVariant) {
+                        Box(Modifier.testTag(toggleTag).heightIn(min = WebTagMenuSize)
+                            .semantics { stateDescription = if(expanded) "标签已展开" else "标签已收起" }
+                            .clickable(role = Role.Button, onClickLabel = action) { expanded = !expanded }
+                            .padding(horizontal = TagInset, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            DisableSelection { Text(if(expanded) "收起" else "+$hidden", style = style) }
+                        }
                     }
                 }
             }
