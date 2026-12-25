@@ -1,7 +1,10 @@
 package cc.novelia.app.ui.shelf
 
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
 import cc.novelia.app.MainActivity
 import cc.novelia.app.NoveliaApplication
 import cc.novelia.app.data.model.BookCard
@@ -90,6 +93,8 @@ class HistoryScreenTest {
             val second = compose.onNodeWithText(shop.title, useUnmergedTree = true).getUnclippedBoundsInRoot()
             assertTrue(heading.bottom <= first.top && first.bottom < second.top)
             compose.onNodeWithText("21:36 读过", useUnmergedTree = true).assertIsDisplayed()
+            manage.assertIsDisplayed().assertHasClickAction()
+            compose.onNodeWithText("管理", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithText("暂停阅读历史").assertDoesNotExist()
             saveTestScreenshot("history-layout-light.png")
             // 默认快捷圆点在右侧时，真实触摸仍能点到同一高度的更多按钮。
@@ -104,11 +109,14 @@ class HistoryScreenTest {
             compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
 
             manage.performClick()
+            compose.onNodeWithText("完成").assertDoesNotExist()
             compose.onNodeWithText("暂停阅读历史").performClick()
             compose.runOnIdle { assertTrue(store.state.value.historyPaused) }
             saveTestScreenshot("history-management.png")
-            compose.onNodeWithText("完成").performClick()
-            compose.onNodeWithText("已暂停", useUnmergedTree = true).assertIsDisplayed()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            compose.onNodeWithText("暂停阅读历史").assertDoesNotExist()
+            manage.assertIsDisplayed().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "已暂停"))
+            compose.onNodeWithText("已暂停", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithText("原站云端").performClick()
             compose.onNodeWithText("登录以查看云端历史").assertIsDisplayed()
             compose.onNodeWithText("登录").assertHasClickAction()

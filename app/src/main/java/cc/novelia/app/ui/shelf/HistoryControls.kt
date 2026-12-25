@@ -26,20 +26,11 @@ import cc.novelia.app.ui.theme.wallpaperCardColor
 @Composable internal fun HistoryManageButton(paused: Boolean, onClick: () -> Unit) {
     val icon = if (paused) Icons.Outlined.PauseCircle else Icons.Outlined.Tune
     val tint = if (paused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    val label = "管理阅读历史"
-    val description = Modifier.semantics {
-        contentDescription = label
+    AppIconButton(onClick, Modifier.semantics {
+        contentDescription = "管理阅读历史"
         if (paused) stateDescription = "已暂停"
-    }
-    if (LocalDensity.current.fontScale >= 1.5f) {
-        AppIconButton(onClick, description) { Icon(icon, null, tint = tint) }
-    } else {
-        AppTextButton(onClick, description,
-            colors = ButtonDefaults.textButtonColors(contentColor = tint)) {
-            Icon(icon, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(if (paused) "已暂停" else "管理")
-        }
+    }) {
+        Icon(icon, null, tint = tint)
     }
 }
 
@@ -99,7 +90,6 @@ import cc.novelia.app.ui.theme.wallpaperCardColor
                 Icon(Icons.Outlined.DeleteSweep, null, Modifier.size(20.dp), tint = tint)
                 Text(if (local) "清空此设备历史" else "清空原站云端历史", color = tint)
             }
-            AppButton(onDismiss) { Text("完成") }
         }
     }
 }
