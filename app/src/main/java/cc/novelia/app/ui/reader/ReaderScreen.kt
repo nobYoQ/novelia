@@ -578,6 +578,7 @@ import kotlinx.serialization.encodeToString
             selectedIndex = null
             multiQuote = null
         }
+        fun lookupExcerpt(text: String) = lookupReaderText(context, text, c::message)
         fun copyExcerpt(text: String) {
             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("选文", text))
             c.message("选文已复制")
@@ -1586,7 +1587,7 @@ import kotlinx.serialization.encodeToString
                             onUnderline = { saveAnnotation(candidate, null); finishSelection() },
                             onSaveText = { saveAnnotation(candidate, it) },
                             onDelete = { existing?.let(::deleteNote); finishSelection() },
-                            onCompare = { spanPanel = true }, onClose = finishSelection,
+                            onCompare = { spanPanel = true }, onLookup = ::lookupExcerpt, onClose = finishSelection,
                             onGlossary = { collectTerm(span) }, onReferences = { openReferences(span) },
                             modifier = Modifier.matchParentSize().windowInsetsPadding(bodyInsets).imePadding()
                                 .padding(bottom = persistentBottomHeight).padding(horizontal = 4.dp, vertical = 8.dp))
@@ -1778,7 +1779,7 @@ import kotlinx.serialization.encodeToString
                 finishSelection()
             }
             ReaderParagraphSheet(paragraph, versions, panelNotes, onDismiss = ::closePanel,
-                onCopy = ::copyExcerpt, onShare = c::share, onLookup = { lookupReaderText(context, it, c::message) },
+                onCopy = ::copyExcerpt, onShare = c::share, onLookup = ::lookupExcerpt,
                 onGlossary = ::collectTerm, onReferences = ::openReferences, noteEditorOpen = note != null,
                 onShareCard = { span ->
                     val text = versions?.let { scope -> paragraphCardText(scope) { span.inParagraph(it.index)?.quote } }

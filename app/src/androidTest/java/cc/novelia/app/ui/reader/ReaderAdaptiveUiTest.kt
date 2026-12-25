@@ -825,6 +825,9 @@ class ReaderAdaptiveUiTest {
             chooseParagraphTool("返回正文")
         }
         compose.onNodeWithText("已选 3 段").assertIsDisplayed()
+        compose.onNodeWithContentDescription("查词翻译").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithContentDescription("角色与术语速查").assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithContentDescription("书内工具").assertDoesNotExist()
         compose.onNodeWithContentDescription("加入本地术语表").assertDoesNotExist()
         compose.onNodeWithContentDescription("对照").performClick()
         compose.onNodeWithTag("reader-selection-text").assertTextContains("middle line", substring = true)
@@ -954,7 +957,8 @@ class ReaderAdaptiveUiTest {
 
     private fun pressReferenceWord() {
         compose.onNodeWithText("Luna 推开", substring = true).performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
-        compose.onNodeWithContentDescription("角色与术语速查").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("书内工具").assertIsDisplayed().performClick()
+        compose.onNodeWithText("角色与术语速查").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("reference-title").fetchSemanticsNodes().isNotEmpty() }
     }
 
@@ -1335,27 +1339,37 @@ class ReaderAdaptiveUiTest {
             listOf("第一段", "第二段", "第三段", "alpha beta gamma", "第五段"))))) { app, ref, resize ->
         val body = compose.onNodeWithText("alpha beta gamma", substring = true)
         body.performTouchInput { longClick(Offset(8.dp.toPx(), centerY)) }
-        val labels = listOf("划线颜色", "划线", "写批注", "对照", "角色与术语速查", "加入本地术语表", "取消选文")
-        val buttons = labels.map { label ->
-            val button = compose.onNodeWithContentDescription(label, substring = label == "划线颜色")
-            button.assertIsDisplayed().assertHasClickAction().assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
-            button.getUnclippedBoundsInRoot()
+        val labels = listOf("划线颜色", "划线", "写批注", "对照", "查词翻译", "书内工具", "取消选文")
+        fun assertRows(vararg sizes: Int) {
+            val buttons = labels.map { label ->
+                val button = compose.onNodeWithContentDescription(label, substring = label == "划线颜色")
+                button.assertIsDisplayed().assertIsEnabled().assertHasClickAction()
+                    .assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
+                button.getUnclippedBoundsInRoot()
+            }
+            assertEquals(sizes.toList(), buttons.groupBy { it.top }.values.map { it.size })
+            assertTrue(buttons.zipWithNext().all { (a, b) ->
+                if (a.top == b.top) a.right <= b.left else a.bottom <= b.top
+            })
         }
+        assertRows(4, 3)
         saveTestScreenshot("reader-eink-glossary-callout.png")
-        assertEquals(2, buttons.map { it.top }.distinct().size)
-        assertTrue(buttons.groupBy { it.top }.values.all { row -> row.zipWithNext().all { (left, right) -> left.right <= right.left } })
+        compose.onNodeWithText("角色与术语速查").assertDoesNotExist()
         compose.onNodeWithText("加入本地术语表").assertDoesNotExist()
         compose.onNodeWithText("延伸到上一段").assertDoesNotExist()
         compose.onNodeWithText("延伸到下一段").assertDoesNotExist()
+        compose.runOnIdle { resize(390.dp) }
+        assertRows(7)
         compose.runOnIdle { resize(260.dp) }
-        val addTerm = compose.onNodeWithContentDescription("加入本地术语表")
-        val topRow = compose.onNodeWithContentDescription("写批注").getUnclippedBoundsInRoot()
-        val bottomRow = addTerm.assertIsDisplayed().assertTouchWidthIsEqualTo(48.dp).getUnclippedBoundsInRoot()
-        assertTrue(bottomRow.top >= topRow.bottom)
-        addTerm.performTouchInput { longClick() }
-        compose.onNodeWithText("加入本地术语表").assertIsDisplayed()
+        assertRows(4, 3)
+        val tools = compose.onNodeWithContentDescription("书内工具")
+        tools.performTouchInput { longClick() }
+        compose.onNodeWithText("书内工具").assertIsDisplayed()
+        compose.onNodeWithText("加入本地术语表").assertDoesNotExist()
         assertTrue(app.store.state.value.localGlossary(ref).isEmpty())
-        addTerm.performClick()
+        tools.performClick()
+        compose.onNodeWithText("角色与术语速查").assertIsDisplayed()
+        compose.onNodeWithText("加入本地术语表").assertIsDisplayed().performClick()
         // 词条先发布到内存，写盘完成后才会收起选文浮层。
         compose.waitUntil(10_000) {
             "alpha" in app.store.state.value.localGlossary(ref) &&

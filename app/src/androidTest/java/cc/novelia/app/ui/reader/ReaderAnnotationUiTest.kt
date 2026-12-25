@@ -1,15 +1,21 @@
 package cc.novelia.app.ui.reader
 
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.Note
+import cc.novelia.app.data.model.NoteColor
 import cc.novelia.app.data.model.NoteSelection
 import cc.novelia.app.reader.ReadingParagraph
 import cc.novelia.app.reader.TextPart
@@ -36,6 +42,60 @@ class ReaderAnnotationUiTest {
     private fun BodySpan.singleAnchor() = quote to requireNotNull(first.let {
         cc.novelia.app.reader.selectionFor(it.paragraph, it.part, it.start, it.end)
     })
+
+    @Composable private fun TestCallout(selection: BodySpan, modifier: Modifier = Modifier, onLookup: (String) -> Unit = {}) {
+        NoveliaTheme("light") {
+            ReaderAnnotationCallout(selection, listOf(SelectionFragment(Rect(0f, 0f, 120f, 40f), emptyList())),
+                note = null, color = NoteColor.Amber, onColor = {}, onUnderline = {}, onSaveText = {},
+                onDelete = {}, onCompare = {}, onLookup = onLookup, onClose = {},
+                onGlossary = {}, onReferences = {}, modifier = modifier)
+        }
+    }
+
+    @Test fun calloutWrapsAfterFourWhenRoundingLeavesOnePixelTooLittle() {
+        val selection = BodySpan(BodySelection(ReadingParagraph(0, listOf(TextPart("水車", "日文"))), 0, 0, 2))
+        var width by mutableStateOf(340.dp)
+        compose.setContent {
+            // 48dp 取整为 53px，七个按钮需 371px。扣除内边距后两种宽度分别剩 370px 和 371px。
+            CompositionLocalProvider(LocalDensity provides Density(1.1f)) {
+                TestCallout(selection, Modifier.requiredWidth(width))
+            }
+        }
+        fun top(label: String) = compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("对照") < top("查词翻译"))
+        assertEquals(top("查词翻译"), top("取消选文"), 0f)
+        compose.runOnIdle { width = 341.dp }
+        assertEquals(top("对照"), top("取消选文"), 0f)
+    }
+
+    @Test fun calloutLookupUsesTheCurrentSelectionAndEnforcesTheSharedLimit() {
+        val first = BodySelection(ReadingParagraph(0, listOf(TextPart("水车", "gpt"), TextPart("この水車", "日文"))), 1, 2, 4)
+        val next = ReadingParagraph(1, listOf(TextPart("あ".repeat(2000), "日文")))
+        fun extend(end: Int): BodySpan {
+            val last = BodySelection(next, 0, 0, end)
+            return BodySpan(listOf(first, last), last)
+        }
+        var selection by mutableStateOf(BodySpan(first))
+        val lookups = mutableListOf<String>()
+        compose.setContent { TestCallout(selection) { lookups.add(it) } }
+        val lookup = compose.onNodeWithContentDescription("查词翻译")
+        lookup.assertIsDisplayed().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("水車"), lookups)
+            selection = extend(1996) // 选词和段间的两个换行各占两个字符。
+        }
+        lookup.assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals("水車\n\n" + "あ".repeat(1996), lookups.last())
+            selection = extend(1997)
+        }
+        compose.onNodeWithContentDescription("查词翻译（最多 2000 字）").assertIsDisplayed().assertIsNotEnabled()
+        compose.runOnIdle {
+            selection = BodySpan(BodySelection(ReadingParagraph(0, listOf(TextPart("  ", "日文"))), 0, 0, 2))
+        }
+        lookup.assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(2, lookups.size) }
+    }
 
     @Test fun shortWindowKeepsThePassageAndActionsReachable() {
         val paragraph = ReadingParagraph(0, listOf(TextPart("短屏上也能调整选文", "原文")))

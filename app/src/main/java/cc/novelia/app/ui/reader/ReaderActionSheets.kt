@@ -250,8 +250,8 @@ import cc.novelia.app.ui.theme.monochromeBorder
                                 document.extend(selection, 1, onLimit)?.let(onScopeChange)
                             })
                         }
-                        val lookupLabel = if (quote.length <= 2000) "查词翻译" else "查词翻译（最多 2000 字）"
-                        add(ParagraphAction(lookupLabel, Icons.Outlined.Translate, quote.length <= 2000) { onLookup(quote) })
+                        add(ParagraphAction(readerLookupLabel(quote.length), Icons.Outlined.Translate,
+                            quote.length <= READER_LOOKUP_LIMIT && quote.isNotBlank()) { onLookup(quote) })
                         if (onSpeak != null) add(ParagraphAction("朗读选文", Icons.AutoMirrored.Outlined.VolumeUp, canAnnotate) { onSpeak(selection) })
                         if (onReplace != null) add(ParagraphAction("替换选文", Icons.Outlined.FindReplace) {
                             if (selection.pieces.size == 1) onReplace(quote) else choosingReplacement = true

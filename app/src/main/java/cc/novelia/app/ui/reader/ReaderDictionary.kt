@@ -4,9 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.ActivityNotFoundException
 
+internal const val READER_LOOKUP_LIMIT = 2_000
+
+internal fun readerLookupLabel(length: Int) =
+    if (length <= READER_LOOKUP_LIMIT) "查词翻译" else "查词翻译（最多 $READER_LOOKUP_LIMIT 字）"
+
 /** 只有用户点击查词才把选文交给其选择的应用，不预先发送正文或读取剪贴板。 */
 internal fun lookupReaderText(context: Context, text: String, onMessage: (String) -> Unit) {
-    if(text.isBlank() || text.length > 2000) return
+    if(text.length > READER_LOOKUP_LIMIT || text.isBlank()) return
     val intent = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
         .putExtra(Intent.EXTRA_PROCESS_TEXT, text).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
     @Suppress("DEPRECATION")

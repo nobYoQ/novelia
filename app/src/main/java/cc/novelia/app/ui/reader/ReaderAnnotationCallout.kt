@@ -11,12 +11,14 @@ import androidx.compose.foundation.rememberBasicTooltipState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FormatUnderlined
 import androidx.compose.material.icons.outlined.LibraryAdd
-import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,11 +34,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.Note
 import cc.novelia.app.data.model.NoteColor
+import cc.novelia.app.ui.components.base.AppDropdownMenu
 import cc.novelia.app.ui.components.base.AppHintSurface
 import cc.novelia.app.ui.components.base.AppIconButton
 import cc.novelia.app.ui.components.base.AppText as Text
@@ -52,8 +56,8 @@ private val ActionSize = 48.dp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun ReaderAnnotationCallout(selection: BodySpan, fragments: List<SelectionFragment>, note: Note?, color: NoteColor,
     onColor: (NoteColor) -> Unit, onUnderline: () -> Unit, onSaveText: (String) -> Unit,
-    onDelete: () -> Unit, onCompare: () -> Unit, onClose: () -> Unit,
-    modifier: Modifier = Modifier, onGlossary: (() -> Unit)? = null, onReferences: (() -> Unit)? = null) {
+    onDelete: () -> Unit, onCompare: () -> Unit, onLookup: (String) -> Unit, onClose: () -> Unit,
+    onGlossary: () -> Unit, onReferences: () -> Unit, modifier: Modifier = Modifier) {
     var draft by rememberSaveable(selection.first.paragraph.index, selection.first.start, selection.last.paragraph.index, selection.last.end) { mutableStateOf<String?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
     fun finishEditing() { draft = null; keyboard?.hide() }
@@ -63,7 +67,7 @@ private val ActionSize = 48.dp
         if (draft != null) Spacer(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { keyboard?.hide() } })
         var origin by remember { mutableStateOf(Offset.Zero) }
         Layout(modifier = Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }, content = {
-            Surface(Modifier.widthIn(max = if(onReferences == null) 296.dp else 344.dp).testTag("reader-annotation-callout"),
+            Surface(Modifier.widthIn(max = 344.dp).testTag("reader-annotation-callout"),
                 shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shadowElevation = if (cc.novelia.app.ui.theme.LocalEInkMode.current) 0.dp else 3.dp) {
@@ -89,24 +93,33 @@ private val ActionSize = 48.dp
                                 style = MaterialTheme.typography.bodyMedium)
                             HorizontalDivider()
                         }
-                        val addTerm = onGlossary?.takeIf { selection.pieces.size == 1 }
+                        val length = selection.length
+                        val lookupText = remember(selection) {
+                            if (length <= READER_LOOKUP_LIMIT) selection.quote else ""
+                        }
                         BoxWithConstraints {
-                            val count = 5 + (if(addTerm == null) 0 else 1) + (if(onReferences == null) 0 else 1)
-                            FlowRow(maxItemsInEachRow = if (maxWidth >= ActionSize * count) count else if(count == 7) 4 else 3,
+                            // 按每个按钮取整后的像素宽度判断，避免临界宽度下排成 6 + 1。
+                            val rowWidth = with(LocalDensity.current) { ActionSize.roundToPx() * 7 }
+                            FlowRow(maxItemsInEachRow = if (constraints.maxWidth >= rowWidth) 7 else 4,
                                 horizontalArrangement = Arrangement.Center) {
                                 CalloutHint("划线颜色，${color.label}") {
                                     NoteColorMenu(color, { it?.let(onColor) })
                                 }
                                 if (note == null) {
-                                    CalloutIcon("划线", Icons.Outlined.FormatUnderlined, onUnderline, selection.length <= 100_000)
+                                    CalloutIcon("划线", Icons.Outlined.FormatUnderlined, onUnderline, length <= 100_000)
                                 } else {
                                     CalloutIcon(if (note.text.isBlank()) "删除划线" else "删除批注", Icons.Outlined.DeleteOutline, onDelete)
                                 }
                                 CalloutIcon(if (note?.text.isNullOrBlank()) "写批注" else "编辑批注",
-                                    Icons.Outlined.EditNote, { draft = note?.text.orEmpty() }, selection.length <= 100_000)
+                                    Icons.Outlined.EditNote, { draft = note?.text.orEmpty() }, length <= 100_000)
                                 CalloutIcon("对照", Icons.AutoMirrored.Outlined.CompareArrows, onCompare)
-                                if (onReferences != null) CalloutIcon("角色与术语速查", Icons.Outlined.Badge, onReferences)
-                                if (addTerm != null) CalloutIcon("加入本地术语表", Icons.Outlined.LibraryAdd, addTerm)
+                                CalloutIcon(readerLookupLabel(length), Icons.AutoMirrored.Outlined.MenuBook,
+                                    { onLookup(lookupText) }, enabled = lookupText.isNotBlank())
+                                if (selection.pieces.size == 1) {
+                                    BookToolsMenu(onReferences, onGlossary)
+                                } else {
+                                    CalloutIcon("角色与术语速查", Icons.Outlined.Badge, onReferences)
+                                }
                                 CalloutIcon("取消选文", Icons.Outlined.Close, onClose)
                             }
                         }
@@ -131,6 +144,19 @@ private val ActionSize = 48.dp
                 val bounds = placeCallout(spaces, selection, Size(card.width.toFloat(), card.height.toFloat()))
                 card.place((bounds.left - origin.x).roundToInt(), (bounds.top - origin.y).roundToInt())
             }
+        }
+    }
+}
+
+@Composable private fun BookToolsMenu(onReferences: () -> Unit, onGlossary: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        CalloutIcon("书内工具", Icons.Outlined.MoreHoriz, { open = true })
+        AppDropdownMenu(open, { open = false }) {
+            DropdownMenuItem(text = { Text("角色与术语速查") }, leadingIcon = { Icon(Icons.Outlined.Badge, null) },
+                onClick = { open = false; onReferences() })
+            DropdownMenuItem(text = { Text("加入本地术语表") }, leadingIcon = { Icon(Icons.Outlined.LibraryAdd, null) },
+                onClick = { open = false; onGlossary() })
         }
     }
 }
