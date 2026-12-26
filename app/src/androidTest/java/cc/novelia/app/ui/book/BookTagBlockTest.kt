@@ -12,6 +12,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.platform.app.InstrumentationRegistry
 import cc.novelia.app.NoveliaApplication
 import cc.novelia.app.ui.components.book.TagList
+import cc.novelia.app.ui.components.book.WebTagFlow
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.theme.NoveliaTheme
 import cc.novelia.app.ui.saveTestScreenshot
@@ -22,6 +23,24 @@ import org.junit.Test
 
 class BookTagBlockTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun translatedDetailTagOpensOneMenuAndSearchesWithTheOriginalTag() {
+        var searched: String? = null
+        val original = "ファンタジー"
+        compose.setContent {
+            NoveliaTheme("light") {
+                Surface(Modifier.safeDrawingPadding()) {
+                    WebTagFlow(listOf(original), setOf(original), mapOf(original to "奇幻"), { searched = it }) { _, _ -> }
+                }
+            }
+        }
+        compose.onNodeWithText("奇幻").assertContentDescriptionEquals("更多标签操作 $original").performClick()
+        compose.runOnIdle { assertNull(searched) }
+        compose.onNodeWithText("$original (奇幻)").assertIsDisplayed()
+        compose.onNodeWithText("查看相关作品").performClick()
+        compose.runOnIdle { assertEquals(original, searched) }
+        compose.onNodeWithText("查看相关作品").assertDoesNotExist()
+    }
 
     @Test fun blocksOriginalTagAndCanUndoWithoutOpeningSearch() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication

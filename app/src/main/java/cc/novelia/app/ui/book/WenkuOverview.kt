@@ -8,12 +8,9 @@ import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -108,20 +105,15 @@ private enum class VolumeSheet { Latest, Published, Chinese, Japanese }
             }
         }
         if(detail != null && (zh + jp > 0 || target != null || published.isNotEmpty())) {
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                val stacked = maxWidth < (320 * LocalDensity.current.fontScale).dp
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    BookStat(Icons.Outlined.Description, "中文 $zh 卷", Modifier.weight(1f).testTag("wenku-count-zh"), stacked,
-                        onOpen = if(zh > 0 && canOpenChinese) ({ sheet = VolumeSheet.Chinese }) else null)
-                    VerticalDivider(Modifier.height(18.dp))
-                    BookStat(Icons.Outlined.ContentCopy, "日文 $jp 卷", Modifier.weight(1f).testTag("wenku-count-jp"), stacked,
-                        onOpen = if(jp > 0) ({ sheet = VolumeSheet.Japanese }) else null)
-                    if(target != null || published.isNotEmpty()) {
-                        VerticalDivider(Modifier.height(18.dp))
-                        BookStat(Icons.AutoMirrored.Outlined.LibraryBooks, if(target != null) "查看分卷" else "出版目录",
-                            Modifier.weight(1.16f).testTag("wenku-directory"), stacked, showChevron = true,
-                            onOpen = if(target != null) onVolumes else ({ sheet = VolumeSheet.Published }))
-                    }
+            BookStatsRow { stacked ->
+                BookStat(Icons.Outlined.Description, "中文 $zh 卷", Modifier.weight(1f).testTag("wenku-count-zh"), stacked,
+                    onOpen = if(zh > 0 && canOpenChinese) ({ sheet = VolumeSheet.Chinese }) else null)
+                BookStat(Icons.Outlined.ContentCopy, "日文 $jp 卷", Modifier.weight(1f).testTag("wenku-count-jp"), stacked,
+                    onOpen = if(jp > 0) ({ sheet = VolumeSheet.Japanese }) else null)
+                if(target != null || published.isNotEmpty()) {
+                    BookStat(Icons.AutoMirrored.Outlined.LibraryBooks, if(target != null) "查看分卷" else "出版目录",
+                        Modifier.weight(1.16f).testTag("wenku-directory"), stacked, showChevron = true,
+                        onOpen = if(target != null) onVolumes else ({ sheet = VolumeSheet.Published }))
                 }
             }
         } else Spacer(Modifier.height(12.dp))

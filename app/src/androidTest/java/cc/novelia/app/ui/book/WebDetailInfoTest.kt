@@ -29,6 +29,7 @@ import cc.novelia.app.ui.theme.AppInteractionMode
 import cc.novelia.app.ui.theme.NoveliaTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -109,6 +110,10 @@ class WebDetailInfoTest {
                 }
             }
         } }
+        compose.onNodeWithTag("book-translation-toggle").performClick()
+        val heading = compose.onNodeWithText("译文进度", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val summary = compose.onNodeWithText("原文 10432 章", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("大字号下说明应移到标题下方", summary.top >= heading.bottom)
         for(engine in listOf("Sakura", "GPT", "有道")) {
             compose.onNodeWithTag("book-translation-$engine").assertWidthIsAtLeast(200.dp)
         }
@@ -138,6 +143,9 @@ class WebDetailInfoTest {
         compose.setContent { NoveliaTheme("light") { AppInteractionMode(false, true) {
             Surface(Modifier.width(320.dp).safeDrawingPadding()) { WebDetailTranslations(detail) }
         } } }
+        compose.onNodeWithTag("book-translation-GPT").assertDoesNotExist()
+        compose.onNodeWithTag("book-translation-toggle").assertTextContains("3 个译本").performClick()
+        compose.onNodeWithTag("book-translation-toggle").assertTextContains("原文 128 章")
         compose.onNodeWithTag("book-translation-GPT").assertRangeInfoEquals(ProgressBarRangeInfo(.875f, 0f..1f))
         compose.onNodeWithTag("book-translation-toggle").performClick()
         compose.onNodeWithText("有道").assertDoesNotExist()
@@ -146,5 +154,10 @@ class WebDetailInfoTest {
         compose.runOnIdle { detail = detail.copy(jp = 0) }
         compose.onNodeWithTag("book-translation-GPT").assertDoesNotExist()
         compose.onNodeWithText("112 章").assertIsDisplayed()
+        compose.onNodeWithTag("book-translation-toggle").performClick()
+        compose.runOnIdle { detail = detail.copy(sakura = 0, youdao = 0) }
+        compose.onNodeWithTag("book-translation-toggle").assertTextContains("1 个译本")
+        compose.runOnIdle { detail = detail.copy(gpt = 0) }
+        compose.onNodeWithTag("book-translation-toggle").assertTextContains("暂无进度")
     }
 }

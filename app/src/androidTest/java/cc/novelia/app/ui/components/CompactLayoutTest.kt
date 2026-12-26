@@ -89,7 +89,7 @@ class CompactLayoutTest {
         compose.onNodeWithTag("cloud-filter-sheet").assertDoesNotExist()
     }
 
-    @Test fun readingChapterWrapsInsideItsButtonAndSecondaryActionsStayIndependent() {
+    @Test fun readingChapterStaysOnOneLineAndSecondaryActionsStayIndependent() {
         val chapter = ReadingDestination("chapter-20", 20, "关于春天的邂逅、离别和我们尚未说完的那些话")
         var destination by mutableStateOf<ReadingDestination?>(chapter)
         var favoriteState by mutableStateOf(BookFavoriteState(false, null))
@@ -112,10 +112,19 @@ class CompactLayoutTest {
         }
         for(scale in listOf(1f, 1.5f, 2f)) {
             compose.runOnIdle { fontScale = scale; favoriteState = BookFavoriteState(false, null) }
-            assertTextFits(chapter.label)
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithTag("book-resume-chapter", useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val line = layouts.single()
+            assertEquals(chapter.label, line.layoutInput.text.text)
+            assertEquals(1, line.lineCount)
+            assertTrue(line.isLineEllipsized(0))
+            assertTrue(line.getLineEnd(0, visibleEnd = true) >= "第 20 章".length)
             assertTextFits("收藏到本地")
             assertTextFits("收藏到云端")
-            val button = compose.onNodeWithTag("book-read-action").assertHeightIsAtLeast(76.dp).fetchSemanticsNode().boundsInRoot
+            val readButton = compose.onNodeWithTag("book-read-action")
+            if(scale == 1f) readButton.assertHeightIsEqualTo(68.dp) else readButton.assertHeightIsAtLeast(68.dp)
+            val button = readButton.fetchSemanticsNode().boundsInRoot
             val title = compose.onNodeWithTag("book-resume-chapter", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             assertTrue(title.left > button.left && title.right < button.right && title.bottom < button.bottom)
             if(scale == 1f || scale == 2f) capture("book-reading-$scale")

@@ -5,7 +5,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.data.model.Position
 import cc.novelia.app.data.model.SavedBook
@@ -29,6 +30,7 @@ import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.components.book.BookCover
 import cc.novelia.app.ui.theme.LocalEInkMode
 import cc.novelia.app.ui.theme.appRoundedCornerShape
+import cc.novelia.app.ui.theme.isMonochromeTheme
 import cc.novelia.app.ui.theme.wallpaperCardColor
 
 private val volumeFormats = setOf("EPUB", "TXT", "SRT")
@@ -55,22 +57,23 @@ internal val BookCard.volumeDisplayTitle: String
         position == null -> "未读"
         else -> percent ?: "阅读中"
     }
+    val highContrast = LocalEInkMode.current || isMonochromeTheme()
     val background = when {
         !current -> Color.Transparent
-        LocalEInkMode.current -> colors.primaryContainer
-        else -> wallpaperCardColor(colors.surfaceContainer)
+        highContrast -> colors.primaryContainer
+        else -> wallpaperCardColor(colors.primary.copy(alpha = .06f).compositeOver(colors.surface))
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        if(divider) HorizontalDivider(Modifier.padding(start = 60.dp, end = 8.dp), color = colors.outlineVariant.copy(alpha = .5f))
-        Row(Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(appRoundedCornerShape(12.dp))
+        if(highContrast && divider) HorizontalDivider(Modifier.padding(start = 60.dp, end = 8.dp), color = colors.outlineVariant)
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(appRoundedCornerShape(12.dp))
             .background(background).testTag("shelf-volume-${book.ref.key}")
             .combinedClickable(onClickLabel = "阅读分卷", onClick = onClick,
                 onLongClickLabel = "调整分卷顺序", onLongClick = onLongClick)
-            .padding(start = 8.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            .padding(start = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             BookCover(book, Modifier.size(40.dp, 56.dp).testTag("volume-cover-${book.ref.key}"), thumbnail = true)
-            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(book.volumeDisplayTitle, Modifier.testTag("volume-title-${book.ref.key}"), language = book.displayLanguage,
-                    style = type.titleSmall, color = if(current) colors.primary else colors.onSurface,
+                    style = type.titleSmall, fontSize = 15.sp, color = colors.onSurface,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically) {
@@ -80,10 +83,8 @@ internal val BookCard.volumeDisplayTitle: String
                         progress.fraction?.let { progressBarRangeInfo = ProgressBarRangeInfo(it, 0f..1f) }
                         position?.title?.takeIf(String::isNotBlank)?.let { stateDescription = it }
                     }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if(progress.finished || current) Icon(if(progress.finished) Icons.Outlined.CheckCircleOutline else Icons.Filled.Bookmark,
-                            null, Modifier.size(15.dp), tint = colors.primary)
-                        Text(status, style = type.bodySmall,
-                            color = if(current || progress.finished) colors.primary else colors.onSurfaceVariant)
+                        if(current) Icon(Icons.Filled.Bookmark, null, Modifier.size(14.dp), tint = colors.primary)
+                        Text(status, style = type.bodySmall, color = if(current) colors.primary else colors.onSurfaceVariant)
                     }
                 }
             }

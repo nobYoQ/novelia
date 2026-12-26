@@ -63,10 +63,10 @@ private fun recentUpdateTime(timestamp: Long): String? {
 
 @Composable internal fun BookUpdateRow(icon: ImageVector, label: String, title: String?, time: String,
     modifier: Modifier, actionLabel: String?, timeAction: Modifier = Modifier) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(modifier).padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(modifier).padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         UpdateText(icon, label, title, time, timeAction, Modifier.weight(1f))
-        if(actionLabel != null) Icon(Icons.Outlined.ChevronRight, actionLabel, Modifier.size(18.dp),
+        if(actionLabel != null) Icon(Icons.Outlined.ChevronRight, actionLabel, Modifier.size(16.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -77,25 +77,28 @@ private fun recentUpdateTime(timestamp: Long): String? {
     val faces = LocalInterfaceFaces.current
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val iconSize = 18.dp
-    val gap = 8.dp
+    val iconSize = 16.dp
+    val gap = 6.dp
+    val labelStyle = detailMetaStyle()
+    val iconColor = detailIconColor()
     BoxWithConstraints(modifier) {
         // 按当前字体实测，长章名另起一行，避免时间挤占标题宽度。
         val inline = title != null && with(density) {
             iconSize.roundToPx() + 3 * gap.roundToPx() +
-                measurer.measure(faces.interfaceText(label), styles.labelLarge, softWrap = false).size.width +
+                measurer.measure(faces.interfaceText(label), labelStyle, softWrap = false).size.width +
                 measurer.measure(faces.interfaceText(title), styles.bodyMedium, softWrap = false).size.width +
                 measurer.measure(faces.interfaceText(time), styles.bodySmall, softWrap = false).size.width <= constraints.maxWidth
         }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(iconSize), tint = colors.primary)
-                Text(label, style = styles.labelLarge, color = colors.primary)
-                if(inline) Text(title, Modifier.weight(1f), style = styles.bodyMedium)
+                Icon(icon, null, Modifier.size(iconSize), tint = iconColor)
+                Text(label, style = labelStyle, color = colors.onSurfaceVariant)
+                if(inline) Text(title, Modifier.weight(1f), style = styles.bodyMedium, color = colors.onSurface)
+                else Spacer(Modifier.weight(1f))
                 Text(time, timeAction, style = styles.bodySmall, color = colors.onSurfaceVariant)
             }
-            if(!inline && title != null) Text(title, style = styles.bodyMedium)
+            if(!inline && title != null) Text(title, style = styles.bodyMedium, color = colors.onSurface)
         }
     }
 }

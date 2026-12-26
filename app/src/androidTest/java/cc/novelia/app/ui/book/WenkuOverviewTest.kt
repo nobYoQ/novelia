@@ -76,6 +76,8 @@ class WenkuOverviewTest {
         val list = compose.onNodeWithTag("wenku-overview")
         list.performScrollToNode(hasTestTag("wenku-site-order-toggle"))
         saveTestScreenshot("wenku-overview-info.png")
+        compose.onNodeWithTag("book-translation-GPT").assertDoesNotExist()
+        compose.onNodeWithTag("book-translation-toggle").assertTextContains("3 个译本").performClick()
         compose.onNodeWithTag("book-translation-toggle").assertTextContains("原文 36 章")
         compose.onNodeWithTag("book-translation-GPT").assertRangeInfoEquals(ProgressBarRangeInfo(30f / 36f, 0f..1f))
         compose.onNodeWithTag("book-translation-toggle").performClick()

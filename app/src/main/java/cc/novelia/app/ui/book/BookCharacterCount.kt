@@ -8,7 +8,6 @@ import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.VerticalDivider
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,18 +26,20 @@ import java.text.NumberFormat
 import java.util.Locale
 
 @Composable internal fun BookStatistics(total: Int, characters: Long?, visited: Long) {
+    BookStatsRow { stacked ->
+        BookStat(Icons.AutoMirrored.Outlined.List, "$total 章", Modifier.weight(.9f), stacked)
+        BookCharacterCount(characters, Modifier.weight(1f), stacked)
+        BookStat(Icons.Outlined.Visibility, formatApproximateVisits(visited),
+            Modifier.weight(1.1f).testTag("book-visits"), stacked,
+            exact = if(visited >= 1000) "${NumberFormat.getIntegerInstance(Locale.CHINA).format(visited)} 次浏览" else null,
+            title = "浏览次数", exactTag = "exact-visits")
+    }
+}
+
+@Composable internal fun BookStatsRow(content: @Composable RowScope.(stacked: Boolean) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        val stacked = maxWidth < (310 * LocalDensity.current.fontScale).dp
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BookStat(Icons.AutoMirrored.Outlined.List, "$total 章", Modifier.weight(.9f), stacked)
-            VerticalDivider(Modifier.height(18.dp))
-            BookCharacterCount(characters, Modifier.weight(1f), stacked)
-            VerticalDivider(Modifier.height(18.dp))
-            BookStat(Icons.Outlined.Visibility, formatApproximateVisits(visited),
-                Modifier.weight(1.1f).testTag("book-visits"), stacked,
-                exact = if(visited >= 1000) "${NumberFormat.getIntegerInstance(Locale.CHINA).format(visited)} 次浏览" else null,
-                title = "浏览次数", exactTag = "exact-visits")
-        }
+        val stacked = maxWidth < 288.dp * LocalDensity.current.fontScale
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { content(stacked) }
     }
 }
 
@@ -60,16 +61,17 @@ import java.util.Locale
     })
         .heightIn(min = 48.dp).padding(horizontal = 3.dp)
     val content = @Composable {
-        Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(label, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-        if(showChevron && !stacked) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        if(!showChevron || stacked) Icon(icon, null, Modifier.size(16.dp), tint = detailIconColor())
+        Text(label, style = detailMetaStyle(), textAlign = TextAlign.Center,
+            color = if(showChevron) MaterialTheme.colorScheme.primary else color)
+        if(showChevron && !stacked) Icon(Icons.Outlined.ChevronRight, null, Modifier.size(15.dp), tint = color)
     }
     Box(area, contentAlignment = Alignment.Center) {
         if(stacked) Column(horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
         else Row(verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) { content() }
         if(expanded && exact != null) BookStatBubble(title, exact, exactTag) { expanded = false }
     }
 }

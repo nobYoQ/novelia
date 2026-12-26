@@ -4,14 +4,10 @@ package cc.novelia.app.ui.shelf
 import cc.novelia.app.ui.components.base.AppOutlinedButton
 import cc.novelia.app.ui.components.base.AppDropdownMenu
 import cc.novelia.app.ui.components.base.AppTextButton
-import cc.novelia.app.ui.components.base.FilterPanelExpandIcon
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FormatListNumbered
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -21,6 +17,9 @@ import cc.novelia.app.data.library.wenkuSiteOrder
 import cc.novelia.app.data.library.withWenkuSiteOrder
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.WenkuDetail
+import cc.novelia.app.ui.book.DetailDivider
+import cc.novelia.app.ui.book.DetailExpandRow
+import cc.novelia.app.ui.book.DetailRowValue
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.theme.motionClickable
 import kotlinx.coroutines.Dispatchers
@@ -93,14 +92,10 @@ private const val SiteOrderHint = "无法匹配的本地卷保留原顺序，排
 
 @Composable private fun SiteOrderOverviewRow(order: String, busy: Boolean, expanded: Boolean, onOpen: () -> Unit) {
     Column {
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth().testTag("wenku-site-order-toggle")
-            .motionClickable(enabled = !busy, onClick = onOpen).heightIn(min = 56.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Outlined.FormatListNumbered, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-            Text("挂载分卷排序", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Text(if(busy) "排序中…" else order, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FilterPanelExpandIcon(expanded)
+        DetailDivider()
+        DetailExpandRow("挂载分卷排序", expanded, Modifier.testTag("wenku-site-order-toggle")
+            .motionClickable(enabled = !busy, onClick = onOpen)) {
+            DetailRowValue(if(busy) "排序中…" else order)
         }
     }
 }

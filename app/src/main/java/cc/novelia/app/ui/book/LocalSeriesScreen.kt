@@ -6,13 +6,9 @@ import cc.novelia.app.ui.components.base.ContentShareButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import cc.novelia.app.ui.components.base.AppText as Text
@@ -27,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.library.mountedVolumes
 import cc.novelia.app.data.model.BookRef
@@ -92,7 +89,7 @@ import cc.novelia.app.ui.shelf.ContinueReadingOverlay
                 }
                 val hasTags = parent.book.tags.any(String::isNotBlank)
                 if(hasTags || parent.seriesDescription.isNotBlank()) item("intro-${ref.key}") {
-                    BookIntroduction(parent.seriesDescription, language = null, hasTags = hasTags, showDivider = false) {
+                    BookIntroduction(parent.seriesDescription, language = null, hasTags = hasTags) {
                         LocalSeriesTags(parent.book.tags, keywordIndex.labels)
                     }
                 }
@@ -111,14 +108,12 @@ import cc.novelia.app.ui.shelf.ContinueReadingOverlay
 
 @Composable private fun LocalSeriesDirectoryHeading(empty: Boolean, onEdit: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        DetailDivider()
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DetailHeading(Icons.AutoMirrored.Outlined.LibraryBooks, "分卷目录", Modifier.weight(1f))
+            DetailHeading("分卷目录", Modifier.weight(1f))
             AppTextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                Icon(if(empty) Icons.Outlined.Add else Icons.Outlined.Edit, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if(empty) "添加分卷" else "编辑分卷")
+                Text(if(empty) "添加分卷" else "编辑分卷", style = MaterialTheme.typography.bodyMedium, fontSize = 13.sp)
             }
         }
         if(empty) Text("暂无分卷", Modifier.padding(vertical = 12.dp),

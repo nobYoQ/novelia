@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.WenkuDetail
+import cc.novelia.app.ui.saveTestScreenshot
 import cc.novelia.app.ui.theme.AppInteractionMode
 import cc.novelia.app.ui.theme.NoveliaTheme
 import org.junit.Assert.assertEquals
@@ -57,8 +58,10 @@ class WenkuPublicationInfoTest {
             publisher = " ", imprint = "潮音少年少女文库"))
         compose.setContent { NoveliaTheme("dark") {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    Column(Modifier.width(260.dp).testTag("publication")) { WenkuPublicationInfo(detail, {}, {}) }
+                Surface(Modifier.fillMaxSize()) {
+                    Box(Modifier.safeDrawingPadding()) {
+                        Column(Modifier.width(260.dp).testTag("publication")) { WenkuPublicationInfo(detail, {}, {}) }
+                    }
                 }
             }
         } }
@@ -66,7 +69,9 @@ class WenkuPublicationInfoTest {
         val artists = compose.onNodeWithTag("wenku-artists").getUnclippedBoundsInRoot()
         assertTrue(authors.bottom <= artists.top)
         compose.onNodeWithText("出版社").assertDoesNotExist()
-        compose.onNodeWithText("潮音少年少女文库").assertIsDisplayed()
+        saveTestScreenshot("wenku-publication-large-type.png")
+        val imprint = compose.onNodeWithText("潮音少年少女文库").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(imprint.top >= artists.bottom)
         compose.runOnIdle { detail = WenkuDetail(authors = listOf(" "), imprint = "") }
         compose.onNodeWithTag("publication").assertHeightIsEqualTo(0.dp)
     }

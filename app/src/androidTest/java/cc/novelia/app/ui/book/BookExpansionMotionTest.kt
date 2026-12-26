@@ -11,7 +11,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.ui.components.book.LocalSeriesTags
 import cc.novelia.app.ui.components.book.WebTagFlow
-import cc.novelia.app.ui.components.book.WebTagMenuSize
 import cc.novelia.app.ui.theme.AppInteractionMode
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.NoveliaTheme
@@ -37,7 +36,7 @@ class BookExpansionMotionTest {
         compose.setContent { AppInteractionMode(eInk, reduced) { NoveliaTheme("light") {
             Column(Modifier.safeDrawingPadding().width(250.dp).verticalScroll(rememberScrollState())) {
                 BookIntroduction(intro, language = null, hasTags = true, authors = if(web) ({ Text("朝雾澪") }) else null) {
-                    if(web) WebTagFlow(tags, emptySet(), emptyMap(), {}) { Spacer(Modifier.width(WebTagMenuSize)) }
+                    if(web) WebTagFlow(tags, emptySet(), emptyMap(), {}) { _, _ -> }
                     else LocalSeriesTags(tags, emptyMap())
                 }
             }
