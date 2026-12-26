@@ -22,6 +22,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalDensity
@@ -29,7 +30,10 @@ import androidx.compose.ui.semantics.pageDown
 import androidx.compose.ui.semantics.pageUp
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import cc.novelia.app.ui.theme.LocalEInkMode
 import cc.novelia.app.ui.theme.LocalScreenPageButtons
 import kotlin.math.abs
@@ -66,17 +70,40 @@ internal fun screenPageDistance(viewport: Int, overlap: Float): Float =
         state.scrollBy(direction * screenPageDistance(layout.viewportEndOffset - layout.viewportStartOffset, overlap))
     }; Unit }
     LaunchedEffect(eInk) { if(eInk) state.stopScroll() }
-    Column(modifier) {
+    val showButtons = eInk && LocalScreenPageButtons.current
+    val back = showButtons && (state.canScrollBackward || state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0)
+    val reserveButtons = showButtons && (back || state.canScrollForward)
+    Layout(modifier = modifier, content = {
         LazyColumn(state = state, contentPadding = contentPadding, verticalArrangement = verticalArrangement,
             horizontalAlignment = horizontalAlignment, userScrollEnabled = !eInk,
-            modifier = listModifier.weight(1f, fill = fillHeight).then(if (sheetEnd != null) Modifier.nestedScroll(sheetEnd) else Modifier).screenPageInput(eInk, page = page,
+            modifier = listModifier.then(if(fillHeight) Modifier.fillMaxHeight() else Modifier)
+                .then(if (sheetEnd != null) Modifier.nestedScroll(sheetEnd) else Modifier).screenPageInput(eInk, page = page,
                 scroll = { amount -> scope.launch { state.scrollBy(amount) }; Unit }), content = content)
-        if(eInk && LocalScreenPageButtons.current && (state.canScrollBackward || state.canScrollForward)) {
+        if(showButtons) {
             val pageButtonsModifier = if(onPageButtonsHeightChanged == null) Modifier
                 else Modifier.onSizeChanged { onPageButtonsHeightChanged(it.height) }
-            ScreenPageButtons(state.canScrollBackward, state.canScrollForward, page, pageButtonsModifier)
+            // 把滚动范围的读取推迟到测量翻屏栏时，首次进入就能使用列表的测量结果。
+            BoxWithConstraints(pageButtonsModifier) {
+                if(maxHeight > 0.dp && (back || state.canScrollForward)) {
+                    ScreenPageButtons(back, state.canScrollForward, page)
+                }
+            }
         } else if(onPageButtonsHeightChanged != null) {
             SideEffect { onPageButtonsHeightChanged(0) }
+        }
+    }) { children, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val controls = children.getOrNull(1)
+        // 恢复滚动位置时先给栏留位，避免整屏测量把末屏向前推。
+        // 新列表先用完整高度判断是否能放下；若需要翻屏，当帧就在底部盖住多出的内容。
+        val reserved = if(reserveButtons) controls?.measure(loose) else null
+        val list = children.first().measure(loose.offset(vertical = -(reserved?.height ?: 0)))
+        val buttons = reserved ?: controls?.measure(loose)
+        val width = constraints.constrainWidth(maxOf(list.width, buttons?.width ?: 0))
+        val height = constraints.constrainHeight(list.height + (reserved?.height ?: 0))
+        layout(width, height) {
+            list.placeRelative(0, 0)
+            buttons?.placeRelative(0, height - buttons.height)
         }
     }
 }

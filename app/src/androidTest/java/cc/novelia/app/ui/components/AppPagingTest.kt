@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -36,6 +37,71 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AppPagingTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun switchingEInkListsShowsTheFinalPagingBarOnTheFirstFrame() {
+        var tab by mutableStateOf("发现")
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                NoveliaTheme("light", eInk = true) {
+                    key(tab) {
+                        AppLazyColumn(Modifier.size(360.dp, 460.dp).testTag("page")) {
+                            items(30) { Text("$tab 第 $it 行", Modifier.fillMaxWidth().height(40.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("下一屏").assertIsEnabled()
+        val page = compose.onNodeWithTag("page")
+        compose.mainClock.autoAdvance = false
+        try {
+            for(destination in listOf("社区", "发现")) {
+                compose.runOnIdle { tab = destination }
+                compose.mainClock.advanceTimeByFrame()
+                compose.onNodeWithText("$destination 第 0 行").assertIsDisplayed()
+                val first = page.captureToImage().asAndroidBitmap()
+                compose.mainClock.advanceTimeBy(128)
+                compose.onNodeWithText("下一屏").assertIsEnabled()
+                assertTrue("切换到${destination}时翻屏栏应在首帧就位", first.sameAs(page.captureToImage().asAndroidBitmap()))
+            }
+        } finally { compose.mainClock.autoAdvance = true }
+    }
+
+    @Test fun returningToTheLastEInkScreenKeepsTheLastRowAboveTheButtons() {
+        var state by mutableStateOf(LazyListState())
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                NoveliaTheme("light", eInk = true) {
+                    key(state) {
+                        AppLazyColumn(Modifier.size(360.dp, 460.dp), state) {
+                            items(15) { Text("第 $it 行", Modifier.fillMaxWidth().height(40.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("下一屏").performClick().assertIsNotEnabled()
+        val lastRow = compose.onNodeWithText("第 14 行")
+        val bounds = lastRow.getUnclippedBoundsInRoot()
+        compose.runOnIdle { state = LazyListState(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset) }
+        compose.onNodeWithText("下一屏").assertIsNotEnabled()
+        compose.onNodeWithText("上一屏").assertIsEnabled()
+        assertEquals(bounds, lastRow.getUnclippedBoundsInRoot())
+    }
+
+    @Test fun eInkListThatFitsWithoutButtonsKeepsTheWholeViewport() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                NoveliaTheme("light", eInk = true) {
+                    AppLazyColumn(Modifier.size(360.dp, 460.dp)) {
+                        items(11) { Text("第 $it 行", Modifier.fillMaxWidth().height(40.dp)) }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("下一屏").assertDoesNotExist()
+        compose.onNodeWithText("第 10 行").assertIsDisplayed()
+    }
 
     @Test fun screenButtonsCanBeHiddenWhileEInkSwipeStillPages() {
         val state = LazyListState()

@@ -260,7 +260,8 @@ class ContinueReadingButtonTest {
         val bounds = compose.onNodeWithTag("shelf-continue-reading").getUnclippedBoundsInRoot()
         val next = compose.onNodeWithText("下一屏").getUnclippedBoundsInRoot()
         assertTrue("续读按钮需要避开电子纸翻屏栏", bounds.bottom < next.top)
-        assertTrue(bounds.right - bounds.left <= 184.dp)
+        // 390 dpi 下 184.dp 对应 448.5 像素，按布局实际使用的整像素比较。
+        with(compose.density) { assertTrue((bounds.right - bounds.left).roundToPx() <= 184.dp.roundToPx()) }
         for(tag in listOf("shelf-continue-label", "shelf-continue-title", "shelf-continue-chapter")) {
             val layouts = mutableListOf<TextLayoutResult>()
             compose.onNodeWithTag(tag, true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -271,7 +272,7 @@ class ContinueReadingButtonTest {
         val compact = compose.onNodeWithTag("shelf-continue-reading").getUnclippedBoundsInRoot()
         assertEquals(bounds.bottom, compact.bottom)
         assertEquals(bounds.right, compact.right)
-        assertEquals(48.dp, compact.right - compact.left)
+        with(compose.density) { assertEquals(48.dp.roundToPx(), (compact.right - compact.left).roundToPx()) }
     }
 
     @Test fun missingChapterTitleUsesKnownChapterNumberWithoutInventingOne() {
