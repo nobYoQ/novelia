@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +33,8 @@ import cc.novelia.app.ui.theme.wallpaperCardColor
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
+
+private const val HISTORY_PAGE_SIZE = 20
 
 private data class HistoryRemoval(val book: BookCard, val binding: SessionBinding? = null)
 
@@ -84,6 +87,7 @@ private fun rememberHistoryCatalogs(c: AppController, books: List<BookCard>, bin
     val today = LocalDate.now(zone)
     val calendar = remember(zone, today) { HistoryCalendar(zone, today) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var localPage by rememberSaveable { mutableIntStateOf(0) }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var version by remember { mutableIntStateOf(0) }
     var manage by rememberSaveable { mutableStateOf(false) }
@@ -93,7 +97,16 @@ private fun rememberHistoryCatalogs(c: AppController, books: List<BookCard>, bin
     val local = tab == 0
     val endSide = if (LocalLayoutDirection.current == LayoutDirection.Ltr) "right" else "left"
     val avoidEdgeToolbar = state.edgeToolbar.enabled && state.edgeToolbar.side == endSide
-    val scroll = rememberCachedListState(c.uiResults.history, listOf("history-scroll", tab, if (local) 0 else page, binding, generation))
+    val localPages = (history.size + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE
+    val currentPage = localPage.coerceIn(0, (localPages - 1).coerceAtLeast(0))
+    // 删除末页最后一条时立即显示上一页，并更新保存的页码，避免新增记录时跳回末页。
+    if (localPage != currentPage) SideEffect { localPage = currentPage }
+    val localEntries = remember(history, currentPage) {
+        val start = currentPage * HISTORY_PAGE_SIZE
+        history.subList(start, minOf(start + HISTORY_PAGE_SIZE, history.size))
+    }
+    val scroll = rememberCachedListState(c.uiResults.history,
+        listOf("history-scroll", tab, if (local) currentPage else page, binding, generation))
 
     // null 表示浏览模式。勾选以书目键为准，更新、重新排序和日期分组都不改变所选书目。
     var selection by rememberSaveable { mutableStateOf<Set<String>?>(null) }
@@ -108,15 +121,15 @@ private fun rememberHistoryCatalogs(c: AppController, books: List<BookCard>, bin
 
     fun deviceBook(key: String, entry: ReadingHistoryEntry) =
         books[key]?.book ?: BookCard(BookRef.fromKey(key), entry.bookTitle.ifBlank { "未命名作品" })
-    // 来源切换和管理操作位于列表外。一个列表项恰好对应一本书，预取可见区及之后八条。
-    val size = history.size
+    // 日期标题随各页首条记录展示，列表索引直接对应当前页。预取不跨页。
+    val size = localEntries.size
     val window by remember(scroll, size) { derivedStateOf {
         val first = scroll.firstVisibleItemIndex.coerceIn(0, size)
         val last = scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: first
         first until (maxOf(first, last) + 9).coerceAtMost(size)
     } }
-    val nearby = if (local) remember(window, history, books) {
-        history.subList(window.first, window.last + 1).map { (key, entry) -> deviceBook(key, entry) }
+    val nearby = if (local) remember(window, localEntries, books) {
+        localEntries.subList(window.first, window.last + 1).map { (key, entry) -> deviceBook(key, entry) }
     } else emptyList()
     val localCatalogs = rememberHistoryCatalogs(c, nearby, binding, generation)
 
@@ -135,9 +148,9 @@ private fun rememberHistoryCatalogs(c: AppController, books: List<BookCard>, bin
                     onDelete = { batchRemoval = selected })
             }
             when {
-                local -> HistoryList(scroll) {
-                    if (history.isEmpty()) item { EmptyState("还没有阅读记录", icon = Icons.Outlined.History) }
-                    itemsIndexed(history, key = { _, item -> item.key }, contentType = { _, _ -> "book" }) { index, (key, entry) ->
+                local -> HistoryList(scroll, Modifier.testTag("local-history-list")) {
+                    if (localEntries.isEmpty()) item { EmptyState("还没有阅读记录", icon = Icons.Outlined.History) }
+                    itemsIndexed(localEntries, key = { _, item -> item.key }, contentType = { _, _ -> "book" }) { index, (key, entry) ->
                         val saved = books[key]
                         val source = deviceBook(key, entry)
                         val ref = source.ref
@@ -149,13 +162,16 @@ private fun rememberHistoryCatalogs(c: AppController, books: List<BookCard>, bin
                             ?: position?.title?.takeIf(String::isNotBlank)
                             ?: position?.chapterIndex?.takeIf { it >= 0 }?.let { "第 ${it + 1} 章" }
                         val record = HistoryRecord(book, entry.chapterId, chapter, entry.lastReadAt / 1000L)
-                        val previous = history.getOrNull(index - 1)?.value?.lastReadAt?.div(1000L)
+                        val previous = localEntries.getOrNull(index - 1)?.value?.lastReadAt?.div(1000L)
                         HistoryBookRow(record, calendar.times(record.readSeconds, book.updateAt, previous, index == 0), index == 0,
                             onRead = { c.read(ref, entry.chapterId) }, onCover = { c.showBookDetails(parent?.ref ?: ref) },
                             detailLabel = if (parent?.ref?.isWenku == true || ref.isWenku) "文库详情" else "书籍详情",
                             onRemove = { removal = HistoryRemoval(book) }, canRemove = !deleting,
                             loadingCatalog = (catalog?.checkedAt ?: 0L) == 0L, retryCatalog = localCatalogs.retryAction(ref),
                             avoidEdgeToolbar = avoidEdgeToolbar, checked = selected?.contains(key), onSelect = { toggle(key) })
+                    }
+                    if (localPages > 1) item(key = "local-pagination") {
+                        PageControls(currentPage, localPages) { localPage = it }
                     }
                 }
                 profile == null -> HistoryList(scroll) {
@@ -166,7 +182,7 @@ private fun rememberHistoryCatalogs(c: AppController, books: List<BookCard>, bin
                 }
                 else -> CachedAsyncContent(c.uiResults.history, listOf(page, binding, profile?.role, generation),
                     refreshKey = version, validate = { c.session.ensureCurrent(binding) }, load = {
-                        val result = c.api.get<Page<WebOutline>>("user/read-history", mapOf("page" to "$page", "pageSize" to "20"))
+                        val result = c.api.get<Page<WebOutline>>("user/read-history", mapOf("page" to "$page", "pageSize" to "$HISTORY_PAGE_SIZE"))
                         c.session.ensureCurrent(binding)
                         Page(result.pageNumber, result.items.map { it.card(binding.account) })
                     }) { result, _ ->
@@ -253,9 +269,9 @@ private fun rememberHistoryCatalogs(c: AppController, books: List<BookCard>, bin
     }
 }
 
-@Composable private fun HistoryList(scroll: LazyListState, content: LazyListScope.() -> Unit) {
+@Composable private fun HistoryList(scroll: LazyListState, listModifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
     ProfileDetailList(state = scroll, contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.Top, content = content)
+        verticalArrangement = Arrangement.Top, listModifier = listModifier, content = content)
 }
 
 internal fun cloudHistoryRecord(source: BookCard, catalog: BookCard?, saved: BookCard?, account: String?): HistoryRecord {

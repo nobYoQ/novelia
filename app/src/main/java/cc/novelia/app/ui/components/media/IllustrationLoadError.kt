@@ -3,9 +3,9 @@ package cc.novelia.app.ui.components.media
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import cc.novelia.app.ui.components.base.AppText as Text
+import cc.novelia.app.ui.components.base.appVerticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,7 +22,7 @@ import coil.request.ImageRequest
     val data = (model as? ImageRequest)?.data ?: model
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+        Column(Modifier.weight(1f, fill = false).appVerticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("${imageLabel}暂时无法加载", style = MaterialTheme.typography.bodyMedium,
                 color = foreground, textAlign = TextAlign.Center)

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
@@ -98,7 +97,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
             Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer,
                 shadowElevation = if(border != null) 0.dp else 3.dp, border = border) {
                 Column(modifier.width(IntrinsicSize.Max).widthIn(min = 112.dp, max = 280.dp)
-                    .verticalScroll(scrollState).padding(vertical = 8.dp), content = content)
+                    .appVerticalScroll(scrollState).padding(vertical = 8.dp), content = content)
             }
         }
     }

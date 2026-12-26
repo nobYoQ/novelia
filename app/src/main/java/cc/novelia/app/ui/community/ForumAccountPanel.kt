@@ -53,7 +53,8 @@ internal enum class ForumAccountAction { LOGIN, POSTS, FAVORITES, HISTORY, BLACK
     val reduced = appReducedMotion()
     val visibility = remember { MutableTransitionState(false) }
     visibility.targetState = expanded
-    val angle by animateFloatAsState(if(expanded) 180f else 0f, tween(if(reduced) 0 else AppMotion.Release), label = "forum account arrow")
+    val targetAngle = if(expanded) 180f else 0f
+    val angle = if(reduced) null else animateFloatAsState(targetAngle, tween(AppMotion.Release), label = "forum account arrow")
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val position = remember(density) { ForumPanelPosition(with(density) { 12.dp.roundToPx() }, with(density) { 8.dp.roundToPx() }) }
@@ -65,7 +66,7 @@ internal enum class ForumAccountAction { LOGIN, POSTS, FAVORITES, HISTORY, BLACK
             Icon(Icons.Outlined.PersonOutline, null, Modifier.size(20.dp))
             Spacer(Modifier.width(4.dp)); Text("我的")
             if(profile != null && hasUnreadStrikes) AppBadge(Modifier.padding(start = 4.dp).testTag("forum-account-unread"))
-            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp).graphicsLayer { rotationZ = angle })
+            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp).graphicsLayer { rotationZ = angle?.value ?: targetAngle })
         }
         if(visibility.currentState || visibility.targetState) {
             Popup(popupPositionProvider = position, onDismissRequest = { expanded = false }, properties = PopupProperties(focusable = true)) {

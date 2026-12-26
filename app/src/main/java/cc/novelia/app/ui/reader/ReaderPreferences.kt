@@ -41,6 +41,7 @@ import cc.novelia.app.data.model.ReaderTypographyDp
 import cc.novelia.app.data.model.readingAppearance
 import cc.novelia.app.data.model.withReadingAppearance
 import cc.novelia.app.reader.*
+import cc.novelia.app.ui.components.base.AppPrimaryTabRow
 import cc.novelia.app.ui.components.base.AppScrollColumn
 import cc.novelia.app.ui.components.base.AppSwitch
 import cc.novelia.app.ui.components.base.ConfirmDialog
@@ -185,7 +186,7 @@ private val LocalPreferenceSearch = compositionLocalOf<ReaderPreferencesState?> 
                 }
             }
         }
-        PrimaryTabRow(tab) {
+        AppPrimaryTabRow(tab) {
             preferenceTabs.forEachIndexed { index, title ->
                 Tab(tab == index, { tab = index }, modifier = Modifier.heightIn(min = 48.dp), text = { Text(title) })
             }

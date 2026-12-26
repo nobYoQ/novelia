@@ -22,6 +22,7 @@ import cc.novelia.app.data.model.LibraryState
 import cc.novelia.app.data.model.cloudFavoriteFolderOrder
 import cc.novelia.app.data.model.orderedLocalFavoriteFolders
 import cc.novelia.app.ui.components.base.AppLazyColumn
+import cc.novelia.app.ui.components.base.AppPrimaryTabRow
 import cc.novelia.app.ui.components.base.AppScrollColumn
 import cc.novelia.app.ui.components.base.AppSheet
 import cc.novelia.app.ui.components.base.AsyncContent
@@ -53,7 +54,7 @@ import cc.novelia.app.ui.navigation.loginForFavorite
                 Text(book.title, language = book.displayLanguage, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            PrimaryTabRow(if(cloud) 1 else 0, containerColor = Color.Transparent) {
+            AppPrimaryTabRow(if(cloud) 1 else 0, containerColor = Color.Transparent) {
                 Tab(!cloud, onClick = { cloud = false }, text = { Text("此设备") })
                 Tab(cloud, onClick = { cloud = true }, text = { Text("原站云端") })
             }

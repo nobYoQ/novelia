@@ -3,8 +3,6 @@ package cc.novelia.app.ui.theme
 import cc.novelia.app.data.model.LanguageFonts
 import cc.novelia.app.data.model.withInterfaceDefaults
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.ui.platform.LocalCursorBlinkEnabled
-import cc.novelia.app.ui.components.base.LocalStaticFieldDecoration
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -158,14 +156,9 @@ internal fun readerColors(theme: String, appColors: ColorScheme): ReaderColors =
     }
 }
 
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable internal fun AnnotationPanelTheme(colors: ColorScheme, content: @Composable () -> Unit) {
-    val static = appReducedMotion()
     MaterialTheme(colorScheme = colors) {
-        CompositionLocalProvider(LocalStaticFieldDecoration provides static,
-            LocalCursorBlinkEnabled provides (!static && LocalCursorBlinkEnabled.current)) {
-            AppInteractionMode(LocalEInkMode.current, static, content)
-        }
+        AppInteractionMode(LocalEInkMode.current, appReducedMotion(), content)
     }
 }
 

@@ -1,5 +1,7 @@
 package cc.novelia.app.ui.account
 
+import cc.novelia.app.ui.components.base.AppFilterChip
+
 import cc.novelia.app.ui.theme.DefaultShapes
 import cc.novelia.app.ui.theme.appControlShape
 import cc.novelia.app.data.model.SquareCornerTarget
@@ -156,7 +158,7 @@ import cc.novelia.app.ui.theme.appRoundedCornerShape
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 AppChipFlowRow {
                     BookSource.entries.forEach { source ->
-                        FilterChip(selected = selected.source == source,
+                        AppFilterChip(selected = selected.source == source,
                             enabled = enabled && (source == BookSource.ORIGINAL || selected.hasAccessToken),
                             modifier = Modifier.testTag("login-source-${source.id}"),
                             label = { Text(source.title) }, onClick = { onSelect(source) },

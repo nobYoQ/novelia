@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 package cc.novelia.app.ui.theme
 
 import androidx.compose.foundation.IndicationNodeFactory
@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 
 /**
  * 把应用偏好与系统动画开关合并为子树的交互约束，并统一关闭波纹、指示动画和过度滚动。
@@ -26,6 +27,7 @@ import androidx.compose.ui.node.DrawModifierNode
         LocalReducedMotion provides static,
         LocalRippleConfiguration provides if(static) null else LocalRippleConfiguration.current,
         LocalIndication provides if(static) StaticIndication else LocalIndication.current,
+        LocalCursorBlinkEnabled provides (!static && LocalCursorBlinkEnabled.current),
         LocalOverscrollFactory provides if(static) null else LocalOverscrollFactory.current,
         content = content
     )

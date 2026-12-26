@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,7 +76,7 @@ class KeywordLibraryActions(
     var editingLibrary by rememberSaveable { mutableStateOf(false) }
     val pageState = rememberSaveableStateHolder()
     val onBack = { if(editingLibrary) editingLibrary = false else onDismiss() }
-    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    AppDialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize().imePadding()) {
             pageState.SaveableStateProvider(editingLibrary) {
                 if(editingLibrary) {

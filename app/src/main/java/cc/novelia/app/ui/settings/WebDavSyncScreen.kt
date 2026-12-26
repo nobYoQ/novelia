@@ -4,7 +4,6 @@ import cc.novelia.app.ui.components.base.AppAlertDialog
 import cc.novelia.app.ui.components.base.AppTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.webdav.*
 import cc.novelia.app.ui.components.base.ChoiceRow
+import cc.novelia.app.ui.components.base.appVerticalScroll
 import cc.novelia.app.ui.navigation.AppController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -117,7 +117,7 @@ fun WebDavSyncScreen(c: AppController) {
         AppAlertDialog(
             onDismissRequest = { if(!working) preview = null },
             title = { Text(if(value.existing) "连接已有同步资料" else "建立同步资料") },
-            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            text = { Column(Modifier.appVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(if(value.existing) "收藏、标签和阅读资料将按记录合并。本机没有某项资料不会删除其他设备的数据。" else "此目录尚未建立同步资料，将上传本机选中的内容。")
                 value.items.forEach { item ->
                     Text("${webDavLabels.getValue(item.domain).first}：本机 ${item.localCount} 项，远端 ${item.remoteCount} 项" + if(item.conflicts > 0) "，${item.conflicts} 项需保留候选" else "")
@@ -135,7 +135,7 @@ fun WebDavSyncScreen(c: AppController) {
         AppAlertDialog(
             onDismissRequest = { if(!working) conflict = null },
             title = { Text(conflictTitle(value)) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            text = { Column(Modifier.appVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("选择要使用的版本。选中的资料将在下一次同步时发送到其他设备。")
                 value.candidates.forEachIndexed { index, candidate ->
                     var expanded by remember(candidate) { mutableStateOf(false) }

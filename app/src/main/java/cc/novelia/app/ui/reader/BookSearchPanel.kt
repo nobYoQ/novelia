@@ -135,7 +135,7 @@ private class SearchDirectory(val toc: List<TocItem>, val complete: Boolean = tr
                                     Text("本次阅读的搜索记录", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                                     AppTextButton(onClick = { session.history = emptyList() }) { Text("清除记录") }
                                 }
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.appHorizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     for(term in session.history) AppActionChip(onClick = { session.change(text = term) },
                                         label = { Text(term, maxLines = 1, modifier = Modifier.widthIn(max = 180.dp)) })
                                 }

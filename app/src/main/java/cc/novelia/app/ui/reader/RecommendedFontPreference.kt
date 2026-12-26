@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.MaterialTheme
@@ -94,7 +93,7 @@ import java.util.Locale
     val installed = remaining == 0L
     val applied = installed && selected
     AppAlertDialog(onDismissRequest = { open = false }, title = { Text("推荐字体") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.appVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             InterfaceFontSummary(RecommendedFonts.fonts)
             val status = when {
                 active -> taskMessage.orEmpty()

@@ -89,7 +89,7 @@ internal fun ReaderSettings.editableNightTheme(): ReaderSettings {
                     Text(if(settings.nightReading) "保存后用于当前夜间阅读，普通配置不变。" else "保存后用于夜间阅读，普通配置不变。",
                         Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    PrimaryTabRow(tab) {
+                    AppPrimaryTabRow(tab) {
                         listOf("亮度", "配色", "排版").forEachIndexed { index, label ->
                             Tab(tab == index, { tab = index }, text = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
                         }

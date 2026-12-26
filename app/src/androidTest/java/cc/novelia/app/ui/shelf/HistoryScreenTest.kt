@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import cc.novelia.app.MainActivity
 import cc.novelia.app.NoveliaApplication
+import cc.novelia.app.data.cache.DetailUiKey
 import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.LocalChapter
@@ -234,7 +235,16 @@ class HistoryScreenTest {
             compose.onNodeWithText("BOOK☆WALKER", useUnmergedTree = true).assertDoesNotExist()
             volumeCover.performClick()
             compose.onNodeWithText("文库详情").assertIsDisplayed()
-            compose.onNodeWithText("春日书信文库简介").performScrollTo().assertIsDisplayed()
+            // 文库先展示本机资料，缓存加载完成后才有简介。小屏需要先滚动再查找列表项。
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("book-local-favorite").fetchSemanticsNodes().isNotEmpty()
+            }
+            val detailKey = DetailUiKey("wenku/${parent.ref.id}", app.session.capture(),
+                store.cacheGeneration.value, app.session.profile.value?.role)
+            assertEquals("春日书信文库简介", app.uiResults.wenkuDetails.snapshot(detailKey)?.value?.introduction)
+            compose.onNodeWithTag("wenku-overview").performScrollToNode(hasTestTag("book-introduction"))
+            compose.onNodeWithTag("book-introduction", useUnmergedTree = true)
+                .assertTextEquals("春日书信文库简介").assertIsDisplayed()
             compose.onNodeWithContentDescription("返回").performClick()
             compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
             compose.onNodeWithContentDescription("《${first.title}》的更多操作").performClick()

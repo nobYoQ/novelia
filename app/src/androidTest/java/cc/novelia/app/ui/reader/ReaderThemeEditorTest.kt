@@ -38,7 +38,7 @@ class ReaderThemeEditorTest {
         val second = reader.copy(customColors = ReaderCustomColors(0x112233, 0x556677, 0x778899), toolbarTransparency = .7f)
         fun save(name: String, button: String = "保存") {
             compose.onNodeWithText("保存当前主题").performScrollTo().performClick()
-            compose.onNode(hasSetTextAction()).performTextReplacement(name)
+            compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
             compose.onNodeWithText(button).performClick()
         }
         fun openList() = compose.onNodeWithText("已存主题（2）").performScrollTo().performClick()

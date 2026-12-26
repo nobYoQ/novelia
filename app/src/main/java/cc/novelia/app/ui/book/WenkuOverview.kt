@@ -34,14 +34,17 @@ import cc.novelia.app.ui.theme.motionClickable
     val mounted = remember(state.books, saved) { saved?.let { state.mountedVolumes(it) }.orEmpty() }
     val target = rememberVolumeReadingTarget(mounted, state.positions)
     val tags = detail?.keywords ?: book.tags
+    val intro = detail?.introduction.orEmpty()
+    val hasTags = tags.any(String::isNotBlank)
     val ref = book.ref
     AppLazyColumn(contentPadding = PaddingValues(bottom = 24.dp), listModifier = Modifier.testTag("wenku-overview")) {
         item("hero") { hero() }
         item("reading") {
             WenkuReadingSummary(c, book, detail, mounted.size, target, onVolumes)
         }
-        item("intro-${ref.key}") {
-            BookIntroduction(detail?.introduction.orEmpty(), language = null, hasTags = tags.any(String::isNotBlank)) {
+        // 本机资料可能只有书名。等简介或标签到达再插入条目，避免复用首帧的空项。
+        if(intro.isNotBlank() || hasTags) item("intro-${ref.key}") {
+            BookIntroduction(intro, language = null, hasTags = hasTags) {
                 BookDetailTags(tags, c)
             }
         }

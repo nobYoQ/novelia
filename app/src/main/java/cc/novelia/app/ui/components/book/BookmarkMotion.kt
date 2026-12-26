@@ -1,8 +1,13 @@
 package cc.novelia.app.ui.components.book
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.BookmarkAdded
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,12 +21,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
+import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.appReducedMotion
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 internal class BookmarkMotion(val onClick: () -> Unit, val icon: Modifier)
+
+@Composable internal fun BookmarkActionIcon(saved: Boolean, motion: BookmarkMotion, modifier: Modifier = Modifier) {
+    val drawIcon: @Composable (Boolean) -> Unit = { added ->
+        Icon(if(added) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd, null,
+            modifier.then(if(added) motion.icon else Modifier))
+    }
+    if(appReducedMotion()) drawIcon(saved)
+    else Crossfade(saved, animationSpec = tween(AppMotion.Quick), label = "bookmark", content = drawIcon)
+}
 
 /** 书签、论坛收藏按钮直接提交，等保存状态确认后才给出反馈。 */
 @Composable

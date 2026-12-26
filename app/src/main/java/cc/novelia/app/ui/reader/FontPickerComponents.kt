@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.*
 import cc.novelia.app.reader.ReaderFontStore
 import cc.novelia.app.ui.components.base.AppIconButton
+import cc.novelia.app.ui.components.base.AppPrimaryTabRow
 import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.theme.FontFace
 import cc.novelia.app.ui.theme.appRoundedCornerShape
@@ -35,7 +36,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun FontLanguageTabs(language: FontLanguage, enabled: Boolean, select: (FontLanguage) -> Unit) {
-    PrimaryTabRow(language.ordinal, containerColor = MaterialTheme.colorScheme.surface) {
+    AppPrimaryTabRow(language.ordinal, containerColor = MaterialTheme.colorScheme.surface) {
         for (lang in FontLanguage.entries) {
             Tab(selected = language == lang, onClick = { select(lang) }, enabled = enabled,
                 selectedContentColor = MaterialTheme.colorScheme.primary,

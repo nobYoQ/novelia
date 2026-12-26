@@ -140,7 +140,7 @@ import cc.novelia.app.ui.theme.monochromeBorder
             if (choosingReplacement && selection != null && onReplace != null) {
                 AppAlertDialog(onDismissRequest = { choosingReplacement = false }, title = { Text("选择要替换的段内文字") },
                     text = {
-                        androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        AppLazyColumn(Modifier.heightIn(max = 360.dp), fillHeight = false) {
                             items(selection.pieces, key = { it.paragraph.index }) { piece ->
                                 ListItem(headlineContent = { Text(piece.quote, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                                     overlineContent = { Text("第 ${piece.paragraph.index - chapterStart + 1} 段") },

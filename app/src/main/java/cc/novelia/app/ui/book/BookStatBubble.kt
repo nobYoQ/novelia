@@ -28,7 +28,8 @@ import cc.novelia.app.ui.theme.appPanelShape
     val density = LocalDensity.current
     val bottomInset = WindowInsets.safeDrawing.getBottom(density)
     val position = remember(bottomInset) { BookStatPosition(bottomInset) }
-    val colors = MaterialTheme.colorScheme
+    val background = MaterialTheme.colorScheme.primary
+    val foreground = MaterialTheme.colorScheme.onPrimary
     val tail = 7.dp
     AppOverlayPresence()
     BackHandler(onBack = onDismiss)
@@ -45,10 +46,10 @@ import cc.novelia.app.ui.theme.appPanelShape
                     lineTo(x, tip.y.toFloat())
                     lineTo(x + 8.dp.toPx(), base)
                     close()
-                }, colors.inverseSurface)
+                }, background)
             }.padding(horizontal = 8.dp, vertical = tail).widthIn(max = 280.dp),
                 shape = appPanelShape(DefaultShapes.medium),
-                color = colors.inverseSurface, contentColor = colors.inverseOnSurface) {
+                color = background, contentColor = foreground) {
                 SelectionContainer {
                     Text(value, Modifier.testTag(tag).padding(horizontal = 14.dp, vertical = 8.dp),
                         textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)

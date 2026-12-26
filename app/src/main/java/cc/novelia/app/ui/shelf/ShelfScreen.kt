@@ -452,14 +452,13 @@ import kotlinx.coroutines.withContext
                                     catch(e: kotlinx.coroutines.CancellationException) { throw e }
                                     catch(_: Exception) { /* 离线时保留已知的本地和云端位置。 */ }
                                 }
-                                val selectionColor = animateColorAsState(
-                                    when {
-                                        pageManaging && saved.book.ref.key in selection -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f)
-                                        !pageManaging && saved.book.ref.key == selectedBookKey -> MaterialTheme.colorScheme.secondaryContainer
-                                        else -> Color.Transparent
-                                    },
-                                    animationSpec = tween(if(reducedMotion) 0 else AppMotion.Release), label = "shelf-selection"
-                                )
+                                val selectionTarget = when {
+                                    pageManaging && saved.book.ref.key in selection -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f)
+                                    !pageManaging && saved.book.ref.key == selectedBookKey -> MaterialTheme.colorScheme.secondaryContainer
+                                    else -> Color.Transparent
+                                }
+                                val selectionColor = if(reducedMotion) null else animateColorAsState(
+                                    selectionTarget, animationSpec = tween(AppMotion.Release), label = "shelf-selection")
                                 val selectable = saved.book.ref.key in selectableKeys
                                 // 没有移动的长按松手也可能到达子项 clickable；由长按手势处理，不能再切换一次勾选。
                                 val onOpen = {
@@ -490,7 +489,7 @@ import kotlinx.coroutines.withContext
                                 }
                                 Column(itemMotion.shelfDropOffset(saved.book.ref.key, dropGap, reorderBooks && showGrid == grid, reducedMotion)
                                     .testTag("shelf-book-${saved.book.ref.key}").drawBehind {
-                                    drawRect(if(dragSelection.dropTarget == saved.book.ref.key) dropColor else selectionColor.value)
+                                    drawRect(if(dragSelection.dropTarget == saved.book.ref.key) dropColor else selectionColor?.value ?: selectionTarget)
                                 }
                                     .semantics { if(!pageManaging && saved.book.ref.key == selectedBookKey) stateDescription = "已选中" }) {
                                     val book = when {

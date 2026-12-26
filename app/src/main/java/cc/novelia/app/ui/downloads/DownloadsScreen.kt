@@ -241,7 +241,8 @@ import cc.novelia.app.files.importing.importDownloadedDocument
                 .toggleable(entry.id in selected, enabled = !operating && entry.id in available, role = Role.Checkbox) { checked ->
                     selection = if(checked) selection + entry.id else selection - entry.id
                 } else Modifier
-            ProfileDetailCard(itemMotion.fillMaxWidth().animateContentSize(tween(if(reducedMotion) 0 else AppMotion.Standard)).then(selectionModifier)) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val sizeMotion = if(reducedMotion) Modifier else Modifier.animateContentSize(tween(AppMotion.Standard))
+            ProfileDetailCard(itemMotion.fillMaxWidth().then(sizeMotion).then(selectionModifier)) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(entry.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2)
                 if(selecting) AppCheckbox(entry.id in selected, onCheckedChange = null, enabled = !operating && entry.id in available)
@@ -260,8 +261,10 @@ import cc.novelia.app.files.importing.importDownloadedDocument
                 }
             }
             if(entry.status == DownloadEntry.RECEIVING && entry.progress >= 0) {
-                val progress = animateFloatAsState((entry.progress / 100f).coerceIn(0f, 1f), tween(if(reducedMotion) 0 else AppMotion.Standard, easing = LinearEasing), label = "download progress")
-                AppLinearProgressIndicator(progress = { if(reducedMotion) (entry.progress / 100f).coerceIn(0f, 1f) else progress.value }, modifier = Modifier.fillMaxWidth())
+                val target = (entry.progress / 100f).coerceIn(0f, 1f)
+                val progress = if(reducedMotion) null else animateFloatAsState(target,
+                    tween(AppMotion.Standard, easing = LinearEasing), label = "download progress")
+                AppLinearProgressIndicator(progress = { progress?.value ?: target }, modifier = Modifier.fillMaxWidth())
             }
             entry.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             if(entry.status == "已暂停") Text("重新开始会从头下载此文件。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

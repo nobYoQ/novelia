@@ -9,7 +9,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.*
@@ -97,7 +96,7 @@ internal fun NetworkDiagnosticsPanel(
             }
         }
         Column(
-            Modifier.weight(1f).verticalScroll(if (state.tab.value == 0) diagnosticScroll else logScroll)
+            Modifier.weight(1f).appVerticalScroll(if (state.tab.value == 0) diagnosticScroll else logScroll)
                 .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

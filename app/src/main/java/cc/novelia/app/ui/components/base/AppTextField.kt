@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.TextFieldColors
@@ -40,9 +41,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import cc.novelia.app.ui.theme.DefaultShapes
 import cc.novelia.app.ui.theme.appControlShape
+import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.isMonochromeTheme
-
-internal val LocalStaticFieldDecoration = staticCompositionLocalOf { false }
 
 @Composable
 internal fun appTextFieldColors(): TextFieldColors {
@@ -140,25 +140,45 @@ internal fun AppTextField(
             secure = secure, mask = if (obscurePassword) '•' else null, textOverlay = textOverlay,
             tapSelectionRanges = tapSelectionRanges,
         ) { inner, falling ->
-            if (LocalStaticFieldDecoration.current) {
+            // Material 的浮动标签、下划线和焦点配色各自带有过渡。静态模式保持编辑器和焦点稳定。
+            if (appReducedMotion()) {
                 val fieldShape = appControlShape(shape)
-                val outline = if (focused) colors.focusedIndicatorColor else colors.unfocusedIndicatorColor
-                val fill = if (focused) colors.focusedContainerColor else colors.unfocusedContainerColor
+                fun tint(normal: Color, active: Color, invalid: Color, disabled: Color) = when {
+                    !enabled -> disabled
+                    isError -> invalid
+                    focused -> active
+                    else -> normal
+                }
+                val outline = with(colors) { tint(unfocusedIndicatorColor, focusedIndicatorColor, errorIndicatorColor, disabledIndicatorColor) }
+                val fill = with(colors) { tint(unfocusedContainerColor, focusedContainerColor, errorContainerColor, disabledContainerColor) }
                 Column {
-                    Row(Modifier.background(fill, fieldShape).border(1.dp, outline, fieldShape).padding(12.dp),
+                    Row(Modifier.defaultMinSize(minHeight = TextFieldDefaults.MinHeight)
+                        .background(fill, fieldShape).border(1.dp, outline, fieldShape).padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        leadingIcon?.invoke()
-                        Column(Modifier.weight(1f)) {
-                            if (label != null) ProvideTextStyle(MaterialTheme.typography.labelMedium, label)
+                        if (leadingIcon != null) CompositionLocalProvider(LocalContentColor provides with(colors) {
+                            tint(unfocusedLeadingIconColor, focusedLeadingIconColor, errorLeadingIconColor, disabledLeadingIconColor)
+                        }, content = leadingIcon)
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            if (label != null) CompositionLocalProvider(LocalContentColor provides with(colors) {
+                                tint(unfocusedLabelColor, focusedLabelColor, errorLabelColor, disabledLabelColor)
+                            }) { ProvideTextStyle(MaterialTheme.typography.labelMedium, label) }
                             Box {
-                                if (value.text.isEmpty()) placeholder?.invoke()
+                                if (value.text.isEmpty() && placeholder != null) CompositionLocalProvider(LocalContentColor provides with(colors) {
+                                    tint(unfocusedPlaceholderColor, focusedPlaceholderColor, errorPlaceholderColor, disabledPlaceholderColor)
+                                }, content = placeholder)
                                 inner()
                             }
                         }
-                        suffix?.invoke()
-                        trailingIcon?.invoke()
+                        if (suffix != null) CompositionLocalProvider(LocalContentColor provides with(colors) {
+                            tint(unfocusedSuffixColor, focusedSuffixColor, errorSuffixColor, disabledSuffixColor)
+                        }, content = suffix)
+                        if (trailingIcon != null) CompositionLocalProvider(LocalContentColor provides with(colors) {
+                            tint(unfocusedTrailingIconColor, focusedTrailingIconColor, errorTrailingIconColor, disabledTrailingIconColor)
+                        }, content = trailingIcon)
                     }
-                    if (supportingText != null) ProvideTextStyle(MaterialTheme.typography.bodySmall, supportingText)
+                    if (supportingText != null) CompositionLocalProvider(LocalContentColor provides with(colors) {
+                        tint(unfocusedSupportingTextColor, focusedSupportingTextColor, errorSupportingTextColor, disabledSupportingTextColor)
+                    }) { ProvideTextStyle(MaterialTheme.typography.bodySmall, supportingText) }
                 }
             } else TextFieldDefaults.DecorationBox(value = value.text, innerTextField = inner, enabled = enabled, singleLine = singleLine,
                 visualTransformation = VisualTransformation.None, interactionSource = interaction, isError = isError, label = label,

@@ -3,7 +3,6 @@ package cc.novelia.app.ui.account
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,7 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
+import cc.novelia.app.ui.components.base.AppDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -24,6 +23,7 @@ import cc.novelia.app.data.auth.verificationPageUrl
 import cc.novelia.app.data.auth.verificationSnapshotScript
 import cc.novelia.app.ui.components.base.AppLoadingIndicator
 import cc.novelia.app.ui.components.base.AppTextButton
+import cc.novelia.app.ui.components.base.appVerticalScroll
 import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.DefaultShapes
 import cc.novelia.app.ui.theme.appPanelShape
@@ -84,10 +84,10 @@ import kotlin.coroutines.resume
             if(!ready && SystemClock.elapsedRealtime() - started > 45_000) { failure = true; break }
         }
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    AppDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.padding(horizontal = 8.dp).widthIn(max = 440.dp).fillMaxWidth(),
             shape = appPanelShape(DefaultShapes.large)) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp).testTag("login-verification")) {
+            Column(Modifier.appVerticalScroll(rememberScrollState()).padding(vertical = 16.dp).testTag("login-verification")) {
                 Text("人机验证", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)
                 Text("完成验证后将自动发送邮箱验证码", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                 Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {

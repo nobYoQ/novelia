@@ -130,14 +130,16 @@ fun StickerCompanion(modifier: Modifier = Modifier, visible: Boolean = true) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Crossfade(sticker, modifier = Modifier.size(112.dp).testTag("sticker-artwork").graphicsLayer {
+        val artwork = Modifier.size(112.dp).testTag("sticker-artwork")
+        if(!animate) StickerIllustration(sticker, artwork)
+        else Crossfade(sticker, modifier = artwork.graphicsLayer {
             // 在绘制阶段读取动画帧，卡片和账号数据无需逐帧重组。
             transformOrigin = TransformOrigin(.5f, .85f)
-            rotationZ = if(animate) tilt.value else 0f
-            translationY = if(animate) lift.value.dp.toPx() else 0f
-            scaleX = if(animate) 1f + squash.value * .09f else 1f
-            scaleY = if(animate) 1f - squash.value * .1f else 1f
-        }, animationSpec = tween(if(reducedMotion || !active) 0 else 120), label = "sticker expression") {
+            rotationZ = tilt.value
+            translationY = lift.value.dp.toPx()
+            scaleX = 1f + squash.value * .09f
+            scaleY = 1f - squash.value * .1f
+        }, animationSpec = tween(120), label = "sticker expression") {
             StickerIllustration(it, Modifier.fillMaxSize())
         }
         if(active && reacting) {

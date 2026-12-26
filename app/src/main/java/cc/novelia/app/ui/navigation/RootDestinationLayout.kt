@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import cc.novelia.app.ui.components.base.AppText as Text
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.appReducedMotion
+import cc.novelia.app.ui.theme.appShape
 import cc.novelia.app.data.model.SquareCornerTarget
 import cc.novelia.app.ui.theme.useSquareCorners
 import cc.novelia.app.ui.theme.ThemeBar
@@ -89,6 +91,7 @@ private val rootTabs = listOf(
 @Composable private fun RootNavigation(route: String?, onNavigate: (String) -> Unit, wide: Boolean, compactRail: Boolean) {
     val colors = MaterialTheme.colorScheme
     val monochrome = isMonochromeTheme()
+    val staticItem = appReducedMotion() || useSquareCorners(SquareCornerTarget.Navigation)
     if(wide) {
         val bar = themeBarBackground(ThemeBar.Bottom, NavigationRailDefaults.ContainerColor)
         val itemColors = if(monochrome) NavigationRailItemDefaults.colors(selectedIconColor = colors.onPrimary,
@@ -98,7 +101,7 @@ private val rootTabs = listOf(
             Spacer(Modifier.height(if(compactRail) 12.dp else 40.dp))
             rootTabs.forEach { (target, label, icon) ->
                 val selected = route == target
-                if(useSquareCorners(SquareCornerTarget.Navigation)) SquareNavigationItem(selected, { if(!selected) onNavigate(target) },
+                if(staticItem) StaticNavigationItem(selected, { if(!selected) onNavigate(target) },
                     icon, label, Modifier.width(80.dp), showLabel = !compactRail)
                 else NavigationRailItem(selected, { if(!selected) onNavigate(target) },
                     { NavigationIcon(icon, label, selected) }, colors = itemColors,
@@ -113,7 +116,7 @@ private val rootTabs = listOf(
             modifier = bar.modifier.monochromeDivider(atTop = true).testTag("root-navigation")) {
             rootTabs.forEach { (target, label, icon) ->
                 val selected = route == target
-                if(useSquareCorners(SquareCornerTarget.Navigation)) SquareNavigationItem(selected, { if(!selected) onNavigate(target) },
+                if(staticItem) StaticNavigationItem(selected, { if(!selected) onNavigate(target) },
                     icon, label, Modifier.weight(1f))
                 else NavigationBarItem(selected, { if(!selected) onNavigate(target) },
                     { NavigationIcon(icon, label, selected) }, colors = itemColors,
@@ -123,8 +126,8 @@ private val rootTabs = listOf(
     }
 }
 
-/** NavigationBarItem 的胶囊指示器不开放 shape 参数；直角模式保留标签和选中语义。 */
-@Composable private fun SquareNavigationItem(
+/** 指示器和文字直接使用当帧的选中状态，同时支持直角偏好。 */
+@Composable private fun StaticNavigationItem(
     selected: Boolean, onClick: () -> Unit, icon: ImageVector, label: String,
     modifier: Modifier = Modifier, showLabel: Boolean = true,
 ) {
@@ -139,7 +142,8 @@ private val rootTabs = listOf(
     Column(modifier.heightIn(min = if(showLabel) 80.dp else 56.dp)
         .selectable(selected, role = Role.Tab, onClick = onClick).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.size(64.dp, 32.dp).background(if(selected) indicator else Color.Transparent),
+        Box(Modifier.size(64.dp, 32.dp).background(if(selected) indicator else Color.Transparent,
+            appShape(CircleShape, SquareCornerTarget.Navigation)),
             contentAlignment = Alignment.Center) {
             CompositionLocalProvider(LocalContentColor provides iconColor) {
                 NavigationIcon(icon, label, selected)
@@ -156,14 +160,17 @@ private val rootTabs = listOf(
 }
 
 @Composable private fun NavigationIcon(icon: ImageVector, label: String, selected: Boolean) {
-    val reducedMotion = appReducedMotion()
+    if(appReducedMotion()) {
+        Icon(icon, label)
+        return
+    }
     val emphasis = animateFloatAsState(
         targetValue = if(selected) 1f else 0f,
-        animationSpec = tween(if(reducedMotion) 0 else AppMotion.Release, easing = FastOutSlowInEasing),
+        animationSpec = tween(AppMotion.Release, easing = FastOutSlowInEasing),
         label = "navigation selection",
     )
     Icon(icon, label, Modifier.graphicsLayer {
-        val scale = if(reducedMotion) 1f else 1f + .08f * emphasis.value
+        val scale = 1f + .08f * emphasis.value
         scaleX = scale
         scaleY = scale
     })

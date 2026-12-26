@@ -193,7 +193,7 @@ private val presetSaver = Saver<ThemePreset, String>(
                     if (stackedPreview && pin) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { previewPanel() }
                     }
-                    PrimaryTabRow(tab.ordinal) {
+                    AppPrimaryTabRow(tab.ordinal) {
                         EditorTab.entries.forEach { entry ->
                             Tab(entry == tab, onClick = { changeTab(entry) }, text = { Text(entry.label) })
                         }

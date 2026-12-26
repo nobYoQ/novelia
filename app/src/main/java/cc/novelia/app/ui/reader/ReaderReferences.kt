@@ -187,8 +187,8 @@ internal data class ReferenceEdit(val previous: ReaderReference?, val draft: Rea
             Text(quote.text, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if(at.query.isNotBlank()) Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(selected = asAlias, onClick = { asAlias = true; failure = null }, label = { Text("设为别名") })
-                FilterChip(selected = !asAlias, onClick = { asAlias = false; failure = null }, label = { Text("保存为摘录") })
+                AppFilterChip(selected = asAlias, onClick = { asAlias = true; failure = null }, label = { Text("设为别名") })
+                AppFilterChip(selected = !asAlias, onClick = { asAlias = false; failure = null }, label = { Text("保存为摘录") })
             }
         }
         ReferenceList(rows, list, entries.isEmpty(), query, { query = it; failure = null }, { category = it }, attaching,
@@ -252,7 +252,7 @@ private data class ReferenceRows(val category: ReferenceCategory, val items: Lis
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("reference-categories"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for(option in ReferenceCategory.entries) {
-                    FilterChip(selected = option == rows.category, onClick = { select(option) }, label = { Text(option.label) })
+                    AppFilterChip(selected = option == rows.category, onClick = { select(option) }, label = { Text(option.label) })
                 }
             }
         }
