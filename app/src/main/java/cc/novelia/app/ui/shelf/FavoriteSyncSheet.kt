@@ -18,12 +18,14 @@ import kotlinx.coroutines.launch
 
 private enum class SyncWork { Checking, Applying }
 
+internal data class FavoriteSyncResult(val message: String, val queued: Int)
+
 @Composable internal fun FavoriteSyncSheet(
     account: String,
     onCheck: suspend (FavoriteSyncPriority, (FavoriteSyncProgress) -> Unit) -> FavoriteSyncPlan,
     onApply: suspend (FavoriteSyncPlan, (FavoriteSyncProgress) -> Unit, (Int, Int) -> Unit) -> Unit,
     onDismiss: () -> Unit,
-    onFinished: (String) -> Unit,
+    onFinished: (FavoriteSyncResult) -> Unit,
 ) {
     var priority by rememberSaveable { mutableStateOf(FavoriteSyncPriority.Local) }
     var plan by remember { mutableStateOf<FavoriteSyncPlan?>(null) }
@@ -55,8 +57,9 @@ private enum class SyncWork { Checking, Applying }
                     processed = count; queued = pending
                     progress = FavoriteSyncProgress(FavoriteSyncPhase.Write, count, reviewed.changes.size)
                 }
-                onFinished(if(queued == 0) "收藏同步完成：新增 ${reviewed.additions} 本，移动 ${reviewed.moves} 本"
-                    else "已同步 ${processed - queued} 本，另有 $queued 本已加入待同步队列")
+                val message = if(queued == 0) "收藏同步完成：新增 ${reviewed.additions} 本，移动 ${reviewed.moves} 本"
+                    else "已同步 ${processed - queued} 本，另有 $queued 本已加入待同步队列"
+                onFinished(FavoriteSyncResult(message, queued))
             } catch(cancelled: CancellationException) { throw cancelled }
             catch(failure: Exception) {
                 val partial = if(processed == 0) "" else "已同步 ${processed - queued} 本，待同步 $queued 本。"

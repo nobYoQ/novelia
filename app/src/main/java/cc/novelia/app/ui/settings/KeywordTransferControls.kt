@@ -19,6 +19,7 @@ import cc.novelia.app.data.catalog.KeywordLibraryImport
 import cc.novelia.app.ui.components.base.AppAlertDialog
 import cc.novelia.app.ui.account.ProfileMenuRow
 import cc.novelia.app.ui.components.base.friendlyMessage
+import cc.novelia.app.ui.feedback.Sticker
 import cc.novelia.app.ui.navigation.AppController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,7 +72,7 @@ internal data class KeywordTransferState(val busy: Boolean, val error: String?, 
                     busy = true; error = null
                     try {
                         withContext(Dispatchers.IO) { c.app.keywords.mergeLibrary(library); c.app.keywords.flush() }
-                        pending = null; c.message("标签库已合并导入")
+                        pending = null; c.celebrate("标签库已合并导入", Sticker.Celebrate)
                     } catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                     catch(failure: Exception) { error = failure.friendlyMessage() }
                     finally { busy = false }

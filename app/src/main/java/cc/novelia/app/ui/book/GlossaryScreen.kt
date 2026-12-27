@@ -24,6 +24,7 @@ import cc.novelia.app.files.exporting.PendingExportFiles
 import cc.novelia.app.ui.components.base.*
 import cc.novelia.app.ui.components.base.AppText as Text
 import cc.novelia.app.ui.components.documents.*
+import cc.novelia.app.ui.feedback.Sticker
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.account.ProfileDetailScreen
 import cc.novelia.app.ui.account.ProfileDetailList
@@ -127,7 +128,7 @@ internal fun AppController.openLocalGlossary(book: BookRef, title: String? = nul
                     if (conflict != null) reviewNotice = "原站词条有变化，请重新核对。"
                     else {
                         if (!local) remoteEditsJson = appJson.encodeToString(remoteEdits - selected.keys)
-                        c.message("所选词条已同步。已译章节需在原站重新生成过期翻译才会生效。")
+                        c.celebrate("所选词条已同步。已译章节需在原站重新生成过期翻译才会生效。", Sticker.Celebrate)
                     }
                 } finally { busy = false } }
             }
@@ -140,7 +141,7 @@ internal fun AppController.openLocalGlossary(book: BookRef, title: String? = nul
         c.store.updateAndFlush { current -> current.saveLocalGlossary(ref, transform(current.localGlossary(ref)), bookLabel) }
     }
     val importer = rememberOpenDocumentPicker(DocumentPickerTypes.Json, c.snackbar, fallbackEnabled = local && !busy) { uri ->
-        if (local && uri != null) c.action("已导入本地术语表，重名词条保留原值") {
+        if (local && uri != null) c.action("已导入本地术语表，重名词条保留原值", sticker = Sticker.Celebrate) {
             val parsed = withContext(Dispatchers.IO) {
                 val (_, bytes) = readDocument(c, uri)
                 appJson.decodeFromString<Map<String, String>>(bytes.toString(Charsets.UTF_8))

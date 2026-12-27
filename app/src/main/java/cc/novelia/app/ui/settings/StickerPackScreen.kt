@@ -22,6 +22,7 @@ import cc.novelia.app.ui.account.ProfileMenuRow
 import cc.novelia.app.ui.account.ProfileSectionTitle
 import cc.novelia.app.ui.components.base.*
 import cc.novelia.app.ui.components.documents.*
+import cc.novelia.app.ui.feedback.Sticker
 import cc.novelia.app.ui.feedback.StickerPacks
 import cc.novelia.app.ui.feedback.asStickerPack
 import cc.novelia.app.ui.navigation.AppController
@@ -62,7 +63,7 @@ internal fun StickerPackScreen(c: AppController) {
             }
             c.store.update { it.copy(stickerPackId = pack.id) }
             previewId = pack.id
-            c.message("贴纸集已导入并启用")
+            c.celebrate("贴纸集已导入并启用", Sticker.Celebrate)
         }
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->

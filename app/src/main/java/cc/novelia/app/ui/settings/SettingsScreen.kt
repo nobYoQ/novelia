@@ -54,6 +54,7 @@ import cc.novelia.app.ui.account.ProfileSectionTitle
 import cc.novelia.app.ui.account.ProfileToggle
 import cc.novelia.app.ui.components.documents.readDocument
 import cc.novelia.app.ui.markdown.format
+import cc.novelia.app.ui.feedback.Sticker
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.reader.ReaderPreferences
 import cc.novelia.app.ui.reader.readerAvailableWidth
@@ -131,7 +132,8 @@ internal enum class SettingsSection(val title: String, val summary: String) {
                 c.store.update(restored::applyTo)
                 themes != backup.themePresets
             }
-            c.message(if (missingImages) "设置已导入，缺少背景图片的主题已改用纯色" else "设置已导入")
+            if (missingImages) c.message("设置已导入，缺少背景图片的主题已改用纯色")
+            else c.celebrate("设置已导入", Sticker.Celebrate)
         }
     }
     pageTransition.AnimatedContent(Modifier.fillMaxSize().clipToBounds(), transitionSpec = {

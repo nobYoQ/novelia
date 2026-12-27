@@ -53,6 +53,7 @@ import cc.novelia.app.ui.components.base.ConfirmDialog
 import cc.novelia.app.ui.components.base.EmptyState
 import cc.novelia.app.ui.components.base.TextPrompt
 import cc.novelia.app.ui.components.base.friendlyMessage
+import cc.novelia.app.ui.feedback.Sticker
 import cc.novelia.app.ui.navigation.AppController
 
 @Composable fun CloudShelf(c: AppController, onOpenBook: (BookRef) -> Unit = c::book, selectedBookKey: String? = null, active: Boolean = true,
@@ -135,11 +136,12 @@ import cc.novelia.app.ui.navigation.AppController
                     else it.withCloudFavoritesAddedLocally(books, requireNotNull(folder))
                 }
                 managing = false; selection = emptyMap()
-                c.message(when {
+                val summary = when {
                     books.isEmpty() -> "云端暂无${kindLabel}收藏"
                     grouped != null -> "已按云端收藏夹归类 ${books.size} 本，新增 $added 本"
                     else -> "已加入 $added 本到「$folder」" + if(added < books.size) "，${books.size - added} 本已在本地" else ""
-                })
+                }
+                if(added > 0) c.celebrate(summary, Sticker.Celebrate) else c.message(summary)
             } finally { bulkBusy = false; importProgress = null }
         }
     }

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cc.novelia.app.ui.theme.DefaultShapes
@@ -44,11 +45,12 @@ import cc.novelia.app.ui.theme.legible
     onAction: () -> Unit = {},
     onDismiss: (() -> Unit)? = null,
     dismissLabel: String = "关闭提示",
+    verticalPadding: Dp = 12.dp,
     leading: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val panel = colors.surfaceContainerHigh
-    BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).widthIn(max = 480.dp)) {
+    BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = verticalPadding).widthIn(max = 480.dp)) {
         // 窄窗或大字号下把操作移到下一行，避免把消息挤成一列字。
         val controls = (if (onDismiss != null) 48.dp else 0.dp) + (if (leading != null) 56.dp else 0.dp)
         val stacked = actionLabel != null && maxWidth < controls + 56.dp + with(LocalDensity.current) { 168.sp.toDp() }

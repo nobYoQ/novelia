@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavHostController
 import cc.novelia.app.NoveliaApplication
 import cc.novelia.app.data.auth.SessionBinding
@@ -53,6 +54,7 @@ import cc.novelia.app.data.sync.syncFailureMessage
 import cc.novelia.app.data.sync.synchronizePending
 import cc.novelia.app.data.sync.updateCloudPending
 import cc.novelia.app.ui.components.base.friendlyMessage
+import cc.novelia.app.ui.feedback.NoticeStack
 import cc.novelia.app.ui.feedback.Sticker
 import cc.novelia.app.ui.feedback.StickerSnackbarVisuals
 import cc.novelia.app.ui.reader.READER_EPUB_FRAGMENT
@@ -64,7 +66,6 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
@@ -75,7 +76,10 @@ import kotlinx.serialization.decodeFromString
  * 需要跨重建恢复的收藏登录意图由 LoginContinuation 写入登录导航项，而非依赖此处回调。
  * scope 属于当前组合生命周期，action 中的耗时任务必须自行切换 IO/计算调度器。
  */
-class AppController(val app: NoveliaApplication, val nav: NavHostController, val scope: CoroutineScope, val snackbar: SnackbarHostState) {
+class AppController internal constructor(val app: NoveliaApplication, val nav: NavHostController, val scope: CoroutineScope, internal val notices: NoticeStack) {
+    constructor(app: NoveliaApplication, nav: NavHostController, scope: CoroutineScope, snackbar: SnackbarHostState) :
+        this(app, nav, scope, NoticeStack(snackbar))
+    val snackbar get() = notices.primary
     internal val recentSettings by lazy { RecentSettings(app) }
     val store get() = app.store
     val api get() = app.api
@@ -87,7 +91,6 @@ class AppController(val app: NoveliaApplication, val nav: NavHostController, val
     var afterLogin: (() -> Unit)? = null
     var pendingFavorite by mutableStateOf<BookCard?>(null)
     var pendingFavoriteCloud by mutableStateOf(false)
-    private var celebration: Job? = null
     internal val uiResults get() = app.uiResults
     // 跨阅读面板和章节保留，一本书同时只允许一个整理任务，不持久化正文或草稿。
     internal val referenceAiTasks = mutableStateMapOf<String, ReferenceAiSession>()
@@ -293,20 +296,22 @@ class AppController(val app: NoveliaApplication, val nav: NavHostController, val
         }
     }
     fun message(text: String, actionLabel: String? = null, onAction: () -> Unit = {}) { scope.launch {
-        if(snackbar.showSnackbar(text, actionLabel = actionLabel, withDismissAction = actionLabel != null,
+        if(notices.showSnackbar(text, actionLabel = actionLabel, withDismissAction = actionLabel != null,
                 duration = if(actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onAction()
     } }
     fun celebrate(text: String, sticker: Sticker, actionLabel: String? = null, downloadComplete: Boolean = false, onAction: () -> Unit = {}) {
-        celebration?.cancel()
-        celebration = scope.launch {
-            if(snackbar.showSnackbar(StickerSnackbarVisuals(text, sticker, actionLabel = actionLabel, downloadComplete = downloadComplete,
+        scope.launch {
+            val entry = nav.currentBackStackEntry
+            if (entry != null && (entry.destination.route?.startsWith("reader/") == true ||
+                !entry.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))) return@launch
+            if(notices.showSnackbar(StickerSnackbarVisuals(text, sticker, actionLabel = actionLabel, downloadComplete = downloadComplete,
                     duration = if(actionLabel == null) SnackbarDuration.Short else SnackbarDuration.Long)) == SnackbarResult.ActionPerformed) onAction()
         }
     }
     fun action(success: String? = null, sticker: Sticker? = null, block: suspend () -> Unit) { scope.launch(Dispatchers.Main.immediate) {
-        try { block(); success?.let { if(sticker != null) celebrate(it, sticker) else snackbar.showSnackbar(it) } }
+        try { block(); success?.let { if(sticker != null) celebrate(it, sticker) else notices.showSnackbar(it) } }
         catch(e: kotlinx.coroutines.CancellationException) { throw e }
-        catch(e: Exception) { snackbar.showSnackbar(e.friendlyMessage()) }
+        catch(e: Exception) { notices.showSnackbar(e.friendlyMessage()) }
     } }
     fun requireLogin(action: () -> Unit) { if(session.profile.value == null) { afterLogin = action; go("login") } else action() }
     fun requireForumLogin(action: () -> Unit) { if(forumSession.profile.value == null) { afterLogin = action; go("forum-login") } else action() }

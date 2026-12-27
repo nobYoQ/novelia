@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.webdav.*
 import cc.novelia.app.ui.components.base.ChoiceRow
 import cc.novelia.app.ui.components.base.appVerticalScroll
+import cc.novelia.app.ui.feedback.Sticker
 import cc.novelia.app.ui.navigation.AppController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,6 +49,16 @@ fun WebDavSyncScreen(c: AppController) {
         return listOf(webDavLabels[value.domain]?.first ?: "同步资料", title.orEmpty().ifBlank { value.recordKey }).joinToString(" · ")
     }
 
+    suspend fun sync(message: String, connecting: Boolean = false, task: suspend () -> Unit) {
+        val before = c.app.webDav.status.value.lastSuccessAt
+        task()
+        val result = c.app.webDav.status.value
+        // 无可同步内容时可能直接返回，合并后也可能仍有冲突或待发送的本地修改。
+        if(result.lastSuccessAt > before && result.error == null && result.conflicts.isEmpty() &&
+            result.domains.values.none { it.pending || it.error != null }) {
+            c.celebrate(message, Sticker.Celebrate)
+        } else if(connecting) c.message(message)
+    }
     fun runTask(success: String? = null, task: suspend () -> Unit) {
         if(busy) return
         busy = true
@@ -93,7 +104,7 @@ fun WebDavSyncScreen(c: AppController) {
                 if(c.app.webDav.needsConfirmation()) {
                     preview = c.app.webDav.preview()
                     settingsPreference = BootstrapPreference.LOCAL_SETTINGS
-                } else c.app.webDav.synchronize(manual = true)
+                } else sync("WebDAV 同步完成") { c.app.webDav.synchronize(manual = true) }
             }
         },
         onPreview = ::showPreview,
@@ -127,7 +138,10 @@ fun WebDavSyncScreen(c: AppController) {
                     ChoiceRow("首次设置", listOf("保留本机", "使用远端"), if(settingsPreference == BootstrapPreference.LOCAL_SETTINGS) 0 else 1) { settingsPreference = if(it == 0) BootstrapPreference.LOCAL_SETTINGS else BootstrapPreference.REMOTE_SETTINGS }
                 }
             } },
-            confirmButton = { AppTextButton(onClick = { runTask("已连接同步资料") { c.app.webDav.connect(settingsPreference); preview = null } }, enabled = !working) { Text("合并并连接") } },
+            confirmButton = { AppTextButton(onClick = { runTask {
+                sync("已连接同步资料", connecting = true) { c.app.webDav.connect(settingsPreference) }
+                preview = null
+            } }, enabled = !working) { Text("合并并连接") } },
             dismissButton = { AppTextButton(onClick = { preview = null }, enabled = !working) { Text("取消") } },
         )
     }

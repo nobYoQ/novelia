@@ -531,7 +531,10 @@ import kotlinx.coroutines.withContext
         binding.account?.let { account -> key(binding) {
             FavoriteSyncSheet(account, onCheck = { priority, status -> c.previewFavoriteSync(binding, priority, status) },
                 onApply = { plan, status, progress -> c.applyFavoriteSync(binding, plan, status, progress) },
-                onDismiss = { favoriteSync = false }, onFinished = { favoriteSync = false; c.message(it) })
+                onDismiss = { favoriteSync = false }, onFinished = { result ->
+                    favoriteSync = false
+                    if(result.queued == 0) c.celebrate(result.message, Sticker.Celebrate) else c.message(result.message)
+                })
         } }
     }
     if(createFolder) TextPrompt("新建收藏夹", "名称", onDismiss = { createFolder = false }) { name -> c.action { c.store.update { it.createShelfFolder(name.trim()) } } }
@@ -548,7 +551,7 @@ import kotlinx.coroutines.withContext
                     val deleted = c.store.removeShelfBooks(refs, deleteCopiesConfirmed = deletesCopies)
                     managing = false; selection = emptySet(); batchWorking = false
                     if(deleted.isNotEmpty()) c.message("已移出 ${refs.size} 本书，并删除 ${deleted.size} 份本地副本")
-                    else if(c.snackbar.showSnackbar("已移出 ${refs.size} 本书", actionLabel = "撤销", withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed)
+                    else if(c.notices.showSnackbar("已移出 ${refs.size} 本书", actionLabel = "撤销", withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed)
                         c.store.update { restoreRemovedShelfBooks(it, previous, refs) }
                 } finally { batchWorking = false }
             }

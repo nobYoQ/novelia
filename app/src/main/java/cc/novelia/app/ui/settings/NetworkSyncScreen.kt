@@ -24,6 +24,7 @@ import cc.novelia.app.data.sync.synchronizePending
 import cc.novelia.app.ui.account.*
 import cc.novelia.app.ui.components.base.ConfirmDialog
 import cc.novelia.app.ui.components.base.syncTime
+import cc.novelia.app.ui.feedback.Sticker
 import cc.novelia.app.ui.navigation.AppController
 
 /** “我的”、设置分类和旧的网络深链共用同一页面。 */
@@ -74,6 +75,8 @@ import cc.novelia.app.ui.navigation.AppController
                                         c.session.ensureCurrent(binding)
                                         val remaining = c.store.state.value.pending.count { it.account == binding.account }
                                         if(remaining > 0) c.message("已同步 ${result.completed} 项，剩余 $remaining 项请查看下方原因")
+                                        else if(result.completed > 0 && result.failures.isEmpty() && !result.requiresLogin && !result.retry)
+                                            c.celebrate("已同步 ${result.completed} 项", Sticker.Celebrate)
                                     } finally { busy = false }
                                 }
                             }, enabled = !busy && !running && pending.isNotEmpty()) {

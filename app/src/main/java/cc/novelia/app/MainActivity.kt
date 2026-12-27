@@ -66,8 +66,9 @@ import cc.novelia.app.ui.discover.DiscoverScreen
 import cc.novelia.app.ui.discover.RankScreen
 import cc.novelia.app.ui.downloads.DownloadsScreen
 import cc.novelia.app.ui.feedback.ObserveDownloadCelebrations
-import cc.novelia.app.ui.feedback.StickerSnackbarHost
-import cc.novelia.app.ui.feedback.ReaderSnackbarHost
+import cc.novelia.app.ui.feedback.NoticeHost
+import cc.novelia.app.ui.feedback.NoticeStack
+import cc.novelia.app.ui.feedback.ObserveImportCelebrations
 import cc.novelia.app.ui.feedback.LocalStickerPack
 import cc.novelia.app.ui.feedback.StickerPacks
 import cc.novelia.app.ui.feedback.asStickerPack
@@ -192,9 +193,9 @@ class MainActivity : ComponentActivity() {
             NoveliaTheme(appearance.theme, squareCorners = appearance.squareCorners, squareCornerTargets = appearance.squareCornerTargets,
                 amoledBlack = appearance.amoledBlack, eInk = appearance.eInk, reducedMotion = appearance.reducedMotion,
                 interfaceFonts = appearance.interfaceFonts, preset = appearance.preset, imageFile = appearance.preset?.image?.let(app.store.customThemes::imageFile)) {
-                val nav = rememberNavController(); val scope = rememberCoroutineScope(); val snackbar = remember { SnackbarHostState() }
+                val nav = rememberNavController(); val scope = rememberCoroutineScope(); val notices = remember { NoticeStack() }
                 val source by app.bookSources.state.collectAsStateWithLifecycle()
-                val controller = remember(source.revision) { AppController(app, nav, scope, snackbar) }
+                val controller = remember(source.revision) { AppController(app, nav, scope, notices) }
                 key(source.revision) {
                 val bookSync = rememberBookSyncPresentation(controller)
                 val bookList = rememberBookListPresentation(controller)
@@ -208,11 +209,12 @@ class MainActivity : ComponentActivity() {
                     FavoriteSheet(controller, book, initialCloud = controller.pendingFavoriteCloud) { controller.pendingFavorite = null }
                 }
                 val recoveryIssue by app.store.recoveryIssue.collectAsStateWithLifecycle()
-                LaunchedEffect(app) { app.store.persistenceError.filterNotNull().collect { snackbar.showSnackbar(it) } }
+                LaunchedEffect(app) { app.store.persistenceError.filterNotNull().collect { notices.showSnackbar(it) } }
                 // 恢复保护优先于普通导航，避免损坏状态下继续执行会修改书库的页面操作。
                 if(recoveryIssue != null) {
-                    Scaffold(snackbarHost = { StickerSnackbarHost(snackbar) }) { padding ->
-                        Box(Modifier.fillMaxSize().padding(padding)) { LibraryBackupScreen(controller) }
+                    Box(Modifier.fillMaxSize()) {
+                        Scaffold { padding -> Box(Modifier.fillMaxSize().padding(padding)) { LibraryBackupScreen(controller) } }
+                        NoticeHost(notices)
                     }
                     return@CompositionLocalProvider
                 }
@@ -271,13 +273,9 @@ class MainActivity : ComponentActivity() {
                 val updateShelfSelection: (Boolean) -> Unit = remember { { shelfSelectionMode = it } }
                 val hideShelfNavigation = compactShelfDetail || shelfSelectionMode
                 ReaderWindowHost(app.store, readingKey) { backdrop, readerSettings ->
+                Box(Modifier.fillMaxSize()) {
                 Scaffold(modifier = Modifier.fillMaxSize().themePaper(MaterialTheme.colorScheme.background, LocalThemeWallpaper.current, anchorBars = true),
-                    containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground, snackbarHost = {
-                    Box(Modifier.padding(bottom = if(route in roots) navigationBarHeight else 0.dp)) {
-                        if (readerSettings != null) ReaderSnackbarHost(snackbar, readerSettings)
-                        else StickerSnackbarHost(snackbar)
-                    }
-                }) { padding ->
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { padding ->
                     val bottomPadding = PaddingValues(bottom = padding.calculateBottomPadding())
                     // 编辑页等二级页面也有系统导航区，延续底栏材质直到手势条。
                     if (route?.startsWith("reader/") != true && LocalThemePreset.current?.bottomBar?.enabled == true &&
@@ -318,6 +316,7 @@ class MainActivity : ComponentActivity() {
                             appPageExitTransition(travel, back = true)
                         }) {
                             composable("shelf") { entry ->
+                                ObserveImportCelebrations(controller, entry.destination.route)
                                 RootDestinationLayout(hideBottomNavigation = compactShelfDetail || shelfSelectionMode) {
                                     CompositionLocalProvider(LocalRootSelectionMode provides updateShelfSelection) {
                                         AdaptiveLibraryScreen(controller, entry.savedStateHandle,
@@ -376,7 +375,10 @@ class MainActivity : ComponentActivity() {
                             composable("webdav-server") { Box(Modifier.consumeWindowInsets(WindowInsets.navigationBars)) { WebDavServerScreen(controller) } }
                             composable("tts-settings") { SystemTtsSettingsScreen(controller) }
                             composable("updates") { BookUpdatesScreen(controller) }
-                            composable("downloads") { DownloadsScreen(controller) }
+                            composable("downloads") { entry ->
+                                ObserveImportCelebrations(controller, entry.destination.route)
+                                DownloadsScreen(controller)
+                            }
                             composable("tools") { ToolsScreen(controller) }
                             // 保留已移除功能的路由，使升级前保存的返回栈仍能恢复。
                             composable("ocr") {
@@ -406,6 +408,8 @@ class MainActivity : ComponentActivity() {
                                 onExpandedChanged = { edgeToolbarExpanded = it })
                         }
                     }
+                }
+                NoticeHost(notices, readerSettings)
                 }
                 }
                 }

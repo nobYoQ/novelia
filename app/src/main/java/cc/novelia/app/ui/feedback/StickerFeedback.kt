@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -175,35 +176,53 @@ internal data class StickerSnackbarVisuals(
     }
 }
 
-@Composable
-fun StickerSnackbarHost(state: SnackbarHostState) {
-    val render: @Composable (SnackbarData) -> Unit = { data ->
-        val visuals = data.visuals
-        val leading: (@Composable () -> Unit)? = if (visuals is StickerSnackbarVisuals) ({
-            if (visuals.downloadComplete) key(data) {
-                Box(Modifier.size(44.dp)) {
+@Composable internal fun StickerSnackbar(
+    data: SnackbarData,
+    stacked: Boolean = false,
+    onAction: () -> Unit = data::performAction,
+    onDismiss: () -> Unit = data::dismiss,
+) {
+    val visuals = data.visuals
+    val leading: (@Composable () -> Unit)? = if (visuals is StickerSnackbarVisuals) ({
+        // 堆叠时先测量卡片能否放下，真正显示后再播放一次贴纸或完成图标动效。
+        var placed by remember(data) { mutableStateOf(!stacked) }
+        Box(Modifier.size(44.dp).onPlaced { placed = true }) {
+            if (placed) key(data) {
+                if (visuals.downloadComplete) {
                     StickerIllustration(visuals.sticker, Modifier.fillMaxSize())
                     DownloadStatusIcon("已完成", Modifier.align(Alignment.BottomEnd).size(22.dp),
                         animateInitialCompletion = true)
-                }
-            } else StickerAccent(visuals.sticker, data, Modifier.size(44.dp))
-        }) else null
-        AppSnackbar(visuals.message, visuals.actionLabel, data::performAction,
-            onDismiss = if (visuals.withDismissAction) data::dismiss else null, leading = leading)
-    }
-    if(!appReducedMotion()) SnackbarHost(state, snackbar = render)
-    else {
-        val current = state.currentSnackbarData
-        val accessibility = LocalAccessibilityManager.current
-        LaunchedEffect(current) {
-            if(current != null && current.visuals.duration != SnackbarDuration.Indefinite) {
-                val duration = if(current.visuals.duration == SnackbarDuration.Long) 10_000L else 4_000L
-                delay(accessibility?.calculateRecommendedTimeoutMillis(duration, containsIcons = true,
-                    containsText = true, containsControls = current.visuals.actionLabel != null || current.visuals.withDismissAction) ?: duration)
-                current.dismiss()
+                } else StickerAccent(visuals.sticker, data, Modifier.fillMaxSize())
             }
         }
-        if(current != null) Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { render(current) }
+    }) else null
+    AppSnackbar(visuals.message, visuals.actionLabel, onAction,
+        onDismiss = if (stacked || visuals.withDismissAction) onDismiss else null,
+        verticalPadding = if (stacked) 4.dp else 12.dp, leading = leading)
+}
+
+@Composable internal fun SnackbarTimeout(data: SnackbarData, hasCloseButton: Boolean, onTimeout: () -> Unit) {
+    val accessibility = LocalAccessibilityManager.current
+    val latestTimeout by rememberUpdatedState(onTimeout)
+    LaunchedEffect(data) {
+        val duration = when (data.visuals.duration) {
+            SnackbarDuration.Indefinite -> return@LaunchedEffect
+            SnackbarDuration.Long -> 10_000L
+            SnackbarDuration.Short -> 4_000L
+        }
+        delay(accessibility?.calculateRecommendedTimeoutMillis(duration, containsIcons = true,
+            containsText = true, containsControls = data.visuals.actionLabel != null || hasCloseButton) ?: duration)
+        latestTimeout()
+    }
+}
+
+@Composable
+fun StickerSnackbarHost(state: SnackbarHostState) {
+    if(!appReducedMotion()) SnackbarHost(state) { StickerSnackbar(it) }
+    else {
+        val current = state.currentSnackbarData ?: return
+        SnackbarTimeout(current, current.visuals.withDismissAction, current::dismiss)
+        Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { StickerSnackbar(current) }
     }
 }
 
