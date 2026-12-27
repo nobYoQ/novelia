@@ -20,6 +20,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.annotation.Keep
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -293,10 +294,12 @@ import kotlinx.serialization.encodeToString
     var loadId by remember(ref, routeChapterId) {
         mutableStateOf(readerEntry?.savedStateHandle?.get<String>("readerScrollChapter") ?: routeChapterId)
     }
+    // Preview 225 的 R8 优化使这个大型回调出现寄存器类型冲突，ART 在进入书架前就会
+    // 拒绝加载合并后的类。只保留章节内容回调，避免依赖编译器生成的 lambda 名字。
     AsyncContent(listOf(ref, routeChapterId), load = {
         val id = loadId
         id to c.chapter(ref, id, version > 0)
-    }, refreshKey = version) { (initialId, initial), _ ->
+    }, refreshKey = version) @Keep { (initialId, initial), _ ->
         val window = remember(ref, initialId, initial) {
             ReaderChapterWindow(ScrollChapter(initialId, initial.first, initial.second))
         }

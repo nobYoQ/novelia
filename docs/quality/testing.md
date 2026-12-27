@@ -27,6 +27,8 @@
 
 `-Verify` 不运行设备测试。修改依赖、资源、序列化、反射、混淆或发行配置时需要 Release 检查。普通构建可能首次下载工具/依赖，已有完整缓存时才加 `-Offline`。
 
+验证 Preview 覆盖升级时，在专用设备上用旧版保存一本本地书和阅读进度，再用 `adb -s $serial install -r $apk` 覆盖安装同签名的 **Release** 包。从桌面图标冷启动，等加载页退出并确认书架仍可操作，再打开原章节、返回并重新冷启动。仅凭安装成功或启动命令返回 `Status: ok` 无法排除加载后闪退。若遇到 `VerifyError`，用该次发布的 `Novelia-preview-mapping.zip` 还原崩溃栈，并在映射里核对报错方法。R8 可能将多个源文件的方法合并到同一个类中。
+
 | 报告 | 位置 |
 | --- | --- |
 | JVM HTML / XML | `app/build/reports/tests/testDebugUnitTest/` / `app/build/test-results/testDebugUnitTest/` |
