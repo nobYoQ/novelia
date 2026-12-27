@@ -23,6 +23,9 @@ import cc.novelia.app.ui.components.book.BookCover
 import cc.novelia.app.ui.components.book.BookFavoriteIndicator
 import cc.novelia.app.ui.components.book.BookSyncIndicator
 import cc.novelia.app.ui.components.base.FilterPanelExpandIcon
+import cc.novelia.app.ui.components.book.bookCoverTransition
+import cc.novelia.app.ui.components.book.bookOpenAction
+import cc.novelia.app.ui.components.book.bookTitleTransition
 import cc.novelia.app.ui.components.book.bookUpdateDate
 import cc.novelia.app.ui.theme.motionClickable
 
@@ -50,11 +53,12 @@ import cc.novelia.app.ui.theme.motionClickable
         book.total > 0 -> "${book.total} 章"
         else -> book.subtitle.takeUnless { it == source || it == authors.joinToString() }.orEmpty()
     }
-    Row(modifier.fillMaxWidth().motionClickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
+    Row(modifier.fillMaxWidth().motionClickable(onClick = bookOpenAction(book, onClick)).padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        BookCover(book)
+        BookCover(book, Modifier.bookCoverTransition(book))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(book.title, language = book.displayLanguage, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(book.title, Modifier.bookTitleTransition(book.ref.key), language = book.displayLanguage,
+                style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             BookFavoriteIndicator(book)
             Text(byline, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)

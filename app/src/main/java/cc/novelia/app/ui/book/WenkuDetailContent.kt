@@ -15,14 +15,15 @@ import cc.novelia.app.ui.navigation.AppController
 
 @Composable internal fun WenkuDetailContent(
     c: AppController, key: DetailUiKey, version: Int, saved: Boolean, modifier: Modifier,
-    content: @Composable (WenkuDetail?) -> Unit,
+    loadingContent: (@Composable (label: String) -> Unit)? = null, content: @Composable (WenkuDetail?) -> Unit,
 ) {
     val latest by rememberUpdatedState(content)
     // 本机先显示。原站资料到达时移动同一份详情组合，保留已打开的挂载管理和分卷滚动位置。
     val page = remember(key) { movableContentOf<WenkuDetail?> { detail -> latest(detail) } }
     CachedAsyncContent(c.uiResults.wenkuDetails, key, refreshKey = version, modifier = modifier,
         load = { c.detail<WenkuDetail>(key.path, forceNetwork = version > 0 || c.uiResults.wenkuDetails.snapshot(key) != null) },
-        validate = { c.session.ensureCurrent(key.binding) }, revealContent = true,
+        validate = { c.session.ensureCurrent(key.binding) }, revealContent = loadingContent == null,
+        loadingContent = loadingContent,
         unavailableContent = if(!saved) null else { loading, retry ->
             Column {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {

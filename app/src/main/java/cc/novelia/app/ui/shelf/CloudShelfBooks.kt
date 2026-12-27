@@ -20,6 +20,7 @@ import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.LibraryState
 import cc.novelia.app.ui.components.base.*
 import cc.novelia.app.ui.components.book.BookRow
+import cc.novelia.app.ui.components.book.bookOpenAction
 import cc.novelia.app.ui.components.book.bookRowStatus
 
 /** 列表只负责选择交互；云端请求和待同步操作仍由账户层管理。 */
@@ -64,7 +65,7 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                 onFinish = { onManaging(false); onSelection(emptyMap()) }, tagPrefix = "cloud", selectAllLabel = if(allSelected) "取消本页全选" else "全选本页",
                 onReview = { reviewing = true })
         }
-        ShelfLayoutTransition(grid, Modifier.weight(1f)) { showGrid ->
+        ShelfLayoutTransition(grid, Modifier.weight(1f), active = active && !managing) { showGrid ->
         AppLazyColumn(state = layout.current(showGrid), modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(if(showGrid) 14.dp else 0.dp),
             contentPadding = PaddingValues(top = if(showGrid) 8.dp else 0.dp, bottom = 12.dp),
@@ -77,7 +78,8 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { book -> key(book.ref.key) {
                         val displayed = metadata(book)
-                        val open = { if(!dragSelection.dragging && !busy) { if(managing) toggle(displayed) else onOpenBook(book.ref) } }
+                        val openDetails = bookOpenAction(displayed) { onOpenBook(book.ref) }
+                        val open = { if(!dragSelection.dragging && !busy) { if(managing) toggle(displayed) else openDetails() } }
                         ShelfCoverCard(displayed, bookRowStatus(displayed, savedByRef[book.ref],
                             local.positions[book.ref.key], local.bookUpdates[book.ref.key], account, preferCloud = true), open,
                             Modifier.weight(1f).testTag("cloud-book-${book.ref.key}").semantics {
@@ -93,7 +95,8 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                 val displayed = metadata(book)
                 val chosen = if(managing) book.ref.key in selection else book.ref.key == selectedBookKey
                 val motion = shelfSelectionMotion(managing && chosen)
-                val open = { if(!dragSelection.dragging && !busy) { if(managing) toggle(displayed) else onOpenBook(book.ref) } }
+                val openDetails = bookOpenAction(displayed) { onOpenBook(book.ref) }
+                val open = { if(!dragSelection.dragging && !busy) { if(managing) toggle(displayed) else openDetails() } }
                 val position = local.positions[book.ref.key]
                 val onRead: (() -> Unit)? = if(local.shelfTapToRead && !managing && position != null && onReadBook != null) ({
                     if(!dragSelection.dragging && !busy) onReadBook(book.ref, position.chapterId)

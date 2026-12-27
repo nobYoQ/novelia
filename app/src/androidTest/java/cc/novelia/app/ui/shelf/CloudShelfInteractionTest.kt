@@ -234,7 +234,8 @@ class CloudShelfInteractionTest {
         compose.onNodeWithText("周末阅读").performClick()
         compose.runOnIdle { assertEquals("周末阅读", savedFolder) }
         compose.onNodeWithTag("cloud-selection-done").performClick()
-        compose.onNodeWithTag("cloud-books-grid").performScrollToIndex(5)
+        // 网格列数随窗口宽度变化，分页控件不一定在第六行。
+        compose.onNodeWithTag("cloud-books-grid").performScrollToNode(hasContentDescription("第 2 页"))
         compose.onNodeWithContentDescription("第 2 页").performClick()
         compose.onNodeWithTag("cloud-book-${books[10].ref.key}").assertIsDisplayed()
     }

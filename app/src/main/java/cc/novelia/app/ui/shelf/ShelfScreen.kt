@@ -81,6 +81,7 @@ import cc.novelia.app.ui.components.base.AppLazyColumn
 import cc.novelia.app.ui.components.base.AppScrollColumn
 import cc.novelia.app.ui.components.base.AppSheet
 import cc.novelia.app.ui.components.book.BookRow
+import cc.novelia.app.ui.components.book.bookOpenAction
 import cc.novelia.app.ui.components.book.bookRowStatus
 import cc.novelia.app.ui.components.base.ChoiceRow
 import cc.novelia.app.ui.components.base.ConfirmDialog
@@ -394,7 +395,7 @@ import kotlinx.coroutines.withContext
                             if(dragSelection.dragging && dragSelection.draggedBook == null) with(density) { controlsHeight.toDp() } else 48.dp,
                             onSelectAll = { selection = selectableKeys },
                             onFinish = { managing = false; selection = emptySet() })
-                        ShelfLayoutTransition(grid, Modifier.weight(1f)) { showGrid ->
+                        ShelfLayoutTransition(grid, Modifier.weight(1f), active = active && !pageManaging) { showGrid ->
                         AppLazyColumn(modifier = Modifier.fillMaxSize(),
                             listModifier = Modifier.testTag(if(showGrid) "shelf-books-grid" else "shelf-books")
                                 .shelfDragSelection(dragSelection, selectionEnabled && showGrid == grid), state = layout.current(showGrid),
@@ -417,9 +418,10 @@ import kotlinx.coroutines.withContext
                                         val readingBook = recentVolume ?: saved
                                         val status = bookRowStatus(readingBook.book, readingBook, state.positions[readingBook.book.ref.key],
                                             state.bookUpdates[readingBook.book.ref.key], profile?.username)
+                                        val openDetails = bookOpenAction(saved.book) { filtersExpanded = false; onOpenBook(saved.book.ref) }
                                         val open = { if(!dragSelection.dragging && !batchWorking) {
                                             if(pageManaging) { if(key in selectableKeys) selection = if(key in selection) selection - key else selection + key }
-                                            else { filtersExpanded = false; onOpenBook(saved.book.ref) }
+                                            else openDetails()
                                         } }
                                         LaunchedEffect(active, saved.book.ref, profile?.username, state.syncStatus[profile?.username]?.lastSuccessAt) {
                                             if(active && profile != null && saved.book.ref.isWebNovel) {
@@ -460,11 +462,12 @@ import kotlinx.coroutines.withContext
                                 val selectionColor = if(reducedMotion) null else animateColorAsState(
                                     selectionTarget, animationSpec = tween(AppMotion.Release), label = "shelf-selection")
                                 val selectable = saved.book.ref.key in selectableKeys
+                                val openDetails = bookOpenAction(saved.book) { filtersExpanded = false; onOpenBook(saved.book.ref) }
                                 // 没有移动的长按松手也可能到达子项 clickable；由长按手势处理，不能再切换一次勾选。
                                 val onOpen = {
                                     if(!dragSelection.dragging) {
                                         if(pageManaging) { if(selectable && !batchWorking) selection = if(saved.book.ref.key in selection) selection - saved.book.ref.key else selection + saved.book.ref.key }
-                                        else { filtersExpanded = false; onOpenBook(saved.book.ref) }
+                                        else openDetails()
                                     }
                                 }
                                 val position = state.positions[saved.book.ref.key]

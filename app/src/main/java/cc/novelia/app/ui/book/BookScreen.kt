@@ -66,6 +66,8 @@ import cc.novelia.app.ui.components.base.ContentShareButton
 import cc.novelia.app.sharing.ShareCard
 import cc.novelia.app.sharing.shareCard
 import cc.novelia.app.ui.components.book.BookCover
+import cc.novelia.app.ui.components.book.LocalBookPreview
+import cc.novelia.app.ui.components.book.bookCoverTransition
 import cc.novelia.app.ui.components.base.EmptyState
 import cc.novelia.app.ui.components.base.MenuRow
 import cc.novelia.app.ui.components.media.IllustrationViewer
@@ -139,6 +141,10 @@ import kotlinx.coroutines.withContext
     var progressChoice by remember { mutableStateOf<Pair<ReadingDestination, ReadingDestination>?>(null) }
     var uploadBusy by remember { mutableStateOf(false) }
     val uploader = rememberOpenDocumentPicker(DocumentPickerTypes.Volumes, c.snackbar, fallbackEnabled = !uploadBusy && tab == 1) { uri -> uri?.let { c.action("分卷上传完成") { uploadBusy = true; try { withContext(Dispatchers.IO) { val (name, bytes) = readDocument(c, it); require(name.substringAfterLast('.').lowercase() in listOf("epub", "txt") && bytes.size <= 40 * 1024 * 1024) { "文库上传支持不超过 40 MB 的 EPUB / TXT" }; val file = File(c.app.cacheDir, "upload-${System.nanoTime()}"); try { file.writeBytes(bytes); c.api.uploadVolume(ref, name, file) } finally { file.delete() } }; version++ } finally { uploadBusy = false } } } }
+    val preview = LocalBookPreview.current?.takeIf { it.ref == ref && tab == 0 }
+    val loadingContent: (@Composable (String) -> Unit)? = if(preview == null) null else ({ label ->
+        BookLoadingPreview(preview, state, coverActions.cover, label)
+    })
     Screen(if(ref.isWenku) "文库详情" else "作品详情", onBack, actions = {
         ContentShareButton(ref.url, shareCard, "分享作品", c::share)
         Box { AppIconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "更多操作") }; AppDropdownMenu(menu, { menu = false }) {
@@ -154,7 +160,7 @@ import kotlinx.coroutines.withContext
             DropdownMenuItem({ Text("屏蔽这本书") }, { c.store.update { it.copy(blockedBooks = it.blockedBooks + ref.key) }; c.message("已从发现列表中屏蔽"); menu = false }, leadingIcon = { Icon(Icons.Outlined.Block, null) })
         } }
     }) { padding ->
-        if(ref.isWenku) WenkuDetailContent(c, detailKey, version, localSaved != null, Modifier.padding(padding)) { detail ->
+        if(ref.isWenku) WenkuDetailContent(c, detailKey, version, localSaved != null, Modifier.padding(padding), loadingContent) { detail ->
             val book = remember(detail, ref, localSaved?.book) { detail?.card(ref) ?: localSaved?.book } ?: return@WenkuDetailContent
             DisposableEffect(detailKey, book, detail, coverActions.cover) {
                 shareCard = book.shareCard(detail?.introduction.orEmpty(), coverActions.cover?.file)
@@ -203,7 +209,8 @@ import kotlinx.coroutines.withContext
                 CachedChapterList(c, ref, cachedChapters, retry = retry.takeUnless { loading }) { read(it) }
             },
             load = { c.detail<WebDetail>("novel/${ref.key}", forceNetwork = version > 0 || c.uiResults.webDetails.snapshot(detailKey) != null) },
-            modifier = Modifier.padding(padding), validate = { c.session.ensureCurrent(detailKey.binding) }, revealContent = true) { detail, _ ->
+            modifier = Modifier.padding(padding), validate = { c.session.ensureCurrent(detailKey.binding) },
+            loadingContent = loadingContent, revealContent = loadingContent == null) { detail, _ ->
             val book = remember(detail, ref, profile?.username) { detail.card(ref, profile?.username) }
             DisposableEffect(detailKey, detail.wenkuId) {
                 linkedWenkuId = detail.wenkuId?.trim()?.takeIf(String::isNotEmpty)
@@ -371,24 +378,31 @@ import kotlinx.coroutines.withContext
             body()
         }
     }
+    BookDetailLayout(modifier, summary = { savedPanel(0) }) { firstPanel ->
+        BookDetailPager(selected.coerceIn(firstPanel, titles.lastIndex), onSelect,
+            if(firstPanel == 0) titles else titles.drop(firstPanel), firstPanel, savedPanel)
+    }
+}
+
+/** 加载摘要和正式详情共用分栏与标签栏位置，切换时封面和标题留在原位。 */
+@Composable private fun BookDetailLayout(
+    modifier: Modifier, summary: @Composable () -> Unit, tabs: @Composable (firstPanel: Int) -> Unit,
+) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         if(maxWidth >= 840.dp) Row(Modifier.fillMaxSize().testTag("book-detail-dual-pane")) {
             // 和右侧分页器一样，在测量时再创建左栏，让旧分页器先释放并保存简介状态。
             @Suppress("UnusedBoxWithConstraintsScope")
-            BoxWithConstraints(Modifier.weight(.44f).fillMaxHeight().testTag("book-detail-summary")) { savedPanel(0) }
+            BoxWithConstraints(Modifier.weight(.44f).fillMaxHeight().testTag("book-detail-summary")) { summary() }
             VerticalDivider()
-            Column(Modifier.weight(.56f).fillMaxHeight()) {
-                val rightPanel = selected.coerceIn(1, titles.lastIndex)
-                BookDetailPager(rightPanel, onSelect, titles.drop(1), firstPanel = 1, panel = savedPanel)
-            }
+            Column(Modifier.weight(.56f).fillMaxHeight()) { tabs(1) }
         } else Column(Modifier.fillMaxSize().testTag("book-detail-single-pane")) {
-            BookDetailPager(selected, onSelect, titles, panel = savedPanel)
+            tabs(0)
         }
     }
 }
 
 @Composable private fun BookDetailPager(
-    selected: Int, onSelect: (Int) -> Unit, titles: List<String>, firstPanel: Int = 0,
+    selected: Int, onSelect: (Int) -> Unit, titles: List<String>, firstPanel: Int,
     panel: @Composable (Int) -> Unit,
 ) {
     val pager = rememberPagerState(initialPage = (selected - firstPanel).coerceIn(titles.indices)) { titles.size }
@@ -415,18 +429,36 @@ import kotlinx.coroutines.withContext
         }
     }
 }
+/** 冷启动时也给转场提供和简介页相同的落点，不把书目摘要当作已加载的详情。 */
+@Composable private fun BookLoadingPreview(book: BookCard, state: LibraryState, cover: CustomBookCover?, label: String) {
+    val section = if(book.ref.isWenku) "分卷" else if(book.total > 0) "目录 ${book.total}" else "目录"
+    val titles = listOf("简介", section, "讨论")
+    val subtitle = if(book.ref.isWenku) "文库小说" else
+        listOfNotNull(book.novelType?.takeIf(String::isNotBlank), providers[book.ref.provider]).joinToString(" · ")
+    val summary: @Composable () -> Unit = { BookHero(book, subtitle, state, cover, loading = true) }
+    BookDetailLayout(Modifier.testTag("book-loading-preview"), summary) { firstPanel ->
+        Column(Modifier.fillMaxSize()) {
+            AppPageTabs(0, titles.size - firstPanel) { i ->
+                Tab(i == 0, onClick = {}, enabled = false, text = { Text(titles[i + firstPanel]) })
+            }
+            if(firstPanel == 0) summary()
+            Text(label, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable internal fun BookHero(book: BookCard, subtitle: String, state: LibraryState, customCover: CustomBookCover?,
-    bottomPadding: Dp = 20.dp, actions: (@Composable () -> Unit)? = null) {
+    bottomPadding: Dp = 20.dp, loading: Boolean = false, actions: (@Composable () -> Unit)? = null) {
     val cover: Any? = customCover?.file ?: book.cover?.takeIf { book.ref.isWenku && it.isNotBlank() }
     var expandedCover by remember(book.ref, cover, customCover) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = bottomPadding), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            BookCover(book, Modifier.width(94.dp).height(134.dp).then(
-                if(cover != null) Modifier.combinedClickable(onClick = {},
+            BookCover(book, Modifier.bookCoverTransition(book, detail = true).width(94.dp).height(134.dp).then(
+                if(cover != null && !loading) Modifier.combinedClickable(onClick = {},
                     onLongClickLabel = "放大查看封面", onLongClick = { expandedCover = true }) else Modifier
             ))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BookDetailTitles(book, subtitle)
+                BookDetailTitles(book, subtitle, allowExpansion = !loading)
                 BookReadingTime(state, book.ref)
             }
         }

@@ -2,6 +2,11 @@ package cc.novelia.app.ui.shelf
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.VerticalDivider
@@ -17,6 +22,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.ui.book.BookScreen
 import cc.novelia.app.ui.components.base.EmptyState
+import cc.novelia.app.ui.components.book.BookDetailPane
+import cc.novelia.app.ui.components.book.BookListPane
+import cc.novelia.app.ui.components.book.LocalBookTransitionScope
+import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.navigation.SELECT_SHELF_BOOK
 import cc.novelia.app.ui.navigation.SHOW_SHELF_LIST
@@ -113,7 +122,18 @@ import kotlinx.coroutines.flow.map
                 }
             }
         } else Box(Modifier.fillMaxSize().testTag(if(selectedKey == null) "library-shelf-only" else "library-detail-only")) {
-            if(selectedKey == null) shelfPane(false) else detailPane(selectedKey)
+            if(LocalBookTransitionScope.current == null) {
+                if(selectedKey == null) shelfPane(false) else detailPane(selectedKey)
+            } else AnimatedContent(
+                selectedKey, Modifier.fillMaxSize(), contentKey = { it == null },
+                transitionSpec = {
+                    (fadeIn(tween(AppMotion.Standard, delayMillis = 100)) togetherWith
+                        fadeOut(tween(AppMotion.Quick))).using(null)
+                }, label = "shelf-book",
+            ) { bookKey ->
+                if(bookKey == null) BookListPane("shelf") { shelfPane(false) }
+                else BookDetailPane(bookKey) { detailPane(bookKey) }
+            }
         }
     }
 }

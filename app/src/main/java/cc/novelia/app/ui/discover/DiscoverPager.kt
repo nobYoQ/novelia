@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import cc.novelia.app.ui.components.book.BookTransitionGroup
 import cc.novelia.app.ui.theme.appReducedMotion
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -42,7 +43,10 @@ import kotlinx.coroutines.launch
         SectionTabs(pager.currentPage, titles, listOf("推荐", "网络", "文库"), "discover-tab", onSelect = onSelect)
         AppHorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().testTag("discover-pager"), key = { it }) { section ->
             pages.SaveableStateProvider(section) {
-                Box(Modifier.fillMaxSize().testTag("discover-section-$section")) { content(section) }
+                Box(Modifier.fillMaxSize().testTag("discover-section-$section")) {
+                    // 同一本书可能同时出现在推荐和相邻的搜索结果页。
+                    BookTransitionGroup(pager.currentPage == section) { content(section) }
+                }
             }
         }
     }

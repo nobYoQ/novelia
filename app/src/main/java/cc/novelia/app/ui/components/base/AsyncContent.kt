@@ -39,6 +39,7 @@ import kotlinx.coroutines.ensureActive
     showRefreshIndicator: Boolean = true,
     loadInitialResult: (suspend () -> T?)? = null,
     unavailableContent: (@Composable (loading: Boolean, retry: () -> Unit) -> Unit)? = null,
+    loadingContent: (@Composable (label: String) -> Unit)? = null,
     content: @Composable (T, () -> Unit) -> Unit) {
     var refresh by remember(key) { mutableIntStateOf(0) }
     var result by remember(key) { mutableStateOf<Result<T>?>(initialResult?.let { Result.success(it) }) }
@@ -85,6 +86,7 @@ import kotlinx.coroutines.ensureActive
         val current = result
         when {
             current?.isSuccess != true && unavailableContent != null -> unavailableContent(loading, retry)
+            current == null && loadingContent != null -> loadingContent(loadingLabel)
             current == null -> Column(
                 Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,

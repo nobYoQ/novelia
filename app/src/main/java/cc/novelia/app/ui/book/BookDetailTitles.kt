@@ -31,20 +31,24 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.ui.components.base.AppIconButton
+import cc.novelia.app.ui.components.book.bookTitleTransition
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.appReducedMotion
 
 /** 保留详情原有的主标题、状态/来源、原文标题顺序和间距。 */
-@Composable internal fun BookDetailTitles(book: BookCard, subtitle: String, modifier: Modifier = Modifier) {
+@Composable internal fun BookDetailTitles(book: BookCard, subtitle: String, modifier: Modifier = Modifier, allowExpansion: Boolean = true) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BookDetailTitle(book.ref.key, book.title, language = book.displayLanguage)
+        BookDetailTitle(book.ref.key, book.title, Modifier.bookTitleTransition(book.ref.key, detail = true),
+            language = book.displayLanguage, allowExpansion = allowExpansion)
         Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        if(book.originalTitle.isNotBlank()) BookDetailTitle(book.ref.key, book.originalTitle, original = true, language = FontLanguage.Japanese.takeIf { book.ref.isOnline })
+        if(book.originalTitle.isNotBlank()) BookDetailTitle(book.ref.key, book.originalTitle, original = true,
+            language = FontLanguage.Japanese.takeIf { book.ref.isOnline }, allowExpansion = allowExpansion)
     }
 }
 
 /** 每个标题独立折叠；箭头留在标题末行右侧，不额外占用一行。 */
-@Composable internal fun BookDetailTitle(bookKey: String, title: String, modifier: Modifier = Modifier, original: Boolean = false, language: FontLanguage? = null) {
+@Composable internal fun BookDetailTitle(bookKey: String, title: String, modifier: Modifier = Modifier,
+    original: Boolean = false, language: FontLanguage? = null, allowExpansion: Boolean = true) {
     val text = title.trim()
     val faces = LocalInterfaceFaces.current
     val styled = remember(text, language, faces) { faces.interfaceText(text, language) }
@@ -62,7 +66,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
         // 先按完整宽度测量，避免按钮自身挤出溢出；展开后仍保留收起入口。
         val overflows = measurer.measure(styled, style, maxLines = 2, overflow = TextOverflow.Ellipsis,
             constraints = Constraints(maxWidth = constraints.maxWidth)).hasVisualOverflow
-        val canExpand = expanded || overflows
+        val canExpand = allowExpansion && (expanded || overflows)
         Row(Modifier.fillMaxWidth().testTag("$tag-row"), verticalAlignment = Alignment.Bottom) {
             Text(styled,
                 Modifier.weight(1f).testTag(tag).semantics { if(!original) heading() }

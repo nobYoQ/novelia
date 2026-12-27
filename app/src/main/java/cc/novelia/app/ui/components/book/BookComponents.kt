@@ -185,7 +185,7 @@ import cc.novelia.app.ui.components.keywords.KeywordEditorDialog
         .padding(horizontal = 20.dp, vertical = if(compactMetadata) 10.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(if(compactMetadata) 12.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
         val coverClick = if(onRead == null) Modifier else Modifier.motionClickable(onClick = onClick)
-        BookCover(book, coverClick.then(coverModifier), useCustomCover = useCustomCover)
+        BookCover(book, coverClick.then(coverModifier).bookCoverTransition(book), useCustomCover = useCustomCover)
         BoxWithConstraints(Modifier.weight(1f)) {
             val showDate = showBookMetadata && updated != null
             // 分屏列表远窄于整屏，日期应换行显示而非直接隐藏。
@@ -194,7 +194,8 @@ import cc.novelia.app.ui.components.keywords.KeywordEditorDialog
             Column(verticalArrangement = Arrangement.spacedBy(if(compactMetadata) 4.dp else 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(book.title, language = book.displayLanguage, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(book.title, Modifier.bookTitleTransition(book.ref.key), language = book.displayLanguage,
+                            style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val byline = if(compactMetadata) compactSubtitle else if(showLocalAuthors && book.ref.isLocal) authorLine.ifBlank { subtitle } else subtitle
                         if(byline.isNotBlank()) Text(byline, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if(!compactMetadata && showLocalAuthors && book.ref.isLocal && byline != subtitle) Text(subtitle,

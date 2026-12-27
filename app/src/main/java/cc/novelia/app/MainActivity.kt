@@ -94,6 +94,9 @@ import cc.novelia.app.ui.settings.SystemTtsSettingsScreen
 import cc.novelia.app.ui.settings.ChapterCacheScreen
 import cc.novelia.app.ui.discover.KeywordLibraryScreen
 import cc.novelia.app.ui.shelf.AdaptiveLibraryScreen
+import cc.novelia.app.ui.components.book.BookTransitionLayout
+import cc.novelia.app.ui.components.book.BookDetailPane
+import cc.novelia.app.ui.components.book.BookListPane
 import cc.novelia.app.ui.shelf.BookUpdatesScreen
 import cc.novelia.app.ui.shelf.FavoriteSheet
 import cc.novelia.app.ui.shelf.HistoryScreen
@@ -296,6 +299,7 @@ class MainActivity : ComponentActivity() {
                             navigationBarHeight = barHeight
                             navigationRailWidth = railWidth
                         }
+                        BookTransitionLayout {
                         NavHost(nav, startDestination = "shelf", modifier = backdrop.fillMaxSize(), enterTransition = {
                             if(reducedMotion || staticReader(initialState) || staticReader(targetState)) return@NavHost EnterTransition.None
                             val from = roots.indexOf(initialState.destination.route)
@@ -330,12 +334,14 @@ class MainActivity : ComponentActivity() {
                                 RootDestinationLayout {
                                     val focusSearch by remember(entry) { entry.savedStateHandle.getStateFlow(FOCUS_DISCOVER_SEARCH, false) }
                                         .collectAsStateWithLifecycle()
-                                    DiscoverScreen(controller, entry.arguments?.getString("query").orEmpty(),
-                                        initialCategory = entry.arguments?.getString("category")?.toIntOrNull(),
-                                        focusSearch = focusSearch, onSearchFocused = { entry.savedStateHandle[FOCUS_DISCOVER_SEARCH] = false })
+                                    BookListPane(entry.id) {
+                                        DiscoverScreen(controller, entry.arguments?.getString("query").orEmpty(),
+                                            initialCategory = entry.arguments?.getString("category")?.toIntOrNull(),
+                                            focusSearch = focusSearch, onSearchFocused = { entry.savedStateHandle[FOCUS_DISCOVER_SEARCH] = false })
+                                    }
                                 }
                             }
-                            composable("rank") { RankScreen(controller) }
+                            composable("rank") { entry -> BookListPane(entry.id) { RankScreen(controller) } }
                             composable("wenku-new") { WenkuEditorScreen(controller) }
                             composable(COMMUNITY_ROUTE) { entry ->
                                 RootDestinationLayout {
@@ -345,7 +351,10 @@ class MainActivity : ComponentActivity() {
                             composable("profile") {
                                 RootDestinationLayout { ProfileScreen(controller) }
                             }
-                            composable("book/{provider}/{id}") { BookScreen(controller, BookRef(it.arguments!!.getString("provider")!!, it.arguments!!.getString("id")!!), navigationState = it.savedStateHandle) }
+                            composable("book/{provider}/{id}") { entry ->
+                                val ref = BookRef(entry.arguments!!.getString("provider")!!, entry.arguments!!.getString("id")!!)
+                                BookDetailPane(ref.key) { BookScreen(controller, ref, navigationState = entry.savedStateHandle) }
+                            }
                             localSeriesEditorDestination(controller)
                             composable("reader/{provider}/{id}/{chapter}") { ReaderScreen(controller, BookRef(it.arguments!!.getString("provider")!!, it.arguments!!.getString("id")!!), it.arguments!!.getString("chapter")!!) }
                             composable("article/{id}") {
@@ -398,6 +407,7 @@ class MainActivity : ComponentActivity() {
                             composable("about") { AboutScreen(controller) }
                             composable("licenses") { OpenSourceLicensesScreen(controller::back) }
                             composable("web?url={url}") { SiteWebScreen(controller, it.arguments?.getString("url").orEmpty()) }
+                        }
                         }
                         }
                         val readerEInk = route?.startsWith("reader/") == true && readingKey in appearance.eInkBooks
