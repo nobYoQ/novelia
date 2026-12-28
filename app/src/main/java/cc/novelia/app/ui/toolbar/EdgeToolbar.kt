@@ -22,8 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -98,6 +98,8 @@ import kotlin.math.roundToInt
         }, onExpandedChanged = onExpandedChanged)
 }
 
+private data class EdgePanelAnchor(val bounds: EdgeToolbarBounds, val rightSide: Boolean, val dotCenter: Offset)
+
 /** 布局与手势独立于业务页面，面板和圆点始终是覆盖层，不改变正文视口。 */
 @Composable internal fun EdgeToolbar(
     settings: EdgeToolbarSettings,
@@ -139,14 +141,9 @@ import kotlin.math.roundToInt
     val shown = visible && anchor.width >= touch * 2 && anchor.height >= touch
     val open = shown && expanded
     val dotVisibility = edgeToolbarVisibility(shown, reduced)
-    val panelVisibility = edgeToolbarVisibility(open, reduced)
+    val panelVisibility = edgeToolbarVisibility(open, reduced, AppMotion.Panel, AppMotion.Standard)
     val renderDot by remember(shown, dotVisibility) { derivedStateOf { shown || dotVisibility.value > 0f } }
     val renderPanel by remember(open, panelVisibility) { derivedStateOf { open || panelVisibility.value > 0f } }
-    // 离页时用原来的面板边界退场，避免先跳到新页面的避让位置再消失。
-    val panelAnchor = bounds to anchor.centerY(fraction, touch)
-    var lastOpenPanelAnchor by remember { mutableStateOf(panelAnchor) }
-    SideEffect { if(open) lastOpenPanelAnchor = panelAnchor }
-    val (panelBounds, panelCenterY) = if(open) panelAnchor else lastOpenPanelAnchor
     val savePosition by rememberUpdatedState(onPositionChange)
     fun wake() { idle = false; interaction++ }
     fun close() { expanded = false; wake() }
@@ -173,6 +170,15 @@ import kotlin.math.roundToInt
     val dotAlpha = if(eInk) 1f else 1f - retreat * (1f - preferences.idleOpacity)
     val rightSide = preferences.side == "right"
     val shift = with(density) { 24.dp.toPx() } * retreat * if(rightSide) 1 else -1
+    val dotX = if(rightSide) anchor.right - touch else anchor.left
+    val dotY = (anchor.centerY(fraction, touch) - touch / 2f).roundToInt()
+    // 圆点半隐藏时视觉中心也在移动。退出保留原页面的方向、避让边界和圆点位置。
+    val liveAnchor = EdgePanelAnchor(bounds, rightSide, Offset(dotX + touch / 2f + shift, dotY + touch / 2f))
+    var lastOpenAnchor by remember { mutableStateOf(liveAnchor) }
+    SideEffect { if(open) lastOpenAnchor = liveAnchor }
+    val panelAnchor = if(open) liveAnchor else lastOpenAnchor
+    val panelBounds = panelAnchor.bounds
+    val dotDiameter = 32.dp
     val circleBackground = if(eInk) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
     val circleForeground = if(eInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onPrimary
     val panelShape = appPanelShape(RoundedCornerShape(20.dp))
@@ -249,8 +255,21 @@ import kotlin.math.roundToInt
                 // 圆点是固定形状的拖动把手，直角模式也保留圆形；只移动视觉层，触控区留在屏幕内。
                 Surface(shape = CircleShape, color = circleBackground, contentColor = circleForeground,
                     shadowElevation = if(flat) 0.dp else 2.dp,
-                    modifier = Modifier.size(32.dp).graphicsLayer { translationX = shift; alpha = dotAlpha }) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Widgets, null, Modifier.size(18.dp)) }
+                    modifier = Modifier.size(dotDiameter).graphicsLayer { translationX = shift; alpha = dotAlpha }) {
+                    Box(contentAlignment = Alignment.Center) {
+                        val icon = Modifier.size(18.dp)
+                        if(renderPanel) {
+                            val turn = if(panelAnchor.rightSide) -90f else 90f
+                            Icon(Icons.Outlined.Widgets, null, icon.graphicsLayer {
+                                alpha = 1f - panelVisibility.value
+                                rotationZ = turn * panelVisibility.value
+                            })
+                            Icon(Icons.Outlined.Close, null, icon.graphicsLayer {
+                                alpha = panelVisibility.value
+                                rotationZ = -turn * (1f - panelVisibility.value)
+                            })
+                        } else Icon(Icons.Outlined.Widgets, null, icon)
+                    }
                 }
             }
         }
@@ -261,21 +280,27 @@ import kotlin.math.roundToInt
         val scrim = if(renderPanel) measurables[0].measure(Constraints.fixed(width, height)) else null
         val panelWidth = minOf(248.dp.roundToPx(), (panelBounds.width - 68.dp.roundToPx()).coerceAtLeast(1))
         val panel = if(renderPanel) measurables[1].measure(Constraints(minWidth = panelWidth, maxWidth = panelWidth, maxHeight = panelBounds.height)) else null
-        val centerY = anchor.centerY(fraction, touch)
         layout(width, height) {
             scrim?.placeWithLayer(0, 0) { alpha = panelVisibility.value }
             panel?.let {
-                val x = if(rightSide) panelBounds.right - 56.dp.roundToPx() - it.width else panelBounds.left + 56.dp.roundToPx()
-                val y = panelBounds.panelTop(panelCenterY, it.height)
-                it.placeWithLayer(x.coerceIn(panelBounds.left, (panelBounds.right - it.width).coerceAtLeast(panelBounds.left)), y) {
-                    alpha = panelVisibility.value
-                    scaleX = .96f + .04f * panelVisibility.value
+                val gapX = 56.dp.roundToPx()
+                val x = (if(panelAnchor.rightSide) panelBounds.right - gapX - it.width else panelBounds.left + gapX)
+                    .coerceIn(panelBounds.left, (panelBounds.right - it.width).coerceAtLeast(panelBounds.left))
+                val y = panelBounds.panelTop(panelAnchor.dotCenter.y, it.height)
+                // 面板可能受导航栏或阅读菜单限制，平移实际中心差才能准确收回圆点。
+                val travel = panelAnchor.dotCenter - Offset(x + it.width / 2f, y + it.height / 2f)
+                val startScale = (dotDiameter.toPx() / maxOf(it.width, it.height, 1)).coerceAtMost(1f)
+                it.placeWithLayer(x, y) {
+                    val progress = panelVisibility.value
+                    val remaining = 1f - progress
+                    alpha = progress
+                    translationX = travel.x * remaining
+                    translationY = travel.y * remaining
+                    scaleX = progress + remaining * startScale
                     scaleY = scaleX
-                    transformOrigin = TransformOrigin(if(rightSide) 1f else 0f,
-                        ((panelCenterY - y) / it.height.coerceAtLeast(1)).coerceIn(0f, 1f))
                 }
             }
-            dot?.placeWithLayer(if(rightSide) anchor.right - touch else anchor.left, (centerY - touch / 2f).roundToInt()) {
+            dot?.placeWithLayer(dotX, dotY) {
                 alpha = dotVisibility.value
             }
         }
@@ -283,12 +308,14 @@ import kotlin.math.roundToInt
 }
 
 /** 保留退场内容；反向切换从当前进度继续，静态模式在当帧直接采用目标值。 */
-@Composable private fun edgeToolbarVisibility(visible: Boolean, reduced: Boolean): State<Float> {
+@Composable private fun edgeToolbarVisibility(
+    visible: Boolean, reduced: Boolean, enterMillis: Int = AppMotion.Standard, exitMillis: Int = AppMotion.Quick,
+): State<Float> {
     val progress = remember { Animatable(0f) }
     val target = if(visible) 1f else 0f
     LaunchedEffect(visible, reduced) {
         if(reduced) progress.snapTo(target)
-        else progress.animateTo(target, tween(if(visible) AppMotion.Standard else AppMotion.Quick))
+        else progress.animateTo(target, tween(if(visible) enterMillis else exitMillis))
     }
     return remember(visible, reduced) { derivedStateOf { if(reduced) target else progress.value } }
 }

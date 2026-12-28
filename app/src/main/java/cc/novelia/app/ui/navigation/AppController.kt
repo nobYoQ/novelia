@@ -81,6 +81,7 @@ class AppController internal constructor(val app: NoveliaApplication, val nav: N
         this(app, nav, scope, NoticeStack(snackbar))
     val snackbar get() = notices.primary
     internal val recentSettings by lazy { RecentSettings(app) }
+    internal val shelfMotionHistory = List(2) { cc.novelia.app.ui.shelf.ShelfMotionHistory() }
     val store get() = app.store
     val api get() = app.api
     val session get() = app.session

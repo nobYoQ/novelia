@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package cc.novelia.app.ui.shelf
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -22,6 +23,8 @@ import cc.novelia.app.ui.components.base.*
 import cc.novelia.app.ui.components.book.BookRow
 import cc.novelia.app.ui.components.book.bookOpenAction
 import cc.novelia.app.ui.components.book.bookRowStatus
+import cc.novelia.app.ui.theme.AppMotion
+import cc.novelia.app.ui.theme.appReducedMotion
 
 /** 列表只负责选择交互；云端请求和待同步操作仍由账户层管理。 */
 @Composable internal fun CloudShelfBooks(
@@ -36,6 +39,9 @@ import cc.novelia.app.ui.components.book.bookRowStatus
     gridState: LazyListState? = null,
     metadata: @Composable (BookCard) -> BookCard = { it }, actions: @Composable (BookCard, () -> Boolean) -> Unit = { _, _ -> },
     onImportAll: ((Boolean) -> Unit)? = null, progressLabel: String? = null,
+    removedKeys: Set<String> = emptySet(),
+    arrival: Modifier = Modifier,
+    motionGroup: Any? = null,
 ) {
     var reviewing by remember(managing, active) { mutableStateOf(false) }
     if(managing && active && reviewing) CloudSelectionDialog(selection, onUnselect = { onSelection(selection - it) },
@@ -46,10 +52,16 @@ import cc.novelia.app.ui.components.book.bookRowStatus
     val savedByRef = remember(local.books) { local.books.associateBy { it.book.ref } }
     val columns = shelfGridColumns(maxWidth, local.shelfGridDensity)
     val compactGridCards = compactShelfGridCards(maxWidth, columns)
-    val gridRows = remember(books, columns) { books.chunked(columns) }
     val layout = rememberShelfLayoutState(grid, keys, columns, listState = listState, restoredGridState = gridState)
-    val gridHit = rememberShelfGridHitTest(layout.grid, remember(keys, columns) { keys.chunked(columns) }, columns)
-    val dragSelection = rememberShelfDragSelection(layout.current(grid), keys, selection.keys, managing, active && !busy,
+    val reducedMotion = appReducedMotion()
+    val bookMotion = key(account, page, motionGroup) {
+        rememberShelfBookMotion(books, keys, layout.current(grid), grid, columns, active, removedKeys = removedKeys)
+    }
+    val shown = bookMotion.items
+    val gridRows = remember(shown, columns) { shown.chunked(columns) }
+    val gridHit = rememberShelfGridHitTest(layout.grid, remember(bookMotion.keys, columns) { bookMotion.keys.chunked(columns) }, columns)
+    val canSelect = active && !busy && !bookMotion.exiting
+    val dragSelection = rememberShelfDragSelection(layout.current(grid), keys, selection.keys, managing, canSelect,
         onBegin = { onManaging(true) }, onSelection = { chosen ->
             // 另一页的选择不能因本页开始拖选而丢失。
             onSelection((selection + books.associateBy { it.ref.key }).filterKeys { it in chosen })
@@ -66,32 +78,33 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                 onReview = { reviewing = true })
         }
         ShelfLayoutTransition(grid, Modifier.weight(1f), active = active && !managing) { showGrid ->
-        AppLazyColumn(state = layout.current(showGrid), modifier = Modifier.fillMaxSize(),
+        AppLazyColumn(state = layout.current(showGrid), modifier = Modifier.fillMaxSize().then(arrival).then(bookMotion.viewport),
             verticalArrangement = Arrangement.spacedBy(if(showGrid) 14.dp else 0.dp),
             contentPadding = PaddingValues(top = if(showGrid) 8.dp else 0.dp, bottom = 12.dp),
             listModifier = Modifier.testTag(if(showGrid) "cloud-books-grid" else "cloud-books")
-                .shelfDragSelection(dragSelection, active && !busy && showGrid == grid)) {
-            if(books.isEmpty()) item {
+                .shelfDragSelection(dragSelection, canSelect && showGrid == grid)) {
+            if(shown.isEmpty()) item {
                 EmptyState("没有匹配的收藏", "可调整筛选、切换收藏夹，或在书籍详情中添加云端收藏。", action = "重新加载", onAction = onRetry)
             }
             if(showGrid) items(gridRows, key = { it.first().ref.key }, contentType = { "cover-row" }) { row ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { book -> key(book.ref.key) {
+                    row.forEachIndexed { column, book -> key(book.ref.key) {
                         val displayed = metadata(book)
                         val openDetails = bookOpenAction(displayed) { onOpenBook(book.ref) }
                         val open = { if(!dragSelection.dragging && !busy) { if(managing) toggle(displayed) else openDetails() } }
                         ShelfCoverCard(displayed, bookRowStatus(displayed, savedByRef[book.ref],
                             local.positions[book.ref.key], local.bookUpdates[book.ref.key], account, preferCloud = true), open,
-                            Modifier.weight(1f).testTag("cloud-book-${book.ref.key}").semantics {
+                            Modifier.weight(1f).then(bookMotion.item(book.ref.key, row.first().ref.key, column))
+                                .testTag("cloud-book-${book.ref.key}").semantics {
                                 selected = if(managing) book.ref.key in selection else book.ref.key == selectedBookKey
                                 onClick(if(managing) "切换选择" else "打开书籍") { open(); true }
-                                if(active && !busy) onLongClick("选择${book.title}") { dragSelection.selectOne(book.ref.key); true }
+                                if(canSelect) onLongClick("选择${book.title}") { dragSelection.selectOne(book.ref.key); true }
                             }, selecting = managing, selected = if(managing) book.ref.key in selection else book.ref.key == selectedBookKey, enabled = !busy,
                             compact = compactGridCards, style = local.shelfGridStyle, footer = if(!managing) ({ actions(displayed) { !dragSelection.dragging && !busy } }) else null)
                     } }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-            } else items(books, key = { it.ref.key }, contentType = { "book" }) { book ->
+            } else items(shown, key = { it.ref.key }, contentType = { "book" }) { book ->
                 val displayed = metadata(book)
                 val chosen = if(managing) book.ref.key in selection else book.ref.key == selectedBookKey
                 val motion = shelfSelectionMotion(managing && chosen)
@@ -101,11 +114,13 @@ import cc.novelia.app.ui.components.book.bookRowStatus
                 val onRead: (() -> Unit)? = if(local.shelfTapToRead && !managing && position != null && onReadBook != null) ({
                     if(!dragSelection.dragging && !busy) onReadBook(book.ref, position.chapterId)
                 }) else null
+                val placement = if(reducedMotion || dragSelection.dragging) Modifier else
+                    Modifier.animateItem(fadeInSpec = null, placementSpec = tween(AppMotion.Standard), fadeOutSpec = null)
                 BookRow(displayed, open,
-                    Modifier.testTag("cloud-book-${book.ref.key}").semantics {
+                    placement.then(bookMotion.item(book.ref.key)).testTag("cloud-book-${book.ref.key}").semantics {
                         selected = chosen
                         onClick(if(managing) "切换选择" else if(onRead != null) "继续阅读" else "打开书籍") { (onRead ?: open)(); true }
-                        if(active && !busy) onLongClick("选择${book.title}") { dragSelection.selectOne(book.ref.key); true }
+                        if(canSelect) onLongClick("选择${book.title}") { dragSelection.selectOne(book.ref.key); true }
                     }.then(if(chosen) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier),
                     status = bookRowStatus(displayed, savedByRef[book.ref], local.positions[book.ref.key], local.bookUpdates[book.ref.key], account, preferCloud = true),
                     compactMetadata = true, coverModifier = motion.cover,

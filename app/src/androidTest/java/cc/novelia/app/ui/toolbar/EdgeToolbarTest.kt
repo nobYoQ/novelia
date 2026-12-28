@@ -8,6 +8,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -228,6 +229,39 @@ class EdgeToolbarTest {
         compose.mainClock.advanceTimeBy(400)
         assertEquals(fullPanel, panel.fetchSemanticsNode().boundsInRoot)
         assertEquals(original, dot.fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test fun panelTravelsToAndFromDotWhenPageInsetsDisplaceIt() {
+        var settings by mutableStateOf(EdgeToolbarSettings(side = "left", position = 0f, idleSeconds = 0))
+        compose.setContent { NoveliaTheme("light") { Box(Modifier.size(360.dp, 640.dp)) {
+            val inset = with(LocalDensity.current) { 64.dp.roundToPx() }
+            EdgeToolbar(settings, true, topInset = inset, bottomInset = inset,
+                onPositionChange = {}, onNavigate = {})
+        } } }
+        val dot = compose.onNodeWithTag("edge-toolbar-dot")
+        val panel = compose.onNodeWithTag("edge-toolbar-panel")
+        for ((side, position) in listOf("left" to 0f, "right" to 1f)) {
+            compose.runOnIdle { settings = settings.copy(side = side, position = position) }
+            val origin = dot.fetchSemanticsNode().boundsInRoot.center
+            compose.mainClock.autoAdvance = false
+            dot.performClick()
+            compose.mainClock.advanceTimeBy(96)
+            val opening = panel.fetchSemanticsNode().boundsInRoot
+            compose.mainClock.advanceTimeBy(400)
+            val full = panel.fetchSemanticsNode().boundsInRoot
+            fun assertOnPath(frame: Rect) {
+                val x = (frame.center.x - origin.x) / (full.center.x - origin.x)
+                val y = (frame.center.y - origin.y) / (full.center.y - origin.y)
+                assertTrue("面板应从圆点向内容区展开", x in .01f.. .95f && frame.width < full.width * .96f)
+                assertEquals("面板中心应沿圆点与最终中心的连线移动", x, y, .025f)
+            }
+            assertOnPath(opening)
+            dot.performClick()
+            compose.mainClock.advanceTimeBy(112)
+            assertOnPath(panel.fetchSemanticsNode().boundsInRoot)
+            compose.mainClock.autoAdvance = true
+            panel.assertDoesNotExist()
+        }
     }
 
     @Test fun staticModesImmediatelyShowAndRemoveDotAndPanel() {

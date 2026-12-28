@@ -199,6 +199,8 @@ import kotlinx.coroutines.withContext
     val reducedMotion = appReducedMotion()
     val cacheGeneration by c.store.cacheGeneration.collectAsStateWithLifecycle()
     val volumeIndex = remember(state.books) { ShelfVolumeIndex(state.books) }
+    val libraryKeys = remember(state.books) { state.books.mapTo(HashSet()) { it.book.ref.key } }
+    val folderOrder = remember(folderChoices) { folderChoices.map(Folder::id) }
     val shelfGroups = remember(volumeIndex, state.positions, state.shelfBookOrder, folder, settledQuery, sort, bookType, readingStatus, shelfReading, readingIndex) {
         state.shelfGroups(volumeIndex, localOnly = false, folder = folder, query = settledQuery, sort = sort, type = bookType, status = readingStatus, rules = shelfReading, readingIndex = readingIndex)
     }
@@ -302,7 +304,6 @@ import kotlinx.coroutines.withContext
                 val grid = if(page == 0) state.shelfGrid else state.localFilesGrid
                 val columns = shelfGridColumns(maxWidth, state.shelfGridDensity)
                 val compactGridCards = compactShelfGridCards(maxWidth, columns)
-                val gridRows = remember(groups, columns) { groups.chunked(columns) }
                 val groupKeys = remember(groups) { groups.map { it.saved.book.ref.key } }
                 val selectableKeys = remember(books) { books.map { it.book.ref.key }.toSet() }
                 LaunchedEffect(active, selectableKeys) { if(active) selection = selection.intersect(selectableKeys) }
@@ -333,6 +334,10 @@ import kotlinx.coroutines.withContext
                     previewCount = previewCount, folders = { folderChoices })
                 val layout = rememberShelfLayoutState(grid, groupKeys, columns)
                 val listState = layout.current(grid)
+                val bookMotion = rememberShelfBookMotion(groups, groupKeys, listState, grid, columns, active,
+                    folderId, folderOrder, libraryKeys, c.shelfMotionHistory[page])
+                val shownGroups = bookMotion.items
+                val gridRows = remember(shownGroups, columns) { shownGroups.chunked(columns) }
                 val showControlsToggle = !managing && !batchWorking
                 val continueBook = recent?.takeIf { page == 0 && active && !pageManaging && (maxHeight >= 252.dp || !toolsExpanded) }
                 val density = LocalDensity.current
@@ -346,8 +351,8 @@ import kotlinx.coroutines.withContext
                 LaunchedEffect(active) { if(!active) filtersExpanded = false }
                 val focus = LocalFocusManager.current
                 var controlsHeight by remember { mutableIntStateOf(0) }
-                val gridHit = rememberShelfGridHitTest(layout.grid, remember(groupKeys, columns) { groupKeys.chunked(columns) }, columns)
-                val selectionEnabled = active && !batchWorking
+                val gridHit = rememberShelfGridHitTest(layout.grid, remember(bookMotion.keys, columns) { bookMotion.keys.chunked(columns) }, columns)
+                val selectionEnabled = active && !batchWorking && !bookMotion.exiting
                 val reorderBooks = selectionEnabled && sort == CUSTOM_SHELF_SORT
                 val selectableOrder = remember(books) { books.map { it.book.ref.key } }
                 val reorderKeys = if(reorderBooks) selectableOrder else emptyList()
@@ -396,21 +401,21 @@ import kotlinx.coroutines.withContext
                             onSelectAll = { selection = selectableKeys },
                             onFinish = { managing = false; selection = emptySet() })
                         ShelfLayoutTransition(grid, Modifier.weight(1f), active = active && !pageManaging) { showGrid ->
-                        AppLazyColumn(modifier = Modifier.fillMaxSize(),
+                        AppLazyColumn(modifier = Modifier.fillMaxSize().then(bookMotion.viewport),
                             listModifier = Modifier.testTag(if(showGrid) "shelf-books-grid" else "shelf-books")
                                 .shelfDragSelection(dragSelection, selectionEnabled && showGrid == grid), state = layout.current(showGrid),
                             verticalArrangement = Arrangement.spacedBy(if(showGrid) 14.dp else 0.dp),
                             onPageButtonsHeightChanged = if(page == 0 && showGrid == grid) ({ pagingControlsHeight = it }) else null,
                             contentPadding = PaddingValues(top = if(showGrid) 8.dp else 0.dp, bottom = if(continueBook != null)
                                 with(density) { continueHeight.toDp() } + 32.dp else 0.dp)) {
-                            if(groups.isEmpty()) item {
+                            if(shownGroups.isEmpty()) item {
                                 if(query.isNotBlank() || folder != "全部" || readingStatus != "全部" || reading.active || pageType != ShelfBookType.All)
                                     EmptyState("没有符合条件的小说", if(filterCharacters) "可补全字数或包含字数未知的作品" else null, action = "清除筛选", onAction = { presets.select(presets.clear) })
                                 else EmptyState(if(page == 1) "暂无本地文件" else "书架暂无书籍", if(page == 1) "EPUB · TXT · SRT" else null, action = if(page == 1) "导入文件" else "去发现", onAction = { if(page == 1) importLocalFiles() else c.go("discover") }, sticker = Sticker.Welcome)
                             }
                             if(showGrid) items(gridRows, key = { it.first().saved.book.ref.key }, contentType = { "cover-row" }) { groupRow ->
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    groupRow.forEach { group -> key(group.saved.book.ref.key) {
+                                    groupRow.forEachIndexed { column, group -> key(group.saved.book.ref.key) {
                                         val saved = group.saved
                                         val key = saved.book.ref.key
                                         val volumes = volumeIndex.volumes(saved)
@@ -431,6 +436,7 @@ import kotlinx.coroutines.withContext
                                             }
                                         }
                                         ShelfCoverCard(saved.book, status, open, Modifier.weight(1f)
+                                            .then(bookMotion.item(key, groupRow.first().saved.book.ref.key, column))
                                             .shelfDropOffset(key, dropGap, reorderBooks && showGrid == grid, reducedMotion)
                                             .testTag("shelf-book-$key").drawWithContent {
                                             drawContent()
@@ -446,7 +452,7 @@ import kotlinx.coroutines.withContext
                                     } }
                                     repeat(columns - groupRow.size) { Spacer(Modifier.weight(1f)) }
                                 }
-                            } else items(groups, key = { it.saved.book.ref.key }, contentType = { "book" }) { group ->
+                            } else items(shownGroups, key = { it.saved.book.ref.key }, contentType = { "book" }) { group ->
                                 val saved = group.saved
                                 LaunchedEffect(active, saved.book.ref, profile?.username, state.syncStatus[profile?.username]?.lastSuccessAt) {
                                     if(!active || profile == null || !saved.book.ref.isWebNovel) return@LaunchedEffect
@@ -477,7 +483,9 @@ import kotlinx.coroutines.withContext
                                         c.read(saved.book.ref, position.chapterId)
                                     }
                                 }) else null
-                                val itemMotion = (if(reducedMotion) Modifier else Modifier.animateItem(fadeInSpec = tween(AppMotion.Release), placementSpec = if(dragSelection.dragging) null else tween(AppMotion.Standard), fadeOutSpec = tween(AppMotion.Exit)))
+                                val itemMotion = (if(reducedMotion || bookMotion.switchingFolder || dragSelection.dragging) Modifier else Modifier.animateItem(
+                                    fadeInSpec = null, placementSpec = tween(AppMotion.Standard), fadeOutSpec = null))
+                                    .then(bookMotion.item(saved.book.ref.key))
                                     .semantics {
                                         onClick(if(pageManaging) "切换选择" else if(onRead != null) "继续阅读" else "打开书籍") { (onRead ?: onOpen)(); true }
                                         if(pageManaging) stateDescription = if(saved.book.ref.key in selection) "已选择" else "未选择"

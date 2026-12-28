@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -50,7 +51,7 @@ import kotlin.math.abs
 
 @Composable internal fun ShelfLayoutTransition(grid: Boolean, modifier: Modifier = Modifier, active: Boolean = true,
     content: @Composable (Boolean) -> Unit) {
-    Box(modifier) {
+    Box(modifier.clipToBounds()) {
         if(appReducedMotion()) BookTransitionGroup(false) { content(grid) }
         else AnimatedContent(grid, Modifier.fillMaxSize(), transitionSpec = {
             ((fadeIn(tween(AppMotion.Panel, delayMillis = 40)) + scaleIn(tween(AppMotion.Panel), initialScale = .96f)) togetherWith

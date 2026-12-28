@@ -3,8 +3,10 @@ package cc.novelia.app.ui.shelf
 
 import cc.novelia.app.ui.components.base.AppTextButton
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import cc.novelia.app.ui.components.base.AppText as Text
@@ -12,8 +14,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -55,6 +61,29 @@ import cc.novelia.app.ui.components.base.TextPrompt
 import cc.novelia.app.ui.components.base.friendlyMessage
 import cc.novelia.app.ui.feedback.Sticker
 import cc.novelia.app.ui.navigation.AppController
+import cc.novelia.app.ui.theme.AppMotion
+import cc.novelia.app.ui.theme.appReducedMotion
+
+/** 无缓存时原列表会先被加载页替换。等实际结果到达再滑入，刷新同一页不重播。 */
+@Composable private fun cloudFolderArrival(
+    lastShown: MutableState<String?>, folderId: String, choices: List<Folder>, active: Boolean,
+): Modifier {
+    val direction = remember(lastShown, folderId) {
+        lastShown.value?.let { shelfFolderDirection(it, folderId, choices.map(Folder::id)) } ?: 0
+    }
+    SideEffect { lastShown.value = folderId }
+    val progress = remember(lastShown, folderId) { Animatable(if(active && direction != 0) 0f else 1f) }
+    val enabled = active && !appReducedMotion()
+    LaunchedEffect(progress, enabled) {
+        if(!enabled) progress.snapTo(1f)
+        else if(progress.value < 1f) progress.animateTo(1f, tween(AppMotion.Panel, easing = LinearOutSlowInEasing))
+    }
+    val sign = if(LocalLayoutDirection.current == LayoutDirection.Rtl) -direction else direction
+    return if(!enabled || direction == 0) Modifier else Modifier.graphicsLayer {
+        alpha = progress.value
+        translationX = sign * size.width * .23f * (1f - progress.value)
+    }
+}
 
 @Composable fun CloudShelf(c: AppController, onOpenBook: (BookRef) -> Unit = c::book, selectedBookKey: String? = null, active: Boolean = true,
     observeInvalidation: Boolean = true, onSelectionStateChanged: (Boolean, Boolean) -> Unit = { _, _ -> }) {
@@ -108,6 +137,8 @@ import cc.novelia.app.ui.navigation.AppController
     val focus = LocalFocusManager.current
     val path = if (kind == 0) "user/favored-web" else "user/favored-wenku"
     val filter = CloudWebFilter(submitted, source, type, level, translate)
+    val lastFolder = remember(binding, cacheGeneration, kind) { mutableStateOf<String?>(null) }
+    var removedKeys by remember(binding, cacheGeneration, kind, folderId, page, sort, filter) { mutableStateOf(emptySet<String>()) }
     fun submit() { if(!bulkBusy) { submitted = query.trim(); page = 0; focus.clearFocus() } }
     fun importBooks(folder: String?, selected: List<BookCard>? = null, wenku: Boolean = false) {
         val importBinding = c.session.capture()
@@ -197,6 +228,9 @@ import cc.novelia.app.ui.navigation.AppController
             val editable = current?.takeUnless { it.id == ALL_CLOUD_FAVORITES }
             val requestKey = listOf(binding, cacheGeneration, kind, current?.id, page, sort, if(kind == 0) filter else null)
             val cachedPage = c.uiResults.cloudPages.snapshot(requestKey)?.value
+            // 无缓存的筛选会先显示加载页。只在提交条件发生变化后让异步结果淡入。
+            var shownFilter by remember(binding, cacheGeneration, kind, current?.id) { mutableStateOf<CloudWebFilter?>(null) }
+            val revealFilter = remember(requestKey) { active && kind == 0 && shownFilter != null && shownFilter != filter }
             var pageCount by remember(requestKey) { mutableStateOf(cachedPage?.items?.size) }
             var controlsHeight by remember { mutableIntStateOf(0) }
             val (toolsExpanded, toggleTools) = rememberShelfControls(maxHeight, local.shelfControlsExpanded) { open ->
@@ -239,7 +273,7 @@ import cc.novelia.app.ui.navigation.AppController
                     }
                     DropdownMenuItem({ Text("刷新收藏夹") }, { close(); version++ }, leadingIcon = { Icon(Icons.Outlined.Refresh, null) })
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                     val listState = if(current != null) rememberCachedListState(c.uiResults.cloudPages, requestKey) else null
                     val gridState = if(current != null) rememberCachedListState(c.uiResults.cloudPages, requestKey, "grid") else null
                     if(current == null || listState == null || gridState == null)
@@ -248,11 +282,13 @@ import cc.novelia.app.ui.navigation.AppController
                         CachedAsyncContent(c.uiResults.cloudPages, requestKey, refreshKey = refreshKey, modifier = Modifier.fillMaxSize(), load = {
                             c.api.cloudFavorites(kind == 1, current.id, page, sort, filter)
                         }, observeInvalidation = observeInvalidation && !bulkBusy, validate = { c.session.ensureCurrent(binding) },
-                            onLoaded = { pageCount = it.items.size }) { result, retry ->
+                            revealContent = revealFilter, onLoaded = { pageCount = it.items.size }) { result, retry ->
+                            SideEffect { shownFilter = filter }
                             LaunchedEffect(result.items, account) {
                                 if(c.session.profile.value?.username != account) return@LaunchedEffect
                                 c.store.update { it.withCloudReadingMetadata(result.items, account) }
                             }
+                            val arrival = cloudFolderArrival(lastFolder, current.id, choices, active)
                             CloudShelfBooks(result.items, local, account, listState, page, result.pageNumber, { page = it },
                                 managing, { managing = it; if(it) { expanded = false; focus.clearFocus() } }, selection, { selection = it },
                                 bulkBusy, bulkProgress, active, controlsHeight, selectedBookKey,
@@ -260,6 +296,8 @@ import cc.novelia.app.ui.navigation.AppController
                                 onRemove = { bulkRemoval = current.id }, onRetry = retry,
                                 onReadBook = { ref, chapter -> c.read(ref, chapter) },
                                 grid = local.cloudShelfGrid, gridState = gridState,
+                                arrival = arrival, motionGroup = listOf(binding, cacheGeneration, kind, current.id, sort),
+                                removedKeys = removedKeys,
                                 onImportAll = { bulkImport = it }, progressLabel = importProgress,
                                 metadata = { rememberCloudBookMetadata(c, it, account, refreshKey) }, actions = { displayed, canAct ->
                                     val book = displayed
@@ -300,7 +338,12 @@ import cc.novelia.app.ui.navigation.AppController
                         remove = { c.cloudMutation("DELETE", it, notifyQueued = false) }, onProgress = { bulkProgress = it })
                     selection = selection.filterKeys { it in result.failed }
                     managing = result.failed.isNotEmpty()
-                    if(result.removed.isNotEmpty()) { page = 0; version++ }
+                    if(result.removed.isNotEmpty()) {
+                        // 离线排队和失败的书仍在云端，不能当成已移出。
+                        removedKeys = result.removed
+                        page = 0
+                        version++
+                    }
                     if(result.queued.isNotEmpty() || result.failed.isNotEmpty()) c.message(buildList {
                         if(result.removed.isNotEmpty()) add("已取消 ${result.removed.size} 本")
                         if(result.queued.isNotEmpty()) add("${result.queued.size} 本待同步")
