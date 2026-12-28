@@ -1,6 +1,5 @@
 package cc.novelia.app.ui.book
 
-import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -14,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cc.novelia.app.data.catalog.SearchExpression
 import cc.novelia.app.data.library.mountedVolumes
 import cc.novelia.app.data.model.*
 import cc.novelia.app.ui.components.base.AppLazyColumn
@@ -42,14 +42,15 @@ import cc.novelia.app.ui.theme.motionClickable
         // 本机资料可能只有书名。等简介或标签到达再插入条目，避免复用首帧的空项。
         if(intro.isNotBlank() || hasTags) item("intro-${ref.key}") {
             BookIntroduction(intro, language = null, hasTags = hasTags) {
-                BookDetailTags(tags, c)
+                BookDetailTags(tags, c, wenku = true)
             }
         }
         if(detail != null) {
             item("publication") {
                 WenkuPublicationInfo(detail, onSearchName = { name ->
-                    c.store.rememberSearch(name)
-                    c.go("discover?query=${Uri.encode(name)}&category=2")
+                    val query = SearchExpression.exactPhrase(name)
+                    c.store.rememberSearch(query)
+                    c.searchBooks(query, wenku = true)
                 }, onBlockAuthor = { name ->
                     val blocked = name in state.blockedAuthors
                     c.store.update { it.copy(blockedAuthors = if(blocked) it.blockedAuthors - name else it.blockedAuthors + name) }

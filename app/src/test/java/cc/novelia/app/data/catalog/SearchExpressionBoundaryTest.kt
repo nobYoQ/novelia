@@ -9,6 +9,24 @@ class SearchExpressionBoundaryTest {
         ((token.startsWith('>') || token.startsWith('<')) && token.substring(1).toUIntOrNull() != null) || token.endsWith('$')
     }
 
+    @Test fun wenkuNamesUseTheSameLiteralPhraseAsTheSearchAssistant() {
+        assertEquals("\"朝雾澪\"", SearchExpression.exactPhrase(" 朝雾澪 "))
+        assertEquals("\"浅野 灯\"", SearchExpression.exactPhrase("浅野 灯"))
+        val name = "A&B \"雪\" + 光$ >20 画室"
+        val query = SearchExpression.exactPhrase(name)
+        assertEquals("\"A&B \\\"雪\\\" \\+ 光$\\ \\>20 画室\"", query)
+        assertEquals(query, SearchExpression.build("", "", name, "", "", "", "", ""))
+        assertTrue(siteFilters(query).isEmpty())
+        assertEquals("", SearchExpression.exactPhrase("　 "))
+    }
+
+    @Test fun webAuthorNamesKeepSimpleNamesAndQuoteBothKindsOfSpaces() {
+        assertEquals("朝雾澪", SearchExpression.webAuthor("朝雾澪"))
+        assertEquals("\"朝雾 澪\"", SearchExpression.webAuthor("朝雾 澪"))
+        assertEquals("\"朝雾　澪\"", SearchExpression.webAuthor("朝雾　澪"))
+        assertEquals("A\\+B", SearchExpression.webAuthor("A+B"))
+    }
+
     @Test fun ordinaryWordsNeverBecomeTagOrChapterFilters() {
         val expression = SearchExpression.build("price$ >20 <50", "one$ >8", "", "cost$ <6", "", "", "", "")
         assertEquals("\"price$\" \\>20 \\<50 (\"one$\" | \\>8) -\"cost$\" -\\<6", expression)

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.SavedStateHandle
 import cc.novelia.app.data.catalog.BookLinks
+import cc.novelia.app.data.catalog.SearchExpression
 import cc.novelia.app.data.catalog.providers
 import cc.novelia.app.data.images.CustomBookCover
 import cc.novelia.app.data.library.ReadingDestination
@@ -261,7 +262,7 @@ import kotlinx.coroutines.withContext
                             item { Box(Modifier.padding(horizontal = 20.dp)) { BookStatistics(book.total, detail.totalCharacters, detail.visited) } }
                             item(key = "intro-${ref.key}") {
                                 WebDetailIntroduction(detail,
-                                    onSearchAuthor = { name -> c.go("discover?query=${android.net.Uri.encode(name)}") },
+                                    onSearchAuthor = { name -> c.searchBooks(SearchExpression.webAuthor(name)) },
                                     onBlockAuthor = { name ->
                                         c.store.update { it.copy(blockedAuthors = it.blockedAuthors + name.trim()) }
                                         c.message("已屏蔽作者 $name")

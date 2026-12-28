@@ -19,6 +19,7 @@ import cc.novelia.app.NoveliaApplication
 import cc.novelia.app.data.library.withVolumeOrder
 import cc.novelia.app.data.model.*
 import cc.novelia.app.ui.navigation.AppController
+import cc.novelia.app.ui.navigation.DISCOVER_ROUTE
 import cc.novelia.app.ui.saveTestScreenshot
 import cc.novelia.app.ui.theme.AppInteractionMode
 import cc.novelia.app.ui.theme.NoveliaTheme
@@ -90,6 +91,24 @@ class WenkuOverviewTest {
         awaitOrder("网站倒序")
         it.store.update { state -> state.withVolumeOrder(ref.key, listOf(first.key, second.key)) }
         awaitOrder("自定义")
+    }
+
+    @Test fun authorSearchOpensWenkuWithTheQuotedName() = checkNameSearch("wenku-authors", "朝雾澪")
+
+    @Test fun artistSearchOpensWenkuWithTheQuotedName() = checkNameSearch("wenku-artists", "浅野灯")
+
+    private fun checkNameSearch(field: String, name: String) = withBook { app ->
+        compose.onNodeWithTag("wenku-overview").performScrollToNode(hasTestTag(field))
+        compose.onNodeWithTag(field).performClick()
+        compose.onNodeWithText("查看 $name 的作品").performClick()
+        compose.onNodeWithText("2/\"$name\"").assertIsDisplayed()
+        assertEquals("\"$name\"", app.store.state.value.recentSearches.first())
+    }
+
+    @Test fun tagSearchStaysInWenkuAndKeepsTheTagSuffix() = withBook {
+        compose.onNodeWithContentDescription("更多标签操作 奇幻").performScrollTo().performClick()
+        compose.onNodeWithText("查看相关作品").performClick()
+        compose.onNodeWithText("2/奇幻$").assertIsDisplayed()
     }
 
     @Test fun continueOpensTheMostRecentlyReadMountedChapter() = withBook {
@@ -165,6 +184,9 @@ class WenkuOverviewTest {
                 } }
                 NavHost(nav, startDestination = "book", modifier = Modifier.width(412.dp)) {
                     composable("book") { BookScreen(c, ref) }
+                    composable(DISCOVER_ROUTE) { entry ->
+                        Text(listOf("category", "query").joinToString("/") { entry.arguments?.getString(it).orEmpty() })
+                    }
                     composable("reader/{provider}/{id}/{chapter}") { entry ->
                         Text(listOf("provider", "id", "chapter").joinToString("/") { entry.arguments?.getString(it).orEmpty() })
                     }

@@ -59,13 +59,14 @@ import cc.novelia.app.ui.components.keywords.KeywordEditorDialog
 
 @Composable internal fun BookDetailTags(
     tags: List<String>, c: AppController, modifier: Modifier = Modifier, attentions: List<String> = emptyList(),
+    wenku: Boolean = false,
 ) {
     val warnings = remember(attentions) { attentions.filter(String::isNotBlank).toSet() }
-    BookTags(tags, c, modifier, warnings)
+    BookTags(tags, c, modifier, warnings, wenku)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun BookTags(tags: List<String>, c: AppController, modifier: Modifier, warnings: Set<String>?) {
+@Composable private fun BookTags(tags: List<String>, c: AppController, modifier: Modifier, warnings: Set<String>?, wenku: Boolean = false) {
     val library by c.store.state.collectAsStateWithLifecycle()
     val entries by c.app.keywords.state.collectAsStateWithLifecycle()
     val persistenceError by c.app.keywords.persistenceError.collectAsStateWithLifecycle()
@@ -75,7 +76,7 @@ import cc.novelia.app.ui.components.keywords.KeywordEditorDialog
     val search: (String) -> Unit = { tag ->
         c.app.keywords.enqueueUsed(listOf(tag))
         val expression = if(KeywordCatalog.canSearch(tag)) "$tag$" else tag
-        c.go("discover?query=${android.net.Uri.encode(expression)}")
+        c.searchBooks(expression, wenku)
     }
     val more: @Composable (String, () -> Unit) -> Unit = { tag, dismiss ->
         val entry = keywordIndex.entries[tag] ?: KeywordEntry(tag)

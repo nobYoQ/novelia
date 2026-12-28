@@ -229,6 +229,10 @@ class AppController internal constructor(val app: NoveliaApplication, val nav: N
     // 根标签切换的 singleTop/restoreState 由 MainActivity 单独处理。
     fun go(route: String, replaceTop: Boolean = false) { nav.navigate(route) { launchSingleTop = replaceTop } }
     fun back() { nav.popBackStack() }
+    internal fun searchBooks(query: String, wenku: Boolean = false) {
+        val category = if(wenku) "&category=2" else ""
+        go("discover?query=${Uri.encode(query)}$category")
+    }
     fun book(ref: BookRef) {
         if (ref.isLocal) action {
             val chapter = store.state.value.positions[ref.key]?.chapterId ?: withContext(Dispatchers.IO) {
@@ -282,7 +286,7 @@ class AppController internal constructor(val app: NoveliaApplication, val nav: N
             is SiteLink.Post -> go("article/${link.id}")
             null -> {
                 val url = text.trim().takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { MarkdownLinks.resolve(it) }
-                if(url != null && MarkdownLinks.isInternal(url)) openMarkdownLink(url) else go("discover?query=${Uri.encode(text)}")
+                if(url != null && MarkdownLinks.isInternal(url)) openMarkdownLink(url) else searchBooks(text)
             }
         }
     }

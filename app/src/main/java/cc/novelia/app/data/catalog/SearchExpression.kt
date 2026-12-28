@@ -10,7 +10,19 @@ object SearchExpression {
     private fun escape(value: String) = value.replace(Regex("[+|\\-\"()*~:<>\\\\]")) { "\\${it.value}" }
     // 原站先按空格预处理，再交给 Lucene 简单查询解析器。
     private fun word(value: String): String = escape(value).let { if(value.endsWith('$')) "\"$it\"" else it }
-    private fun phrase(value: String): String = escape(value).replace("$ ", "$\\ ")
+
+    /** 文库人名和辅助搜索的完整短语都需要在站点分词前保留为一个查询条件。 */
+    fun exactPhrase(value: String): String {
+        val escaped = escape(value.trim()).replace("$ ", "$\\ ")
+        return if(escaped.isEmpty()) "" else "\"$escaped\""
+    }
+
+    /** 原站仅在网文作者名含空白时使用短语搜索。 */
+    fun webAuthor(name: String): String {
+        val value = name.trim()
+        return if(value.any(Char::isWhitespace)) exactPhrase(value) else word(value)
+    }
+
     /**
      * 普通条件按空白分词，精确短语整体保留；同一标签同时选中包含和排除时，排除优先。
      * 标签必须满足原站空格预处理的边界，无法解析或为负的数量条件直接忽略。
@@ -20,7 +32,7 @@ object SearchExpression {
         return buildList {
             addAll(words(all).map(::word))
             words(any).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(" | ", "(", ")", transform = ::word)) }
-            exact.trim().takeIf(String::isNotEmpty)?.let { add("\"${phrase(it)}\"") }
+            exactPhrase(exact).takeIf(String::isNotEmpty)?.let { add(it) }
             addAll(words(excluded).map { "-${word(it)}" })
             val excludedKeywords = words(excludedTags).filter(KeywordCatalog::canSearch).distinct()
             addAll(words(tags).filter(KeywordCatalog::canSearch).distinct().filterNot { it in excludedKeywords }.map { "$it$" })
