@@ -75,6 +75,8 @@ class LocalSeriesDetailTest {
         compose.onNodeWithTag("local-series-progress").assertDoesNotExist()
         val list = compose.onNodeWithTag("local-series-detail")
         list.performScrollToNode(hasTestTag(row(1)))
+        compose.onNodeWithTag("volume-cover-${volume(1).key}", useUnmergedTree = true)
+            .performScrollTo().assertWidthIsEqualTo(80.dp).assertHeightIsEqualTo(112.dp)
         compose.onNodeWithTag(row(1)).performScrollTo().performTouchInput { longClick() }
         compose.onNodeWithText("下移一位").performClick()
         assertEquals(volume(2).key, app.store.state.value.books.first { it.book.ref == ref }.volumeOrder.first())

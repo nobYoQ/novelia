@@ -70,7 +70,7 @@ internal val BookCard.volumeDisplayTitle: String
             .combinedClickable(onClickLabel = "阅读分卷", onClick = onClick,
                 onLongClickLabel = "调整分卷顺序", onLongClick = onLongClick)
             .padding(start = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            BookCover(book, Modifier.size(40.dp, 56.dp).testTag("volume-cover-${book.ref.key}"), thumbnail = true)
+            BookCover(book, Modifier.size(80.dp, 112.dp).testTag("volume-cover-${book.ref.key}"), thumbnail = true)
             Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(book.volumeDisplayTitle, Modifier.testTag("volume-title-${book.ref.key}"), language = book.displayLanguage,
                     style = type.titleSmall, fontSize = 15.sp, color = colors.onSurface,
