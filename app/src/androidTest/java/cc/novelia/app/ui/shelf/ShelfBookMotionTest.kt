@@ -13,11 +13,11 @@ import cc.novelia.app.NoveliaApplication
 import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.DEFAULT_FOLDER
-import cc.novelia.app.data.model.Position
 import cc.novelia.app.data.model.SavedBook
 import cc.novelia.app.data.model.ShelfGridDensity
 import cc.novelia.app.data.model.ShelfGridStyle
 import cc.novelia.app.ui.navigation.AppController
+import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.NoveliaTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -75,100 +75,60 @@ class ShelfBookMotionTest {
     @Test fun gridInsertsOneBookAndClosesTheGapAcrossRows() = checkInsertionAndRemoval(grid = true)
     @Test fun reducedMotionImmediatelyReusesTheVacatedGridCell() = checkInsertionAndRemoval(grid = true, reduced = true)
 
-    @Test fun listSortSwapsRowsWithoutFollowingThePreviousFirstItem() = checkSort(grid = false)
-    @Test fun gridSortSwapsColumnsWithoutReplayingEntrance() = checkSort(grid = true)
-    @Test fun reducedMotionSortIsImmediate() = checkSort(grid = false, reduced = true)
-    @Test fun eInkGridSortIsImmediate() = checkSort(grid = true, eInk = true)
+    @Test fun listSortUsesRegularPlacement() = checkMenuSort(grid = false)
+    @Test fun gridSortUsesRegularPlacement() = checkMenuSort(grid = true)
+    @Test fun reducedMotionSortIsImmediate() = checkMenuSort(grid = false, reduced = true)
+    @Test fun eInkGridSortIsImmediate() = checkMenuSort(grid = true, eInk = true)
 
-    @Test fun listSortMovesInBothDirectionsAfterTheMenuCloses() = checkMenuSort(grid = false)
-    @Test fun gridSortMovesAcrossRowsInBothDirectionsAfterTheMenuCloses() = checkMenuSort(grid = true)
-
-    private fun chooseSort(app: NoveliaApplication, label: String, sort: Int) {
-        compose.mainClock.autoAdvance = true
-        compose.onNodeWithTag("local-sort-picker").performClick()
-        val item = compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag("local-sort-menu")))
-        item.assertIsDisplayed()
-        compose.mainClock.autoAdvance = false
-        item.performClick()
-        // 菜单会保留一段退场动画。以它真正消失的帧为起点，避免只测到浮层下方的换位。
-        compose.waitUntil(5_000) {
-            compose.mainClock.advanceTimeByFrame()
-            app.store.state.value.shelfSort == sort &&
-                compose.onAllNodesWithTag("local-sort-menu").fetchSemanticsNodes().isEmpty()
-        }
-    }
-
-    private fun checkMenuSort(grid: Boolean) = withShelf(grid) { app ->
-        // 最早添加的一本刚读过。「最近阅读」排第一，「添加时间」排在下一行。
-        val books = if(grid) listOf(first, middle, last) else listOf(first, last)
-        compose.runOnIdle {
-            app.store.update { state -> state.copy(books = books, positions = books.associate {
-                it.book.ref.key to Position("c1", updatedAt = if(it == last) 400L else it.addedAt)
-            }) }
-        }
-        fun top(saved: SavedBook) = book(saved).fetchSemanticsNode().boundsInRoot.top
-        val upper = top(last)
-        val lower = top(if(grid) middle else first)
-        assertTrue(lower > upper)
-        fun checkMove(label: String, sort: Int, from: Float, to: Float) {
-            chooseSort(app, label, sort)
-            fun fraction() = (top(last) - from) / (to - from)
-            if(ValueAnimator.areAnimatorsEnabled()) {
-                compose.mainClock.advanceTimeBy(144)
-                val early = fraction()
-                compose.mainClock.advanceTimeBy(192)
-                val late = fraction()
-                assertTrue("$label 菜单关闭后应能看到前后两段位移，实际进度 $early → $late",
-                    early > 0f && early < .5f && late > .5f && late < 1f)
-            }
-            compose.mainClock.advanceTimeBy(640)
-            assertEquals(to, top(last), 1f)
-        }
-        checkMove("添加时间", 1, upper, lower)
-        checkMove("最近阅读", 0, lower, upper)
-    }
-
-    @Test fun sortingToAnEntirelyDifferentFirstScreenBringsBooksInFromBelow() = withShelf(grid = false) { app ->
-        val tail = (1..30).map { saved("older-$it", it.toString().padStart(2, '0'), "北岸", it.toLong()) }
-        compose.runOnIdle { app.store.update { it.copy(books = it.books + tail) } }
-        val slot = book(first).fetchSemanticsNode().boundsInRoot.top
-        val incoming = book(tail.first())
-        incoming.assertDoesNotExist()
-        chooseSort(app, "书名排序", 2)
-        if(ValueAnimator.areAnimatorsEnabled()) {
-            compose.mainClock.advanceTimeBy(224)
-            val early = incoming.fetchSemanticsNode().positionInRoot.y
-            compose.mainClock.advanceTimeBy(144)
-            val late = incoming.fetchSemanticsNode().positionInRoot.y
-            assertTrue("新首项应从下方靠近顶端 $slot，实际位置 $early → $late", early > late && late > slot)
-        }
-        compose.mainClock.advanceTimeBy(640)
-        assertEquals(slot, incoming.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top, 1f)
-    }
-
-    private fun checkSort(grid: Boolean, reduced: Boolean = false, eInk: Boolean = false) =
+    private fun checkMenuSort(grid: Boolean, reduced: Boolean = false, eInk: Boolean = false) =
         withShelf(grid, reduced, eInk) { app ->
-            // 「星」排在「森」之前。添加长尾书目，使列表不能依靠末尾回弹回到顶部。
-            val older = (1..16).map { saved("tail-$it", "远方 $it", "北岸", 90L - it) }
-            compose.runOnIdle { app.store.update { it.copy(books = it.books + older) } }
-            fun axis(saved: SavedBook) = book(saved).fetchSemanticsNode().boundsInRoot.let { if(grid) it.left else it.top }
-            val start = axis(first)
-            val end = axis(last)
-            assertTrue(end > start)
-            compose.mainClock.autoAdvance = false
-            compose.runOnIdle { app.store.update { it.copy(shelfSort = 2) } }
-            compose.mainClock.advanceTimeBy(112)
-            if(reduced || eInk || !ValueAnimator.areAnimatorsEnabled()) {
-                assertEquals(start, axis(last), 1f)
-                assertEquals(end, axis(first), 1f)
-            } else {
-                assertTrue(axis(first) > start && axis(first) < end)
-                assertTrue(axis(last) > start && axis(last) < end)
+            val start = book(first).fetchSemanticsNode().boundsInRoot.topLeft
+            val end = book(last).fetchSemanticsNode().boundsInRoot.topLeft
+            assertTrue(if(grid) end.x > start.x else end.y > start.y)
+
+            fun select(label: String, sort: Int, leading: SavedBook, trailing: SavedBook) {
+                compose.onNodeWithTag("local-sort-picker").performClick()
+                val item = compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag("local-sort-menu")))
+                item.assertIsDisplayed()
+                compose.mainClock.autoAdvance = false
+                item.performClick()
+                compose.waitUntil(5_000) {
+                    compose.mainClock.advanceTimeByFrame()
+                    app.store.state.value.shelfSort == sort
+                }
+                // 从排序生效起只留常规补位和重排所需的帧，不等待菜单退场或额外的换位动画。
+                val duration = when {
+                    reduced || eInk -> 0
+                    grid -> AppMotion.Panel
+                    else -> AppMotion.Standard
+                }
+                compose.mainClock.advanceTimeBy(duration + 64L)
+                assertEquals(start, book(leading).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.topLeft)
+                assertEquals(end, book(trailing).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.topLeft)
+                compose.mainClock.autoAdvance = true
+                compose.onNodeWithTag("local-sort-menu").assertDoesNotExist()
             }
-            compose.mainClock.advanceTimeBy(540)
-            assertEquals(start, axis(last), 1f)
-            assertEquals(end, axis(first), 1f)
+            select("书名排序", 2, last, first)
+            select("最近阅读", 0, first, last)
         }
+
+    @Test fun sortingBelowTheFoldKeepsTheVisibleBookInPlace() = withShelf(grid = false) { app ->
+        // 只有锚点之后的两本顺序不同，切换排序不应强制返回顶部。
+        val books = (0..39).map { i ->
+            val title = when(i) { 21 -> 22; 22 -> 21; else -> i }
+            saved("page-$i", title.toString().padStart(2, '0'), "北岸", 100L - i)
+        }
+        compose.runOnIdle { app.store.update { it.copy(books = books) } }
+        compose.onNode(hasTestTag("shelf-books") and hasAnyAncestor(hasTestTag("shelf-page-0")))
+            .performScrollToIndex(20)
+        fun top(i: Int) = book(books[i]).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        val anchor = top(20)
+        val next = top(21)
+        assertTrue(next > anchor)
+        compose.runOnIdle { app.store.update { it.copy(shelfSort = 2) } }
+        assertEquals(anchor, top(20), 1f)
+        assertEquals(next, top(22), 1f)
+    }
 
     @Test fun addingAtTheTopKeepsTheNewFirstBookInView() = withShelf(grid = false) { app ->
         val older = (1..18).map { saved("old-$it", "书架旧书 $it", "南岸", 80L - it) }

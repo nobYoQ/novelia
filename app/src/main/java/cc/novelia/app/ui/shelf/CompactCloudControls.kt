@@ -38,7 +38,6 @@ import cc.novelia.app.ui.components.book.WebSourceOptions
     folderOrder: FavoriteFolderOrder = FavoriteFolderOrder(), onOrderFolders: ((FavoriteFolderOrder) -> Unit)? = null,
     collapsed: Boolean = false,
     presets: ShelfPresets? = null,
-    sortPopup: ShelfSortPopup? = null,
     footer: @Composable () -> Unit = {},
     folderActions: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
@@ -85,7 +84,6 @@ import cc.novelia.app.ui.components.book.WebSourceOptions
                     Spacer(Modifier.width(4.dp)); Icon(Icons.AutoMirrored.Outlined.Sort, null, Modifier.size(18.dp))
                 }
                 AppDropdownMenu(showControls && sortMenu, { sortMenu = false }, Modifier.testTag("cloud-sort-menu")) {
-                    sortPopup?.TrackVisibility()
                     listOf("update" to "更新时间", "create" to "收藏时间").forEach { (id, label) ->
                         DropdownMenuItem({ Text(label) }, { sortMenu = false; onSort(id) },
                             trailingIcon = if(sort == id) ({ Icon(Icons.Outlined.Check, null) }) else null)

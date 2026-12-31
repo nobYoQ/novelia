@@ -43,7 +43,6 @@ import cc.novelia.app.ui.components.base.*
     folderOrder: FavoriteFolderOrder = FavoriteFolderOrder(), onOrderFolders: ((FavoriteFolderOrder) -> Unit)? = null,
     collapsed: Boolean = false,
     presets: ShelfPresets? = null,
-    sortPopup: ShelfSortPopup? = null,
     reading: ShelfReadingRules = ShelfReadingRules(), onReading: (ShelfReadingRules) -> Unit = {},
     footer: @Composable () -> Unit = {},
     trailingContent: @Composable () -> Unit = {},
@@ -102,7 +101,6 @@ import cc.novelia.app.ui.components.base.*
                     Spacer(Modifier.width(4.dp)); Icon(Icons.AutoMirrored.Outlined.Sort, null, Modifier.size(18.dp))
                 }
                 AppDropdownMenu(showControls && sortMenu, { sortMenu = false }, Modifier.testTag("local-sort-menu")) {
-                    sortPopup?.TrackVisibility()
                     sorts.forEachIndexed { index, label -> DropdownMenuItem({ Text(label) }, { sortMenu = false; onSort(index) },
                         trailingIcon = if(sort == index) ({ Icon(Icons.Outlined.Check, null) }) else null) }
                 }

@@ -227,8 +227,6 @@ import cc.novelia.app.ui.theme.appReducedMotion
             }
             val editable = current?.takeUnless { it.id == ALL_CLOUD_FAVORITES }
             val requestKey = listOf(binding, cacheGeneration, kind, current?.id, page, sort, if(kind == 0) filter else null)
-            val sortViewport = remember(binding, cacheGeneration, kind, current?.id, page, filter,
-                local.cloudShelfGrid, local.shelfGridDensity, maxWidth, active) { CloudSortViewport() }
             val cachedPage = c.uiResults.cloudPages.snapshot(requestKey)?.value
             // 无缓存的筛选会先显示加载页。只在提交条件发生变化后让异步结果淡入。
             var shownFilter by remember(binding, cacheGeneration, kind, current?.id) { mutableStateOf<CloudWebFilter?>(null) }
@@ -255,7 +253,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
                     countLabel = pageCount?.let { "本页 $it 本" } ?: "加载中", maxHeight = filterHeight, active = active,
                     visible = !managing, modifier = Modifier.onSizeChanged { controlsHeight = it.height },
                     grid = local.cloudShelfGrid, onToggleLayout = { c.store.update { it.copy(cloudShelfGrid = !it.cloudShelfGrid) } },
-                    folderOrder = folderOrder, collapsed = !toolsExpanded, presets = presets, sortPopup = sortViewport.popup, onOrderFolders = { order ->
+                    folderOrder = folderOrder, collapsed = !toolsExpanded, presets = presets, onOrderFolders = { order ->
                         val isWenku = kind == 1
                         c.action {
                             c.session.ensureCurrent(binding)
@@ -299,7 +297,6 @@ import cc.novelia.app.ui.theme.appReducedMotion
                                 onReadBook = { ref, chapter -> c.read(ref, chapter) },
                                 grid = local.cloudShelfGrid, gridState = gridState,
                                 arrival = arrival, motionGroup = listOf(binding, cacheGeneration, kind, current.id, sort),
-                                sort = sort, sortViewport = sortViewport,
                                 removedKeys = removedKeys,
                                 onImportAll = { bulkImport = it }, progressLabel = importProgress,
                                 metadata = { rememberCloudBookMetadata(c, it, account, refreshKey) }, actions = { displayed, canAct ->

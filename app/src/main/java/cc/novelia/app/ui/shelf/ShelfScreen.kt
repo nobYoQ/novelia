@@ -334,9 +334,8 @@ import kotlinx.coroutines.withContext
                     previewCount = previewCount, folders = { folderChoices })
                 val layout = rememberShelfLayoutState(grid, groupKeys, columns)
                 val listState = layout.current(grid)
-                val sortPopup = remember { ShelfSortPopup() }
                 val bookMotion = rememberShelfBookMotion(groups, groupKeys, listState, grid, columns, active,
-                    folderId, folderOrder, libraryKeys, c.shelfMotionHistory[page], sort = sort.toString(), sortPopup = sortPopup)
+                    folderId, folderOrder, libraryKeys, c.shelfMotionHistory[page])
                 val shownGroups = bookMotion.items
                 val gridRows = remember(shownGroups, columns) { shownGroups.chunked(columns) }
                 val showControlsToggle = !managing && !batchWorking
@@ -383,7 +382,7 @@ import kotlinx.coroutines.withContext
                             countLabel = remember(groups) { "${groups.size} 本" + groups.sumOf { it.volumes.size }.takeIf { it > 0 }?.let { " · $it 分卷" }.orEmpty() },
                             visible = !pageManaging, active = active, modifier = Modifier.onSizeChanged { controlsHeight = it.height },
                             grid = grid, onToggleLayout = { c.store.update { if(page == 0) it.copy(shelfGrid = !it.shelfGrid) else it.copy(localFilesGrid = !it.localFilesGrid) } },
-                            folderOrder = state.localFavoriteFolderOrder, collapsed = !toolsExpanded, presets = presets, sortPopup = sortPopup,
+                            folderOrder = state.localFavoriteFolderOrder, collapsed = !toolsExpanded, presets = presets,
                             onOrderFolders = { order -> c.store.update { it.copy(localFavoriteFolderOrder = order) } },
                             footer = {
                                 if(showControlsToggle) ShelfControlsToggle(toolsExpanded,
@@ -484,7 +483,7 @@ import kotlinx.coroutines.withContext
                                         c.read(saved.book.ref, position.chapterId)
                                     }
                                 }) else null
-                                val itemMotion = (if(reducedMotion || bookMotion.switchingFolder || bookMotion.sorting || dragSelection.dragging) Modifier else Modifier.animateItem(
+                                val itemMotion = (if(reducedMotion || bookMotion.switchingFolder || dragSelection.dragging) Modifier else Modifier.animateItem(
                                     fadeInSpec = null, placementSpec = tween(AppMotion.Standard), fadeOutSpec = null))
                                     .then(bookMotion.item(saved.book.ref.key))
                                     .semantics {
