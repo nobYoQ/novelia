@@ -8,6 +8,13 @@ import androidx.compose.runtime.mutableStateListOf
 
 internal const val MaxNoticeCards = 3
 
+/** 只有可恢复的书架移出操作使用底部撤销条，其他操作仍由右上角提示承载。 */
+internal class ShelfUndoVisuals(override val message: String, val previousOrder: List<String> = emptyList()) : SnackbarVisuals {
+    override val actionLabel = "撤销"
+    override val withDismissAction = true
+    override val duration = SnackbarDuration.Long
+}
+
 /** 每个请求独占一个 Material 状态，保留挂起、取消和操作结果的原有语义。 */
 internal class NoticeStack(private val single: SnackbarHostState? = null) {
     // 文档选择器等需要按身份撤回提示的组件仍然持有自己的串行通道。
@@ -27,7 +34,8 @@ internal class NoticeStack(private val single: SnackbarHostState? = null) {
         duration: SnackbarDuration = SnackbarDuration.Short,
     ) = show(prioritize = actionLabel != null) { it.showSnackbar(message, actionLabel, withDismissAction, duration) }
 
-    suspend fun showSnackbar(visuals: SnackbarVisuals) = show { it.showSnackbar(visuals) }
+    suspend fun showSnackbar(visuals: SnackbarVisuals) =
+        show(prioritize = visuals is ShelfUndoVisuals) { it.showSnackbar(visuals) }
 
     private suspend inline fun show(
         prioritize: Boolean = false, block: (SnackbarHostState) -> SnackbarResult,

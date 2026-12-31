@@ -42,6 +42,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
     removedKeys: Set<String> = emptySet(),
     arrival: Modifier = Modifier,
     motionGroup: Any? = null,
+    sort: String? = null, sortViewport: CloudSortViewport? = null,
 ) {
     var reviewing by remember(managing, active) { mutableStateOf(false) }
     if(managing && active && reviewing) CloudSelectionDialog(selection, onUnselect = { onSelection(selection - it) },
@@ -55,7 +56,8 @@ import cc.novelia.app.ui.theme.appReducedMotion
     val layout = rememberShelfLayoutState(grid, keys, columns, listState = listState, restoredGridState = gridState)
     val reducedMotion = appReducedMotion()
     val bookMotion = key(account, page, motionGroup) {
-        rememberShelfBookMotion(books, keys, layout.current(grid), grid, columns, active, removedKeys = removedKeys)
+        rememberShelfBookMotion(books, keys, layout.current(grid), grid, columns, active, removedKeys = removedKeys,
+            sort = sort, cloudViewport = sortViewport)
     }
     val shown = bookMotion.items
     val gridRows = remember(shown, columns) { shown.chunked(columns) }
@@ -114,7 +116,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
                 val onRead: (() -> Unit)? = if(local.shelfTapToRead && !managing && position != null && onReadBook != null) ({
                     if(!dragSelection.dragging && !busy) onReadBook(book.ref, position.chapterId)
                 }) else null
-                val placement = if(reducedMotion || dragSelection.dragging) Modifier else
+                val placement = if(reducedMotion || bookMotion.sorting || dragSelection.dragging) Modifier else
                     Modifier.animateItem(fadeInSpec = null, placementSpec = tween(AppMotion.Standard), fadeOutSpec = null)
                 BookRow(displayed, open,
                     placement.then(bookMotion.item(book.ref.key)).testTag("cloud-book-${book.ref.key}").semantics {

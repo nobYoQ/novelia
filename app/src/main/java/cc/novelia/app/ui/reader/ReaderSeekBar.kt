@@ -15,19 +15,30 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import cc.novelia.app.ui.components.base.AppText as Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.reader.ChapterSeekIndex
 import cc.novelia.app.reader.ParagraphScrollLayout
@@ -35,6 +46,8 @@ import cc.novelia.app.reader.ReadingParagraph
 import cc.novelia.app.reader.chapterSeekPage
 import cc.novelia.app.reader.safeFraction
 import cc.novelia.app.ui.theme.AppMotion
+import cc.novelia.app.ui.theme.MotionContent
+import cc.novelia.app.ui.theme.appRoundedCornerShape
 import cc.novelia.app.ui.theme.LocalEInkMode
 import cc.novelia.app.data.model.SquareCornerTarget
 import cc.novelia.app.ui.theme.useSquareCorners
@@ -52,11 +65,13 @@ import kotlin.math.roundToInt
     progress: Float, pageCount: Int?, enabled: Boolean, foreground: Color,
     onSeek: (Float) -> Unit, modifier: Modifier = Modifier, onUndoSeek: (() -> Unit)? = null,
     originFraction: Float? = null, trackBackground: Color = MaterialTheme.colorScheme.surface,
+    chapterTitle: String = "", seekExcerpt: ((Float) -> String)? = null, lastPage: Boolean = false,
 ) {
     val eInk = LocalEInkMode.current
     val squareCorners = useSquareCorners(SquareCornerTarget.Navigation)
     val reducedMotion = appReducedMotion()
-    var draft by remember { mutableStateOf<Float?>(null) }
+    val draftState = remember(chapterTitle, pageCount, eInk) { mutableStateOf<Float?>(null) }
+    var draft by draftState
     val interaction = remember { MutableInteractionSource() }
     val dragging by interaction.collectIsDraggedAsState()
     val current = draft ?: progress.safeFraction()
@@ -68,23 +83,35 @@ import kotlin.math.roundToInt
     val marker = if (reducedMotion) null else animateFloatAsState(markerTarget, tween(160), label = "seek origin")
     val latestSeek by rememberUpdatedState(onSeek)
     // 系统取消手势时，不能让墨水屏预览状态残留在进度控件上。
-    LaunchedEffect(interaction) {
+    LaunchedEffect(interaction, draftState) {
         interaction.interactions.collect { if(it is DragInteraction.Cancel) draft = null }
     }
     LaunchedEffect(enabled) { if(!enabled) draft = null }
-    val animatedRadius by animateDpAsState(if(dragging) 9.dp else 6.dp,
-        tween(if(reducedMotion) 0 else AppMotion.Press), label = "reading seek thumb")
-    val radius = if(reducedMotion) 6.dp else animatedRadius
+    val radius = if(reducedMotion) null else animateDpAsState(if(dragging) 9.dp else 6.dp,
+        tween(AppMotion.Press), label = "reading seek thumb")
+    val complete = lastPage && draft == null
+    val completion = if(reducedMotion || pageCount == null) null else animateFloatAsState(
+        if(complete) 1f else 0f, tween(AppMotion.Panel), label = "last reading page")
+    val preview = if(enabled && draft != null) seekExcerpt?.invoke(current) else null
+    val valueLabel = if(pageCount != null) "${chapterSeekPage(current, pageCount) + 1} / ${pageCount.coerceAtLeast(1)} 页"
+        else "${(current * 100).roundToInt()}%"
     Column(modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+        if(preview != null && !reducedMotion) {
+            SeekBubble(current, chapterTitle, valueLabel, preview, trackBackground.copy(alpha = 1f), foreground)
+        }
         Row(Modifier.fillMaxWidth().heightIn(min = ReaderMenuLayout.controlSize), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(if(eInk && draft != null) "松手跳转" else "本章进度", style = MaterialTheme.typography.labelSmall, color = foreground)
+            if(complete) ReaderChapterCompleteLabel(foreground, compact = true) { completion?.value ?: 1f }
+            else Text(if(eInk && draft != null) "松手跳转" else "本章进度", style = MaterialTheme.typography.labelSmall, color = foreground)
+            // 电子纸和减少动效模式仅更新工具栏内的静态文本，避免移动浮层和刷新正文。
+            if(preview != null && reducedMotion) Text(preview, Modifier.weight(1f).padding(horizontal = 8.dp)
+                .testTag("reader-seek-excerpt"), color = foreground, style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             if(onUndoSeek != null && draft == null) {
                 AppTextButton(onClick = onUndoSeek, enabled = enabled,
                     colors = ButtonDefaults.textButtonColors(contentColor = foreground),
                     modifier = Modifier.testTag("reader-undo-seek")) { Text("回到拖动前") }
             }
-            Text(if(pageCount != null) "${chapterSeekPage(current, pageCount) + 1} / ${pageCount.coerceAtLeast(1)} 页"
-                else "${(current * 100).roundToInt()}%", Modifier.testTag("reader-seek-preview"), style = MaterialTheme.typography.labelSmall, color = foreground)
+            Text(valueLabel, Modifier.testTag("reader-seek-preview"), style = MaterialTheme.typography.labelSmall, color = foreground)
         }
         AppSlider(value = current, onValueChange = { next ->
             draft = next.safeFraction()
@@ -107,7 +134,7 @@ import kotlin.math.roundToInt
             thumb = {
                 Canvas(Modifier.size(width = 24.dp, height = ReaderMenuLayout.controlSize)) {
                     val color = foreground.copy(alpha = if(enabled) 1f else .38f)
-                    val r = radius.toPx()
+                    val r = (radius?.value ?: 6.dp).toPx()
                     if(squareCorners) drawRect(color, center - Offset(r, r), Size(r * 2, r * 2))
                     else drawCircle(color, r)
                 }
@@ -129,6 +156,53 @@ import kotlin.math.roundToInt
                     }
                 }
             })
+    }
+}
+
+/** 独立于工具栏测量，拖动不会改变正文视口、底栏高度或键盘焦点。 */
+@Composable private fun SeekBubble(fraction: Float, chapter: String, value: String, excerpt: String, background: Color, foreground: Color) {
+    val inset = with(LocalDensity.current) { 12.dp.roundToPx() }
+    val position = remember(fraction, inset) { SeekBubblePosition(fraction, inset) }
+    Popup(popupPositionProvider = position, properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        MotionContent(Unit) {
+            Surface(Modifier.drawBehind {
+                val edge = minOf(24.dp.toPx(), size.width / 2)
+                val x = position.tip.toFloat().coerceIn(edge, size.width - edge)
+                val y = size.height - 10.dp.toPx()
+                drawPath(Path().apply {
+                    moveTo(x - 8.dp.toPx(), y)
+                    lineTo(x, size.height - 2.dp.toPx())
+                    lineTo(x + 8.dp.toPx(), y)
+                    close()
+                }, background)
+            }.padding(8.dp).width(212.dp), color = background, contentColor = foreground,
+                shape = appRoundedCornerShape(16.dp), shadowElevation = 4.dp) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(chapter, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                        Text(value, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Text(excerpt, Modifier.testTag("reader-seek-excerpt"), style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+internal class SeekBubblePosition(private val fraction: Float, private val inset: Int) : PopupPositionProvider {
+    var tip by mutableIntStateOf(0)
+        private set
+
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val ratio = if(layoutDirection == LayoutDirection.Rtl) 1f - fraction else fraction
+        val x = anchorBounds.left + inset + ((anchorBounds.width - 2 * inset) * ratio).roundToInt()
+        val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+        val start = (anchorBounds.left - inset).coerceIn(0, maxX)
+        val end = (anchorBounds.right + inset - popupContentSize.width).coerceIn(start, maxX)
+        val left = (x - popupContentSize.width / 2).coerceIn(start, end)
+        tip = x - left
+        return IntOffset(left, (anchorBounds.top - popupContentSize.height).coerceAtLeast(0))
     }
 }
 

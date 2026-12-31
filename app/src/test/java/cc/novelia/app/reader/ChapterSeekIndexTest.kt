@@ -46,4 +46,24 @@ class ChapterSeekIndexTest {
         assertEquals(1, chapterSeekPage(.5f, 2))
         assertEquals(0, chapterSeekPage(Float.NaN, 0))
     }
+
+    @Test fun previewUsesDisplayOffsetsAndHidesTranslationLabelsAndImageIdentifiers() {
+        val dual = ReadingParagraph(31, listOf(TextPart("原文", "jp"), TextPart("来自海边的信", "gpt")))
+        val image = ReadingParagraph(45, emptyList(), localImageId = "cover")
+        val chapter = listOf(dual, image)
+        val style = settings.copy(indent = true, parallel = true)
+        assertEquals("原文", ChapterSeekAnchor(0, 0).excerpt(chapter, style))
+        assertEquals("来自海边的信", ChapterSeekAnchor(0, 6).excerpt(chapter, style))
+        assertEquals("插图", ChapterSeekAnchor(1, 36).excerpt(chapter, style))
+        assertEquals("", ChapterSeekAnchor(2, 0).excerpt(chapter, style))
+    }
+
+    @Test fun previewBoundsLongTextDoesNotSplitSurrogatePairsAndKeepsContextAtTheEnd() {
+        val body = "a".repeat(47) + "🌙" + "b".repeat(1000) + "。"
+        val chapter = listOf(ReadingParagraph(1, listOf(TextPart(body, "jp"))))
+        assertEquals("a".repeat(47) + "…", ChapterSeekAnchor(0, 0).excerpt(chapter, settings))
+        assertTrue(ChapterSeekAnchor(0, 48).excerpt(chapter, settings).startsWith("🌙"))
+        val end = ChapterSeekIndex(chapter, settings).anchorAt(1f)
+        assertEquals(body.takeLast(18), end.excerpt(chapter, settings))
+    }
 }

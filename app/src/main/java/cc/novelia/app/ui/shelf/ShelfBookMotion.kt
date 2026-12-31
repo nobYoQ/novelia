@@ -55,8 +55,18 @@ internal fun shelfFolderDirection(from: String?, to: String?, ordered: List<Stri
     return b.compareTo(a)
 }
 
-private data class ShelfFrame<T>(val items: List<T>, val keys: List<String>, val folder: String?)
+private data class ShelfFrame<T>(val items: List<T>, val keys: List<String>, val folder: String?, val sort: String?)
 internal data class ShelfCell(val column: Int, val top: Int)
+
+/** 只有同一云端查询切换排序才复用坐标。等待网络时不保留书籍、控件或旧的点击处理程序。 */
+internal class CloudSortViewport {
+    var order: String? = null
+    var cells: Map<String, ShelfCell> = emptyMap()
+    var above: Set<String> = emptySet()
+}
+
+private fun keysAbove(state: LazyListState, keys: List<String>, columns: Int): Set<String> =
+    keys.subList(0, minOf(state.firstVisibleItemIndex * columns, keys.size)).toHashSet()
 
 // 书库操作已经完成；退场中的条目不再接受点击、长按或无障碍操作。
 private fun Modifier.departing() = clearAndSetSemantics {}.pointerInput(Unit) {
@@ -87,8 +97,10 @@ internal class ShelfBookMotion<T>(
     private val state: LazyListState? = null,
     private val progress: State<Float>? = null,
     private val horizontalSign: Int = 1,
+    private val aboveBeforeSort: Set<String>? = null,
 ) {
     val switchingFolder get() = folderDirection != 0
+    val sorting get() = aboveBeforeSort != null
 
     val viewport: Modifier
         get() = if(!switchingFolder || progress == null) Modifier else
@@ -125,7 +137,16 @@ internal class ShelfBookMotion<T>(
                 scaleY = scale
             }
         }
-        val cell = cells[key] ?: return Modifier
+        val cell = cells[key]
+        if(cell == null) {
+            // 长书架切换排序后，整个首屏都可能来自视口外。只沿来向短移，不重播新增动效。
+            if(aboveBeforeSort == null || cells.isEmpty()) return Modifier
+            val sign = if(key in aboveBeforeSort) -1f else 1f
+            return Modifier.graphicsLayer {
+                if(state?.isScrollInProgress != true)
+                    translationY = sign * minOf(size.height * .45f, 56.dp.toPx()) * (1f - progress.value)
+            }
+        }
         return Modifier.graphicsLayer {
             val row = state?.layoutInfo?.visibleItemsInfo?.firstOrNull { it.key == rowKey } ?: return@graphicsLayer
             if(state.isScrollInProgress) return@graphicsLayer
@@ -143,19 +164,38 @@ internal fun <T> rememberShelfBookMotion(
     items: List<T>, keys: List<String>, listState: LazyListState, grid: Boolean, columns: Int, active: Boolean,
     folderId: String? = null, folderOrder: List<String> = emptyList(), libraryKeys: Set<String>? = null,
     history: ShelfMotionHistory? = null, removedKeys: Set<String> = emptySet(),
+    sort: String? = null, cloudViewport: CloudSortViewport? = null,
 ): ShelfBookMotion<T> {
     val enabled = active && !appReducedMotion()
     val direction = if(LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-    val latest by rememberUpdatedState(ShelfFrame(items, keys, folderId))
+    val latest by rememberUpdatedState(ShelfFrame(items, keys, folderId, sort))
     val memory = history ?: remember { ShelfMotionHistory() }
     var displayed by remember { mutableStateOf(latest) }
     var animation by remember { mutableStateOf<ShelfBookMotion<T>?>(null) }
     val progress = remember { Animatable(1f) }
-    LaunchedEffect(keys, folderId, libraryKeys, enabled, listState, columns) {
+    val stride = if(grid) columns else 1
+    if(cloudViewport != null) {
+        // 排序属于云端请求键。即使中间先显示了加载页，也能在结果到达时对齐两次可见的同一本书。
+        DisposableEffect(cloudViewport, sort, listState, stride, enabled) {
+            onDispose {
+                cloudViewport.order = sort
+                cloudViewport.cells = if(enabled && !listState.isScrollInProgress)
+                    visibleCells(listState, displayed.keys, stride) else emptyMap()
+                cloudViewport.above = if(cloudViewport.cells.isEmpty()) emptySet()
+                    else keysAbove(listState, displayed.keys, stride)
+            }
+        }
+    }
+    LaunchedEffect(keys, folderId, libraryKeys, enabled, listState, columns, sort) {
         val before = displayed
         val previousLibrary = memory.library
         val folder = direction * shelfFolderDirection(before.folder, folderId, folderOrder)
         val changed = before.keys != keys
+        val cloudCells = cloudViewport?.takeIf { it.order != sort }?.cells.orEmpty()
+        val cloudAbove = cloudViewport?.above.orEmpty()
+        cloudViewport?.cells = emptyMap()
+        cloudViewport?.above = emptySet()
+        val resort = folder == 0 && (before.sort != sort || cloudCells.isNotEmpty())
         val interruptedExit = animation?.exiting == true
         val newFirst = keys.firstOrNull()?.let { first ->
             previousLibrary != null && libraryKeys != null && first !in previousLibrary && first in libraryKeys
@@ -164,7 +204,7 @@ internal fun <T> rememberShelfBookMotion(
             if(folder != 0 || (newFirst && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0))
                 listState.requestScrollToItem(0)
         }
-        if(!enabled || (!changed && folder == 0 && (previousLibrary == null || previousLibrary == libraryKeys))) {
+        if(!enabled || (!changed && cloudCells.isEmpty() && folder == 0 && (previousLibrary == null || previousLibrary == libraryKeys))) {
             resetPositionIfNeeded()
             if(enabled && interruptedExit) progress.animateTo(0f, tween(AppMotion.Exit))
             animation = null
@@ -182,26 +222,43 @@ internal fun <T> rememberShelfBookMotion(
             progress.animateTo(1f, tween(if(change.removed.isNotEmpty()) AppMotion.Release else AppMotion.Exit,
                 easing = FastOutLinearInEasing))
         }
-        val cells = if(grid && changed && folder == 0 && !listState.isScrollInProgress)
-            visibleCells(listState, before.keys, columns) else emptyMap()
+        val cells = when {
+            folder != 0 || listState.isScrollInProgress -> emptyMap()
+            cloudCells.isNotEmpty() -> cloudCells
+            changed && (grid || resort) -> visibleCells(listState, before.keys, stride)
+            else -> emptyMap()
+        }
+        val above = when {
+            !resort || cells.isEmpty() -> null
+            cloudCells.isNotEmpty() -> cloudAbove
+            else -> keysAbove(listState, before.keys, stride)
+        }
         progress.snapTo(0f)
         displayed = latest
         memory.library = libraryKeys
         resetPositionIfNeeded()
         if(folder != 0 || cells.isNotEmpty() || change.entering.isNotEmpty() || change.added.isNotEmpty()) {
-            animation = ShelfBookMotion(latest.items, keys, false, change, folder, cells, listState, progress.asState(), direction)
-            progress.animateTo(1f, tween(AppMotion.Panel, easing = LinearOutSlowInEasing))
+            animation = ShelfBookMotion(latest.items, keys, false, change, folder, cells, listState, progress.asState(), direction, aboveBeforeSort = above)
+            progress.animateTo(1f, tween(if(resort) AppMotion.BookTravel else AppMotion.Panel, easing = LinearOutSlowInEasing))
         }
         animation = null
     }
     // 仅标题、阅读进度等元数据变化时直接更新，不触发条目动画。
-    val samePage = displayed.keys == keys && displayed.folder == folderId
+    val samePage = displayed.keys == keys && displayed.folder == folderId && displayed.sort == sort
     SideEffect { if(samePage && displayed.items !== items) displayed = latest }
     val shown = if(!enabled || samePage) latest else displayed
+    // 与新行列在同一帧提交，不让 LazyColumn 跟随原首项跳到列表中间。云端各请求有独立的位置缓存。
+    var renderedSort by remember { mutableStateOf(shown.sort) }
+    SideEffect {
+        if(renderedSort != shown.sort) {
+            renderedSort = shown.sort
+            if(cloudViewport == null) listState.requestScrollToItem(0)
+        }
+    }
     val resting = remember(shown) { ShelfBookMotion(shown.items, shown.keys) }
-    // 网格坐标属于采样时的视口。用户一旦主动滚动，不能在松手后套用过期坐标。
+    // 换位坐标属于采样时的视口。用户一旦主动滚动，不能在松手后套用过期坐标。
     val moving = animation
-    if(grid && moving != null && !moving.exiting && !moving.switchingFolder && listState.isScrollInProgress) {
+    if(moving != null && (grid || moving.sorting) && !moving.exiting && !moving.switchingFolder && listState.isScrollInProgress) {
         SideEffect { if(animation === moving) animation = null }
         return resting
     }

@@ -41,7 +41,7 @@ class ShelfBookMotionTest {
         hasTestTag("shelf-book-${saved.book.ref.key}") and hasAnyAncestor(hasTestTag("shelf-page-0"))
     )
 
-    private fun withShelf(grid: Boolean, reduced: Boolean = false, block: (NoveliaApplication) -> Unit) {
+    private fun withShelf(grid: Boolean, reduced: Boolean = false, eInk: Boolean = false, block: (NoveliaApplication) -> Unit) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication
         runBlocking { app.initialization.await() }
         assertNull("请在未登录的专用测试模拟器上运行", app.session.profile.value)
@@ -54,7 +54,7 @@ class ShelfBookMotionTest {
                     shelfGridStyle = ShelfGridStyle.Classic)
             }
             compose.setContent {
-                NoveliaTheme("light", reducedMotion = reduced) {
+                NoveliaTheme("light", reducedMotion = reduced, eInk = eInk) {
                     val nav = rememberNavController()
                     val scope = rememberCoroutineScope()
                     val controller = remember(nav, scope) { AppController(app, nav, scope, SnackbarHostState()) }
@@ -73,6 +73,35 @@ class ShelfBookMotionTest {
     @Test fun listInsertsOneBookAndClosesTheGap() = checkInsertionAndRemoval(grid = false)
     @Test fun gridInsertsOneBookAndClosesTheGapAcrossRows() = checkInsertionAndRemoval(grid = true)
     @Test fun reducedMotionImmediatelyReusesTheVacatedGridCell() = checkInsertionAndRemoval(grid = true, reduced = true)
+
+    @Test fun listSortSwapsRowsWithoutFollowingThePreviousFirstItem() = checkSort(grid = false)
+    @Test fun gridSortSwapsColumnsWithoutReplayingEntrance() = checkSort(grid = true)
+    @Test fun reducedMotionSortIsImmediate() = checkSort(grid = false, reduced = true)
+    @Test fun eInkGridSortIsImmediate() = checkSort(grid = true, eInk = true)
+
+    private fun checkSort(grid: Boolean, reduced: Boolean = false, eInk: Boolean = false) =
+        withShelf(grid, reduced, eInk) { app ->
+            // 「星」排在「森」之前。添加长尾书目，使列表不能依靠末尾回弹回到顶部。
+            val older = (1..16).map { saved("tail-$it", "远方 $it", "北岸", 90L - it) }
+            compose.runOnIdle { app.store.update { it.copy(books = it.books + older) } }
+            fun axis(saved: SavedBook) = book(saved).fetchSemanticsNode().boundsInRoot.let { if(grid) it.left else it.top }
+            val start = axis(first)
+            val end = axis(last)
+            assertTrue(end > start)
+            compose.mainClock.autoAdvance = false
+            compose.runOnIdle { app.store.update { it.copy(shelfSort = 2) } }
+            compose.mainClock.advanceTimeBy(112)
+            if(reduced || eInk || !ValueAnimator.areAnimatorsEnabled()) {
+                assertEquals(start, axis(last), 1f)
+                assertEquals(end, axis(first), 1f)
+            } else {
+                assertTrue(axis(first) > start && axis(first) < end)
+                assertTrue(axis(last) > start && axis(last) < end)
+            }
+            compose.mainClock.advanceTimeBy(540)
+            assertEquals(start, axis(last), 1f)
+            assertEquals(end, axis(first), 1f)
+        }
 
     @Test fun addingAtTheTopKeepsTheNewFirstBookInView() = withShelf(grid = false) { app ->
         val older = (1..18).map { saved("old-$it", "书架旧书 $it", "南岸", 80L - it) }

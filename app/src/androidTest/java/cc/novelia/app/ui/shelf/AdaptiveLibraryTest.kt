@@ -30,6 +30,7 @@ import cc.novelia.app.data.model.Position
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.data.model.SavedBook
 import cc.novelia.app.ui.book.BookScreen
+import cc.novelia.app.ui.components.book.BookTransitionLayout
 import cc.novelia.app.ui.reader.ReaderScreen
 import cc.novelia.app.ui.navigation.AppController
 import cc.novelia.app.ui.shelf.AdaptiveLibraryLayout
@@ -43,6 +44,37 @@ import org.junit.Test
 
 class AdaptiveLibraryTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun compactShelfKeepsItsListWhileSwitchingMotionModes() {
+        var ink by mutableStateOf(false)
+        var reduced by mutableStateOf(false)
+        lateinit var list: LazyListState
+        compose.setContent {
+            NoveliaTheme("light", eInk = ink, reducedMotion = reduced) {
+                BookTransitionLayout {
+                    Box(Modifier.requiredWidth(390.dp)) {
+                        AdaptiveLibraryLayout(null, {}, shelf = {
+                            val scroll = rememberLazyListState()
+                            SideEffect { list = scroll }
+                            LazyColumn(Modifier.testTag("test-shelf"), state = scroll, userScrollEnabled = !ink) {
+                                items(60) { Text("书目 $it", Modifier.height(60.dp)) }
+                            }
+                        }, detail = {})
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("test-shelf").performScrollToIndex(20)
+        val initial = compose.runOnIdle { list }
+        for((useInk, useReduced) in listOf(true to false, false to false, false to true, false to false)) {
+            compose.runOnIdle { ink = useInk; reduced = useReduced }
+            compose.onNodeWithText("书目 20").assertIsDisplayed()
+            compose.runOnIdle {
+                assertSame(initial, list)
+                assertEquals(20, list.firstVisibleItemIndex)
+            }
+        }
+    }
 
     @Test fun chapterEndReturnsToItsDetailPaneOrOpensDetailsAfterShelfContinue() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NoveliaApplication

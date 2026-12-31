@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.ui.theme.AppMotion
@@ -31,6 +32,7 @@ private const val DropMillis = 340
     state: NoticeStack,
     readerSettings: ReaderSettings? = null,
     modifier: Modifier = Modifier,
+    bottomBarHeight: Dp = 0.dp,
 ) {
     val active = state.active
     if (active.isEmpty()) return
@@ -58,9 +60,11 @@ private const val DropMillis = 340
     SubcomposeLayout(safeArea.padding(top = 64.dp)) { constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        // 撤销条避开底栏，和顶部消息共享可用高度。普通通知继续使用原来的位置。
+        val bottomInset = if(cards.any { it.undo }) bottomBarHeight.roundToPx().coerceIn(0, height) else 0
+        val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = height - bottomInset)
         val visible = mutableListOf<Pair<NoticeCard, Placeable>>()
-        var remaining = height
+        var remaining = loose.maxHeight
         for (card in cards) {
             if (remaining <= 0) break
             val item = subcompose(card) { card.Content(reduced) }.single().measure(loose)
@@ -71,9 +75,17 @@ private const val DropMillis = 340
         }
         layout(width, height) {
             var top = 0
+            var bottom = height - bottomInset
             for ((card, item) in visible) {
-                item.place(width - item.width, top, zIndex = if (card.closing) 1f else 0f)
-                top += (item.height * card.occupiedFraction).roundToInt()
+                val occupied = (item.height * card.occupiedFraction).roundToInt()
+                val z = if (card.closing) 1f else 0f
+                if (card.undo) {
+                    item.place((width - item.width) / 2, bottom - item.height, zIndex = z)
+                    bottom -= occupied
+                } else {
+                    item.place(width - item.width, top, zIndex = z)
+                    top += occupied
+                }
             }
         }
     }
@@ -83,6 +95,7 @@ private enum class Exit { Close, Timeout, Action }
 
 private class NoticeCard(private val data: SnackbarData, reduced: Boolean) {
     val effectsKey = Any()
+    val undo = data.visuals is ShelfUndoVisuals
     private val celebrate = data.visuals is StickerSnackbarVisuals
     private val enter = Animatable(if (reduced) 1f else 0f)
     private val exit = Animatable(0f)
@@ -107,7 +120,7 @@ private class NoticeCard(private val data: SnackbarData, reduced: Boolean) {
         SnackbarTimeout(data, hasCloseButton = true) { close(Exit.Timeout) }
         LaunchedEffect(reduced) {
             if (reduced) enter.snapTo(1f)
-            else enter.animateTo(1f, tween(if (celebrate) PopMillis else AppMotion.Quick, easing = LinearEasing))
+            else enter.animateTo(1f, tween(if (celebrate || undo) PopMillis else AppMotion.Quick, easing = LinearEasing))
         }
         DisposableEffect(Unit) { onDispose { finish() } }
         LaunchedEffect(reason, reduced) {
@@ -133,6 +146,16 @@ private class NoticeCard(private val data: SnackbarData, reduced: Boolean) {
             if (reduced) return@graphicsLayer
             val p = enter.value
             val leaving = exit.value
+            if (undo) {
+                val rise = LinearOutSlowInEasing.transform(p)
+                val bounce = sin(p * Math.PI).toFloat()
+                transformOrigin = TransformOrigin(.5f, 1f)
+                translationY = 24.dp.toPx() * (1f - rise) - 4.dp.toPx() * bounce + 12.dp.toPx() * leaving
+                scaleX = 1f - .045f * (1f - rise) + .012f * bounce
+                scaleY = scaleX
+                alpha = (p * 2f).coerceAtMost(1f) * (1f - leaving)
+                return@graphicsLayer
+            }
             val drop = reason == Exit.Close
             val arc = if (drop) ((leaving - .15f) / .85f).coerceAtLeast(0f) else 0f
             val lift = if (drop) sin((leaving / .3f).coerceAtMost(1f) * Math.PI).toFloat() else 0f

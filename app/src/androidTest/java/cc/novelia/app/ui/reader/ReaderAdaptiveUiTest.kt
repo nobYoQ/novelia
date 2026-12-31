@@ -546,6 +546,20 @@ class ReaderAdaptiveUiTest {
             compose.onNodeWithTag("reader-toc-chapter-extra-80").assertIsDisplayed()
         }
 
+    @Test fun locateClearsAnExcludingFilterAndCentersTheCurrentChapter() =
+        withReader(390.dp, initialChapter = "extra-50") { _, _, _ ->
+            compose.onNodeWithText("目录", substring = true).performClick()
+            val tag = "reader-toc-chapter-extra-50"
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("reader-toc-query").performTextReplacement("林间")
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithContentDescription("定位当前").assertIsEnabled().performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+            val row = compose.onNodeWithTag(tag).assertIsDisplayed().assertIsSelected().fetchSemanticsNode().boundsInRoot
+            val list = compose.onNodeWithTag("reader-toc-list").fetchSemanticsNode().boundsInRoot
+            assertEquals(list.center.y, row.center.y, row.height / 2)
+        }
+
     @Test fun bookmarkPanelSavesOnceAndEditingOrClearingNotesPreservesItsIdentity() = withReader(390.dp) { app, ref, _ ->
         compose.onNodeWithContentDescription("本书书签与批注").performClick()
         compose.runOnIdle { assertTrue(app.store.state.value.notes.none { it.key == ref.key }) }

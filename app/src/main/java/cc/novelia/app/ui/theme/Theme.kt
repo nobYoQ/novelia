@@ -206,7 +206,8 @@ internal fun appColorScheme(monochrome: Boolean, preset: ThemePreset?, dark: Boo
             )
             if (faces.chinese.isSystemDefault) base else base.withFamily(faces.chinese.family)
         }
-        MaterialTheme(colorScheme = colors, shapes = if(SquareCornerTarget.Cards in activeCorners) SquareShapes else DefaultShapes, typography = typography) {
+        AppMaterialTheme(colors, if(SquareCornerTarget.Cards in activeCorners) SquareShapes else DefaultShapes, typography,
+            reducedMotion = effectiveReducedMotion(eInk, reducedMotion)) {
             AppInteractionMode(eInk, reducedMotion, content)
         }
     }

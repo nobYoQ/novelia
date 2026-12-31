@@ -419,7 +419,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                NoticeHost(notices, readerSettings)
+                NoticeHost(notices, readerSettings, bottomBarHeight = if (route in roots) navigationBarHeight else 0.dp)
                 }
                 }
                 }

@@ -97,4 +97,30 @@ class LibraryPresentationTest {
         assertTrue(result.hasUpdates)
         assertTrue(result.pinned)
     }
+
+    @Test fun overlappingUndoNoticesKeepOriginalNeighborsWhenUndoneInRemovalOrder() {
+        val books = listOf("a", "b", "c").map { SavedBook(BookCard(BookRef("local", it), it)) }
+        val order = books.map { it.book.ref.key }
+        val (a, b) = books.map { it.book.ref }
+        val first = LibraryState(books = books, shelfBookOrder = order).withoutBooks(setOf(b))
+        val secondOrder = restoreShelfOrder(first.shelfBookOrder, order)
+        val second = first.withoutBooks(setOf(a))
+        val undoB = restoreRemovedShelfBook(second, books, b, order)
+        assertEquals(order.drop(1), undoB.shelfBookOrder)
+        val undoA = restoreRemovedShelfBook(undoB, first.books, a, secondOrder)
+        assertEquals(order, undoA.shelfBookOrder)
+    }
+
+    @Test fun undoBatchReinsertsCustomRanksWithoutRollingBackLaterChanges() {
+        val books = listOf("a", "b", "c", "d").map { SavedBook(BookCard(BookRef("local", it), it)) }
+        val order = books.map { it.book.ref.key }
+        val refs = setOf(books[0].book.ref, books[2].book.ref)
+        val after = LibraryState(books = books, shelfBookOrder = order).withoutBooks(refs)
+        val restored = restoreRemovedShelfBooks(after, books, refs, order)
+        assertEquals(order, restored.shelfBookOrder)
+        val reranked = after.copy(shelfBookOrder = after.shelfBookOrder.reversed())
+        val merged = restoreRemovedShelfBooks(reranked, books, refs, order)
+        assertEquals(listOf(order[2], order[3], order[0], order[1]), merged.shelfBookOrder)
+        assertEquals(merged, restoreRemovedShelfBooks(merged, books, refs, order))
+    }
 }

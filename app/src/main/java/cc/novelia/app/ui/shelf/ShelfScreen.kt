@@ -335,7 +335,7 @@ import kotlinx.coroutines.withContext
                 val layout = rememberShelfLayoutState(grid, groupKeys, columns)
                 val listState = layout.current(grid)
                 val bookMotion = rememberShelfBookMotion(groups, groupKeys, listState, grid, columns, active,
-                    folderId, folderOrder, libraryKeys, c.shelfMotionHistory[page])
+                    folderId, folderOrder, libraryKeys, c.shelfMotionHistory[page], sort = sort.toString())
                 val shownGroups = bookMotion.items
                 val gridRows = remember(shownGroups, columns) { shownGroups.chunked(columns) }
                 val showControlsToggle = !managing && !batchWorking
@@ -483,7 +483,7 @@ import kotlinx.coroutines.withContext
                                         c.read(saved.book.ref, position.chapterId)
                                     }
                                 }) else null
-                                val itemMotion = (if(reducedMotion || bookMotion.switchingFolder || dragSelection.dragging) Modifier else Modifier.animateItem(
+                                val itemMotion = (if(reducedMotion || bookMotion.switchingFolder || bookMotion.sorting || dragSelection.dragging) Modifier else Modifier.animateItem(
                                     fadeInSpec = null, placementSpec = tween(AppMotion.Standard), fadeOutSpec = null))
                                     .then(bookMotion.item(saved.book.ref.key))
                                     .semantics {
@@ -558,12 +558,13 @@ import kotlinx.coroutines.withContext
             batchWorking = true
             c.action {
                 try {
-                    val previous = c.store.state.value.books
+                    val (previous, order) = c.store.state.value.let { it.books to it.shelfBookOrder }
                     val deleted = c.store.removeShelfBooks(refs, deleteCopiesConfirmed = deletesCopies)
                     managing = false; selection = emptySet(); batchWorking = false
                     if(deleted.isNotEmpty()) c.message("已移出 ${refs.size} 本书，并删除 ${deleted.size} 份本地副本")
-                    else if(c.notices.showSnackbar("已移出 ${refs.size} 本书", actionLabel = "撤销", withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed)
-                        c.store.update { restoreRemovedShelfBooks(it, previous, refs) }
+                    else c.notices.showShelfUndo("已移出 ${refs.size} 本书", order)?.let { originalOrder ->
+                        c.store.update { restoreRemovedShelfBooks(it, previous, refs, originalOrder) }
+                    }
                 } finally { batchWorking = false }
             }
         }

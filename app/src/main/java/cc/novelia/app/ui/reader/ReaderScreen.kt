@@ -1331,15 +1331,19 @@ import kotlinx.serialization.encodeToString
                     illustration = paragraph.index
                 }
             }
+            val chapterEndSeen = remember(sections.last()) { mutableStateOf(false) }
             val chapterEnd: @Composable (ScrollChapter) -> Unit = { endSection ->
                 val endChapter = endSection.chapter
                 Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if(tapOverlayVisible) 0f else 1f }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    HorizontalDivider(Modifier.padding(vertical = 24.dp)); Text("本章完", color = foreground.copy(alpha = .65f)); Spacer(Modifier.height(20.dp))
-                    if(settings.showScrollPageButtons) {
-                        if(!continuous && endChapter.nextId != null) AppButton(onClick = { openChapter(endChapter.nextId, inline = true) }, modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving && !chapterLoad.loading) { Text("阅读下一章") }
-                        else if(endChapter.nextId == null && nextVolume != null) { Text("下一分卷：${nextVolume.book.title}", color = foreground, modifier = Modifier.padding(bottom = 12.dp)); AppButton(onClick = ::promptNextVolume, modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving) { Text("阅读下一分卷") } }
-                        else if(endChapter.nextId == null) AppOutlinedButton(onClick = { leaveReader { c.returnToBookContents(ref, if (endSection === section) currentPart.id else endSection.id) } },
-                            modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving) { Text("返回目录") }
+                    ReaderChapterCompletion(foreground, chapterEndSeen) {
+                        if(settings.showScrollPageButtons) {
+                            if(!continuous && endChapter.nextId != null) AppButton(onClick = { openChapter(endChapter.nextId, inline = true) }, modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving && !chapterLoad.loading) { Text("阅读下一章") }
+                            else if(endChapter.nextId == null && nextVolume != null) {
+                                Text("下一分卷：${nextVolume.book.title}", color = foreground, modifier = Modifier.padding(bottom = 12.dp))
+                                AppButton(onClick = ::promptNextVolume, modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving) { Text("阅读下一分卷") }
+                            } else if(endChapter.nextId == null) AppOutlinedButton(onClick = { leaveReader { c.returnToBookContents(ref, if (endSection === section) currentPart.id else endSection.id) } },
+                                modifier = Modifier.heightIn(min = 48.dp), enabled = !leaving) { Text("返回目录") }
+                        }
                     }
                     if(!continuous && endChapter.nextId != null && settings.pullToNextChapter) {
                         Spacer(Modifier.height(8.dp))
@@ -1550,6 +1554,14 @@ import kotlinx.serialization.encodeToString
                 foreground = foreground, readingStatusBarHeight = readingStatusBarHeight, statusColumns = statusColumns, devices = devices, modifier = Modifier.align(Alignment.BottomCenter),
                 onChapterTitle = showChapterTitle,
                 onHeightChanged = { bottomOverlayHeight = it }, onPage = { page(it) }, onSeek = { seekChapter(it) },
+                seekExcerpt = { target ->
+                    val anchor = if(settings.staticPagination) {
+                        val pages = eInk.pages
+                        val page = spreadStart(chapterSeekPage(target, pages.size), pages.size, eInk.visiblePageCount)
+                        pages.getOrNull(page)?.lines?.firstOrNull { it.paragraph >= 0 }?.let { ChapterSeekAnchor(it.paragraph, it.start) }
+                    } else seekIndex.anchorAt(target)
+                    anchor?.excerpt(paragraphs, settings).orEmpty().ifBlank { chapter.title }
+                },
                 onUndoSeek = seekOrigin?.let { origin ->
                     { returnToReadingPlace(origin, fromSeek = true) }
                 },

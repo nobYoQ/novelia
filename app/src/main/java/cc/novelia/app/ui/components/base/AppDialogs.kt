@@ -1,5 +1,9 @@
 package cc.novelia.app.ui.components.base
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -13,15 +17,20 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -30,6 +39,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import cc.novelia.app.ui.theme.DefaultShapes
+import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.appPanelShape
 import cc.novelia.app.ui.theme.appReducedMotion
 import cc.novelia.app.ui.theme.monochromeBorder
@@ -87,7 +97,9 @@ import cc.novelia.app.ui.theme.monochromeBorder
     AppOverlayPresence(expanded)
     val shape = appPanelShape(DefaultShapes.extraSmall)
     if(!appReducedMotion()) {
-        DropdownMenu(expanded, onDismissRequest, modifier, scrollState = scrollState, shape = shape, content = content)
+        DropdownMenu(expanded, onDismissRequest, modifier, scrollState = scrollState, shape = shape) {
+            MenuEntrance { content() }
+        }
     } else if(expanded) {
         val margin = with(LocalDensity.current) { 8.dp.roundToPx() }
         val position = remember(margin) { StaticMenuPosition(margin) }
@@ -98,6 +110,41 @@ import cc.novelia.app.ui.theme.monochromeBorder
                 shadowElevation = if(border != null) 0.dp else 3.dp, border = border) {
                 Column(modifier.width(IntrinsicSize.Max).widthIn(min = 112.dp, max = 280.dp)
                     .appVerticalScroll(scrollState).padding(vertical = 8.dp), content = content)
+            }
+        }
+    }
+}
+
+/** 外层菜单负责锚点、滚动和收起。弹窗内只启动一次计时，更新勾选或增删行时不重播。 */
+@Composable private fun MenuEntrance(content: @Composable () -> Unit) {
+    val step = 28
+    val lead = 36
+    val duration = lead + 4 * step + AppMotion.Standard
+    val elapsed = remember { Animatable(0f) }
+    val settled = remember { derivedStateOf { elapsed.value >= duration } }
+    LaunchedEffect(Unit) {
+        elapsed.animateTo(duration.toFloat(), tween(duration, easing = LinearEasing))
+    }
+    Layout(content = content) { items, constraints ->
+        val rowConstraints = constraints.copy(minHeight = 0)
+        val rows = items.map { it.measure(rowConstraints) }
+        val width = constraints.constrainWidth(rows.maxOfOrNull { it.width } ?: 0)
+        val height = constraints.constrainHeight(rows.sumOf { it.height })
+        val shift = 6.dp.toPx()
+        layout(width, height) {
+            var y = 0
+            // 长收藏夹只为首屏创建临时图层，入场结束后恢复普通放置。
+            val animate = !settled.value
+            rows.forEachIndexed { index, row ->
+                if(animate && index < 20) {
+                    val start = lead + index.coerceAtMost(4) * step
+                    row.placeRelativeWithLayer(0, y) {
+                        val t = ((elapsed.value - start) / AppMotion.Standard).coerceIn(0f, 1f)
+                        alpha = FastOutSlowInEasing.transform(t)
+                        translationY = -shift * (1f - alpha)
+                    }
+                } else row.placeRelative(0, y)
+                y += row.height
             }
         }
     }

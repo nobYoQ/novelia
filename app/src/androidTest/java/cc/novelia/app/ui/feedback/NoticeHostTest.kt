@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import cc.novelia.app.data.model.ReaderSettings
 import cc.novelia.app.ui.theme.NoveliaTheme
 import kotlinx.coroutines.CoroutineScope
@@ -29,18 +30,49 @@ class NoticeHostTest {
     private val state = NoticeStack()
     private var reader by mutableStateOf<ReaderSettings?>(null)
 
-    private fun show(reducedMotion: Boolean = true, publish: suspend CoroutineScope.() -> Unit) {
+    private fun show(reducedMotion: Boolean = true, eInk: Boolean = false, publish: suspend CoroutineScope.() -> Unit) {
         compose.setContent {
-            NoveliaTheme("light", reducedMotion = reducedMotion) {
+            NoveliaTheme("light", reducedMotion = reducedMotion, eInk = eInk) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     // 即使测试设备横屏，也留出至少 420 × 720 dp 的空间供三张卡片排布。
                     val density = minOf(constraints.maxWidth / 420f, constraints.maxHeight / 720f)
                     CompositionLocalProvider(LocalDensity provides Density(density)) {
-                        NoticeHost(state, readerSettings = reader)
+                        NoticeHost(state, readerSettings = reader, bottomBarHeight = 80.dp)
                     }
                 }
                 LaunchedEffect(Unit, block = publish)
             }
+        }
+    }
+
+    @Test fun shelfUndoAppearsAboveNavigationWithoutMovingRegularNotifications() {
+        var result: SnackbarResult? = null
+        show(reducedMotion = false) {
+            launch(start = CoroutineStart.UNDISPATCHED) { state.showSnackbar("普通提示", duration = SnackbarDuration.Indefinite) }
+            result = state.showSnackbar(ShelfUndoVisuals("已移出 2 本书"))
+        }
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val density = minOf(screen.width / 420f, screen.height / 720f)
+        val bottom = compose.onNodeWithText("撤销").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(bottom.top > screen.center.y && bottom.bottom < screen.bottom - 80 * density)
+        assertTrue(compose.onNodeWithText("普通提示").fetchSemanticsNode().boundsInRoot.bottom < screen.center.y)
+        compose.onNodeWithText("撤销").performClick()
+        compose.onNodeWithText("普通提示").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(SnackbarResult.ActionPerformed, result) }
+    }
+
+    @Test fun eInkShelfUndoStaysActionableAndClosesImmediately() {
+        var result: SnackbarResult? = null
+        show(reducedMotion = false, eInk = true) { result = state.showSnackbar(ShelfUndoVisuals("已移出 1 本书")) }
+        compose.onNodeWithText("撤销").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithText("撤销").performClick()
+            repeat(2) { compose.mainClock.advanceTimeByFrame() }
+            compose.onNodeWithTag("app-snackbar").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(SnackbarResult.ActionPerformed, result) }
+        } finally {
+            compose.mainClock.autoAdvance = true
         }
     }
 

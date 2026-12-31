@@ -49,3 +49,22 @@ internal fun Float.safeFraction(): Float = if(isFinite()) coerceIn(0f, 1f) else 
 
 internal fun chapterSeekPage(progress: Float, count: Int): Int =
     (progress.safeFraction() * (count - 1).coerceAtLeast(0)).roundToInt()
+
+/** 只截取锚点所在语言片段的小段文字，拖动时不拼接或重新排版整段正文。 */
+internal fun ChapterSeekAnchor.excerpt(paragraphs: List<ReadingParagraph>, settings: ReaderSettings): String {
+    val target = paragraphs.getOrNull(paragraph) ?: return ""
+    if(target.imageUrl != null || target.localImageId != null) return target.imageDescription?.take(48)?.ifBlank { null } ?: "插图"
+    if(target.parts.isEmpty()) return ""
+    val starts = paragraphPartStarts(target, settings)
+    val indent = settings.resolvedIndentSize
+    val part = starts.indices.firstOrNull { textOffset < starts[it] + indent + target.parts[it].text.length }
+        ?: target.parts.lastIndex
+    val text = target.parts[part].text
+    // 靠近段尾时保留前文，避免 100% 时只剩一个句号。不能在代理对中间截断。
+    var from = (textOffset - starts[part] - indent).coerceIn(0, (text.length - 18).coerceAtLeast(0))
+    if(from > 0 && text[from].isLowSurrogate()) from--
+    var to = (from + 48).coerceAtMost(text.length)
+    if(to < text.length && text[to].isLowSurrogate()) to--
+    val snippet = text.substring(from, to).replace('\n', ' ').trim()
+    return if(to < text.length) "$snippet…" else snippet
+}

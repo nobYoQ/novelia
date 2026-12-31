@@ -99,7 +99,7 @@ import cc.novelia.app.ui.navigation.loginForFavorite
     val deletesCopy = book.ref.isLocal && deleteOnRemoval
     var confirming by remember(book.ref, deletesCopy) { mutableStateOf(false) }
     fun remove(confirmed: Boolean) {
-        val previous = c.store.state.value.books
+        val (previous, order) = c.store.state.value.let { it.books to it.shelfBookOrder }
         dismiss()
         c.action {
             if(c.store.removeShelfBook(book.ref, deleteCopyConfirmed = confirmed)) {
@@ -107,9 +107,8 @@ import cc.novelia.app.ui.navigation.loginForFavorite
                 return@action
             }
             val message = if(fromFavorites) "已取消「${book.title}」的本地收藏" else "已将「${book.title}」移出书架"
-            if(c.notices.showSnackbar(message, actionLabel = "撤销", withDismissAction = true,
-                    duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
-                c.store.update { restoreRemovedShelfBook(it, previous, book.ref) }
+            c.notices.showShelfUndo(message, order)?.let { originalOrder ->
+                c.store.update { restoreRemovedShelfBook(it, previous, book.ref, originalOrder) }
             }
         }
     }

@@ -3,6 +3,8 @@ package cc.novelia.app.ui.shelf
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -122,12 +124,14 @@ import kotlinx.coroutines.flow.map
                 }
             }
         } else Box(Modifier.fillMaxSize().testTag(if(selectedKey == null) "library-shelf-only" else "library-detail-only")) {
-            if(LocalBookTransitionScope.current == null) {
-                if(selectedKey == null) shelfPane(false) else detailPane(selectedKey)
-            } else AnimatedContent(
+            // 切换电子纸或减少动效时保持面板宿主不变。此时滚动节点也正更换
+            // overscroll 效果，若同时迁移 movableContent 会重复解绑原来的节点。
+            val animate = LocalBookTransitionScope.current != null
+            AnimatedContent(
                 selectedKey, Modifier.fillMaxSize(), contentKey = { it == null },
                 transitionSpec = {
-                    (fadeIn(tween(AppMotion.Standard, delayMillis = 100)) togetherWith
+                    if(!animate) (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    else (fadeIn(tween(AppMotion.Standard, delayMillis = 100)) togetherWith
                         fadeOut(tween(AppMotion.Quick))).using(null)
                 }, label = "shelf-book",
             ) { bookKey ->

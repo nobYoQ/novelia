@@ -499,7 +499,9 @@ class ReaderToolbarOverlayTest {
         val slider = compose.onNodeWithTag("reader-seek-bar")
         slider.performTouchInput { down(Offset(width * .2f, centerY)); moveTo(Offset(width * .75f, centerY), delayMillis = 300) }
         compose.waitUntil(10_000) { pageNumbers().first > total / 2 }
+        compose.onNodeWithTag("reader-seek-excerpt").assertIsDisplayed()
         slider.performTouchInput { up() }
+        compose.onNodeWithTag("reader-seek-excerpt").assertDoesNotExist()
         screenshot("reader-seek-paged")
         compose.runOnIdle { app.store.update { it.copy(reducedMotion = true) } }
         val targetIndex = total / 3
@@ -513,6 +515,7 @@ class ReaderToolbarOverlayTest {
         assertEquals(expected + 1, pageNumbers().first)
         slider.performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
         assertChapterProgress(total, total)
+        compose.onNodeWithTag("reader-chapter-complete").assertIsDisplayed()
         assertChapterUnchanged(app, ref, "first")
         compose.onNodeWithTag("reader-undo-seek").performClick()
         compose.waitUntil(10_000) { pageNumbers().first == 1 }
@@ -525,11 +528,13 @@ class ReaderToolbarOverlayTest {
         val total = pageNumbers().second
         slider.performTouchInput { down(Offset(width * .2f, centerY)); moveTo(Offset(width * .8f, centerY), delayMillis = 300) }
         compose.onNodeWithText("松手跳转").assertIsDisplayed()
+        compose.onNodeWithTag("reader-seek-excerpt").assertIsDisplayed()
         assertEquals(1, pageNumbers().first)
         screenshot("reader-seek-eink-preview")
         slider.performTouchInput { cancel() }
         assertEquals(1, pageNumbers().first)
         compose.onNodeWithText("松手跳转").assertDoesNotExist()
+        compose.onNodeWithTag("reader-seek-excerpt").assertDoesNotExist()
         compose.onNodeWithTag("reader-undo-seek").assertDoesNotExist()
         slider.performTouchInput { down(Offset(width * .2f, centerY)); moveTo(Offset(width * .8f, centerY), delayMillis = 300); up() }
         compose.waitUntil(10_000) { pageNumbers().first > total / 2 }
@@ -599,6 +604,8 @@ class ReaderToolbarOverlayTest {
             compose.onNodeWithText("章节末尾按钮").performScrollTo().performClick()
             if(eInk) compose.onNodeWithText("关闭面板").performClick()
             else InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            // 系统返回键异步关闭偏好面板，面板内也有同名的「上拉加载下一章」开关。
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("关闭面板").fetchSemanticsNodes().isEmpty() }
             scrollToChapterEnd()
         }
         scrollToChapterEnd()

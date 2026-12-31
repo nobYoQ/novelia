@@ -246,6 +246,7 @@ internal data class ReaderBottomToolbarState(
     speechControls: (@Composable () -> Unit)? = null, onSpeechHeightChanged: (Int) -> Unit = {},
     onChapterTitle: () -> Unit = {},
     onPageButtonsHeightChanged: (Int) -> Unit = {}, onUndoSeek: (() -> Unit)? = null,
+    seekExcerpt: ((Float) -> String)? = null,
 ) {
     Column(modifier.testTag("reader-bottom-toolbar").onSizeChanged { onHeightChanged(it.height) }) {
         val persistentControls = speechControls != null || settings.showPageButtons || settings.visibleReadingStatusItems.isNotEmpty()
@@ -272,6 +273,9 @@ internal data class ReaderBottomToolbarState(
                         enabled = state.seekEnabled,
                         foreground = foreground, onSeek = onSeek, onUndoSeek = onUndoSeek,
                         originFraction = state.seekOrigin, trackBackground = toolbarBackground,
+                        chapterTitle = state.reading.chapterTitle, seekExcerpt = seekExcerpt,
+                        lastPage = settings.staticPagination && !settings.rowPagination && state.reading.pageReady &&
+                            state.reading.pageCount > 0 && state.reading.pageIndex + state.reading.visiblePageCount >= state.reading.pageCount,
                         modifier = Modifier.padding(top = ReaderMenuLayout.seekPadding).onFocusChanged { onSeekFocusChanged(it.hasFocus) })
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         // 优先保留六个操作的触控区域，窄屏仅收紧间距和省略目录文字。

@@ -33,6 +33,7 @@ import cc.novelia.app.ui.components.base.AppButton
 import cc.novelia.app.ui.components.base.AppIconButton
 import cc.novelia.app.ui.components.base.AppLazyColumn
 import cc.novelia.app.ui.components.base.AppOutlinedButton
+import cc.novelia.app.ui.components.base.AppSwitch
 import cc.novelia.app.ui.components.base.AppTextButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -100,7 +101,7 @@ import kotlinx.coroutines.withContext
                 Row(Modifier.fillMaxWidth().toggleable(qr, enabled = !busy, role = Role.Switch, onValueChange = { qr = it }),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("在图片中显示二维码", Modifier.weight(1f))
-                    Switch(qr, null, enabled = !busy)
+                    AppSwitch(qr, null, enabled = !busy)
                 }
                 AppTextButton({
                     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Novelia", url))
