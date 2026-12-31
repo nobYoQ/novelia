@@ -334,8 +334,9 @@ import kotlinx.coroutines.withContext
                     previewCount = previewCount, folders = { folderChoices })
                 val layout = rememberShelfLayoutState(grid, groupKeys, columns)
                 val listState = layout.current(grid)
+                val sortPopup = remember { ShelfSortPopup() }
                 val bookMotion = rememberShelfBookMotion(groups, groupKeys, listState, grid, columns, active,
-                    folderId, folderOrder, libraryKeys, c.shelfMotionHistory[page], sort = sort.toString())
+                    folderId, folderOrder, libraryKeys, c.shelfMotionHistory[page], sort = sort.toString(), sortPopup = sortPopup)
                 val shownGroups = bookMotion.items
                 val gridRows = remember(shownGroups, columns) { shownGroups.chunked(columns) }
                 val showControlsToggle = !managing && !batchWorking
@@ -382,7 +383,7 @@ import kotlinx.coroutines.withContext
                             countLabel = remember(groups) { "${groups.size} 本" + groups.sumOf { it.volumes.size }.takeIf { it > 0 }?.let { " · $it 分卷" }.orEmpty() },
                             visible = !pageManaging, active = active, modifier = Modifier.onSizeChanged { controlsHeight = it.height },
                             grid = grid, onToggleLayout = { c.store.update { if(page == 0) it.copy(shelfGrid = !it.shelfGrid) else it.copy(localFilesGrid = !it.localFilesGrid) } },
-                            folderOrder = state.localFavoriteFolderOrder, collapsed = !toolsExpanded, presets = presets,
+                            folderOrder = state.localFavoriteFolderOrder, collapsed = !toolsExpanded, presets = presets, sortPopup = sortPopup,
                             onOrderFolders = { order -> c.store.update { it.copy(localFavoriteFolderOrder = order) } },
                             footer = {
                                 if(showControlsToggle) ShelfControlsToggle(toolsExpanded,

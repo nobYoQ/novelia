@@ -255,7 +255,7 @@ import cc.novelia.app.ui.theme.appReducedMotion
                     countLabel = pageCount?.let { "本页 $it 本" } ?: "加载中", maxHeight = filterHeight, active = active,
                     visible = !managing, modifier = Modifier.onSizeChanged { controlsHeight = it.height },
                     grid = local.cloudShelfGrid, onToggleLayout = { c.store.update { it.copy(cloudShelfGrid = !it.cloudShelfGrid) } },
-                    folderOrder = folderOrder, collapsed = !toolsExpanded, presets = presets, onOrderFolders = { order ->
+                    folderOrder = folderOrder, collapsed = !toolsExpanded, presets = presets, sortPopup = sortViewport.popup, onOrderFolders = { order ->
                         val isWenku = kind == 1
                         c.action {
                             c.session.ensureCurrent(binding)

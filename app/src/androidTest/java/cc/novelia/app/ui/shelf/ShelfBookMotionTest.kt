@@ -13,6 +13,7 @@ import cc.novelia.app.NoveliaApplication
 import cc.novelia.app.data.model.BookCard
 import cc.novelia.app.data.model.BookRef
 import cc.novelia.app.data.model.DEFAULT_FOLDER
+import cc.novelia.app.data.model.Position
 import cc.novelia.app.data.model.SavedBook
 import cc.novelia.app.data.model.ShelfGridDensity
 import cc.novelia.app.data.model.ShelfGridStyle
@@ -78,6 +79,72 @@ class ShelfBookMotionTest {
     @Test fun gridSortSwapsColumnsWithoutReplayingEntrance() = checkSort(grid = true)
     @Test fun reducedMotionSortIsImmediate() = checkSort(grid = false, reduced = true)
     @Test fun eInkGridSortIsImmediate() = checkSort(grid = true, eInk = true)
+
+    @Test fun listSortMovesInBothDirectionsAfterTheMenuCloses() = checkMenuSort(grid = false)
+    @Test fun gridSortMovesAcrossRowsInBothDirectionsAfterTheMenuCloses() = checkMenuSort(grid = true)
+
+    private fun chooseSort(app: NoveliaApplication, label: String, sort: Int) {
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag("local-sort-picker").performClick()
+        val item = compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag("local-sort-menu")))
+        item.assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        item.performClick()
+        // 菜单会保留一段退场动画。以它真正消失的帧为起点，避免只测到浮层下方的换位。
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            app.store.state.value.shelfSort == sort &&
+                compose.onAllNodesWithTag("local-sort-menu").fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    private fun checkMenuSort(grid: Boolean) = withShelf(grid) { app ->
+        // 最早添加的一本刚读过。「最近阅读」排第一，「添加时间」排在下一行。
+        val books = if(grid) listOf(first, middle, last) else listOf(first, last)
+        compose.runOnIdle {
+            app.store.update { state -> state.copy(books = books, positions = books.associate {
+                it.book.ref.key to Position("c1", updatedAt = if(it == last) 400L else it.addedAt)
+            }) }
+        }
+        fun top(saved: SavedBook) = book(saved).fetchSemanticsNode().boundsInRoot.top
+        val upper = top(last)
+        val lower = top(if(grid) middle else first)
+        assertTrue(lower > upper)
+        fun checkMove(label: String, sort: Int, from: Float, to: Float) {
+            chooseSort(app, label, sort)
+            fun fraction() = (top(last) - from) / (to - from)
+            if(ValueAnimator.areAnimatorsEnabled()) {
+                compose.mainClock.advanceTimeBy(144)
+                val early = fraction()
+                compose.mainClock.advanceTimeBy(192)
+                val late = fraction()
+                assertTrue("$label 菜单关闭后应能看到前后两段位移，实际进度 $early → $late",
+                    early > 0f && early < .5f && late > .5f && late < 1f)
+            }
+            compose.mainClock.advanceTimeBy(640)
+            assertEquals(to, top(last), 1f)
+        }
+        checkMove("添加时间", 1, upper, lower)
+        checkMove("最近阅读", 0, lower, upper)
+    }
+
+    @Test fun sortingToAnEntirelyDifferentFirstScreenBringsBooksInFromBelow() = withShelf(grid = false) { app ->
+        val tail = (1..30).map { saved("older-$it", it.toString().padStart(2, '0'), "北岸", it.toLong()) }
+        compose.runOnIdle { app.store.update { it.copy(books = it.books + tail) } }
+        val slot = book(first).fetchSemanticsNode().boundsInRoot.top
+        val incoming = book(tail.first())
+        incoming.assertDoesNotExist()
+        chooseSort(app, "书名排序", 2)
+        if(ValueAnimator.areAnimatorsEnabled()) {
+            compose.mainClock.advanceTimeBy(224)
+            val early = incoming.fetchSemanticsNode().positionInRoot.y
+            compose.mainClock.advanceTimeBy(144)
+            val late = incoming.fetchSemanticsNode().positionInRoot.y
+            assertTrue("新首项应从下方靠近顶端 $slot，实际位置 $early → $late", early > late && late > slot)
+        }
+        compose.mainClock.advanceTimeBy(640)
+        assertEquals(slot, incoming.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top, 1f)
+    }
 
     private fun checkSort(grid: Boolean, reduced: Boolean = false, eInk: Boolean = false) =
         withShelf(grid, reduced, eInk) { app ->

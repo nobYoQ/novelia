@@ -1,12 +1,17 @@
 package cc.novelia.app.ui.shelf
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -16,8 +21,28 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import cc.novelia.app.ui.theme.AppMotion
 import cc.novelia.app.ui.theme.appReducedMotion
+import kotlinx.coroutines.flow.first
 import kotlin.math.PI
 import kotlin.math.sin
+
+private const val SortTravelMillis = 520
+private val SortEasing = CubicBezierEasing(.4f, 0f, .4f, 1f)
+
+/** 排序偏好立即保存。菜单关闭动画期间仍在屏幕上，等其内容实际离开后再让书换位。 */
+internal class ShelfSortPopup {
+    private var visible by mutableStateOf(false)
+
+    @Composable fun TrackVisibility() {
+        DisposableEffect(this) {
+            visible = true
+            onDispose { visible = false }
+        }
+    }
+
+    suspend fun awaitClosed() {
+        if(visible) snapshotFlow { visible }.first { !it }
+    }
+}
 
 /** 详情页可能完全替换书架。只在当前控制器内保留上次看到的书库键，不写入 Bundle。 */
 internal class ShelfMotionHistory {
@@ -60,6 +85,7 @@ internal data class ShelfCell(val column: Int, val top: Int)
 
 /** 只有同一云端查询切换排序才复用坐标。等待网络时不保留书籍、控件或旧的点击处理程序。 */
 internal class CloudSortViewport {
+    val popup = ShelfSortPopup()
     var order: String? = null
     var cells: Map<String, ShelfCell> = emptyMap()
     var above: Set<String> = emptySet()
@@ -98,20 +124,31 @@ internal class ShelfBookMotion<T>(
     private val progress: State<Float>? = null,
     private val horizontalSign: Int = 1,
     private val aboveBeforeSort: Set<String>? = null,
+    private val grid: Boolean = false,
 ) {
     val switchingFolder get() = folderDirection != 0
     val sorting get() = aboveBeforeSort != null
 
+    // 书名和进度所在的列表行本身透明。换位时只清除下层行的内容，保留页面底色和壁纸。
+    private val separateRows = sorting && !grid
     val viewport: Modifier
-        get() = if(!switchingFolder || progress == null) Modifier else
-            (if(exiting) Modifier.departing() else Modifier).graphicsLayer {
+        get() = when {
+            separateRows -> Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            !switchingFolder || progress == null -> Modifier
+            else -> (if(exiting) Modifier.departing() else Modifier).graphicsLayer {
                 val t = progress.value
                 val distance = if(exiting) -t else 1f - t
                 translationX = size.width * .23f * folderDirection * distance
                 alpha = if(exiting) 1f - t else t
             }
+        }
 
     fun item(key: String, rowKey: String = key, column: Int = 0): Modifier {
+        val motion = transform(key, rowKey, column)
+        return if(separateRows) motion.drawBehind { drawRect(Color.Black, blendMode = BlendMode.Clear) } else motion
+    }
+
+    private fun transform(key: String, rowKey: String, column: Int): Modifier {
         if(progress == null || change == null || folderDirection != 0) return Modifier
         if(exiting) {
             if(key !in change.leaving) return Modifier
@@ -139,12 +176,12 @@ internal class ShelfBookMotion<T>(
         }
         val cell = cells[key]
         if(cell == null) {
-            // 长书架切换排序后，整个首屏都可能来自视口外。只沿来向短移，不重播新增动效。
+            // 新首屏可能完全来自视口外。按原方向移动一个书位，避免只在终点附近轻微抖动。
             if(aboveBeforeSort == null || cells.isEmpty()) return Modifier
             val sign = if(key in aboveBeforeSort) -1f else 1f
             return Modifier.graphicsLayer {
                 if(state?.isScrollInProgress != true)
-                    translationY = sign * minOf(size.height * .45f, 56.dp.toPx()) * (1f - progress.value)
+                    translationY = sign * size.height * (1f - progress.value)
             }
         }
         return Modifier.graphicsLayer {
@@ -164,7 +201,7 @@ internal fun <T> rememberShelfBookMotion(
     items: List<T>, keys: List<String>, listState: LazyListState, grid: Boolean, columns: Int, active: Boolean,
     folderId: String? = null, folderOrder: List<String> = emptyList(), libraryKeys: Set<String>? = null,
     history: ShelfMotionHistory? = null, removedKeys: Set<String> = emptySet(),
-    sort: String? = null, cloudViewport: CloudSortViewport? = null,
+    sort: String? = null, cloudViewport: CloudSortViewport? = null, sortPopup: ShelfSortPopup? = cloudViewport?.popup,
 ): ShelfBookMotion<T> {
     val enabled = active && !appReducedMotion()
     val direction = if(LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
@@ -212,6 +249,7 @@ internal fun <T> rememberShelfBookMotion(
             if(active) memory.library = libraryKeys
             return@LaunchedEffect
         }
+        if(resort && cloudCells.isEmpty()) sortPopup?.awaitClosed()
         val change = shelfKeyChange(before.keys, keys, previousLibrary, libraryKeys, removedKeys)
         val exit = folder != 0 || change.leaving.isNotEmpty()
         // 连续切换时旧画面已经在退出，直接接入最新结果，避免旧收藏夹闪回再退场。
@@ -238,8 +276,17 @@ internal fun <T> rememberShelfBookMotion(
         memory.library = libraryKeys
         resetPositionIfNeeded()
         if(folder != 0 || cells.isNotEmpty() || change.entering.isNotEmpty() || change.added.isNotEmpty()) {
-            animation = ShelfBookMotion(latest.items, keys, false, change, folder, cells, listState, progress.asState(), direction, aboveBeforeSort = above)
-            progress.animateTo(1f, tween(if(resort) AppMotion.BookTravel else AppMotion.Panel, easing = LinearOutSlowInEasing))
+            animation = ShelfBookMotion(latest.items, keys, false, change, folder, cells, listState, progress.asState(),
+                direction, aboveBeforeSort = above, grid = grid)
+            if(above != null) {
+                // 云端缓存命中时新列表已经挂载，先应用旧坐标，再等弹窗关闭。
+                if(cloudCells.isNotEmpty()) sortPopup?.awaitClosed()
+                // 留给 LazyColumn 一帧在旧坐标摆好新行列，不把重测和封面绘制计入换位时长。
+                withFrameNanos { }
+                progress.animateTo(1f, tween(SortTravelMillis, easing = SortEasing))
+            } else {
+                progress.animateTo(1f, tween(AppMotion.Panel, easing = LinearOutSlowInEasing))
+            }
         }
         animation = null
     }
